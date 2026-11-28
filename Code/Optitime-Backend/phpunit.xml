@@ -19,6 +19,24 @@
     </coverage>
     <php>
         <env name="APP_ENV" value="testing"/>
+        <env name="ADMIN_EMAIL" value="admin@optitime.local"/>
+        <env name="ADMIN_PASSWORD" value="testing-admin-pass"/>
+        <env name="COORDINATOR_EMAIL" value="coordinator@optitime.local"/>
+        <env name="COORDINATOR_PASSWORD" value="testing-coord-pass"/>
+        <!-- The names the seeders fall back to. Without these the operator's
+             own .env decides what the seeded accounts are called, and the
+             tests that check those defaults fail on their machine and pass on
+             a clean one. -->
+        <env name="ADMIN_NAME" value="&#1605;&#1583;&#1610;&#1585; &#1575;&#1604;&#1606;&#1592;&#1575;&#1605;"/>
+        <env name="ADMIN_NAME_EN" value="System Administrator"/>
+        <env name="COORDINATOR_NAME" value="&#1605;&#1606;&#1587;&#1602; &#1575;&#1604;&#1580;&#1583;&#1575;&#1608;&#1604; &#1608;&#1575;&#1604;&#1605;&#1608;&#1575;&#1585;&#1583;"/>
+        <env name="COORDINATOR_NAME_EN" value="Schedule and Resource Coordinator"/>
+        <env name="MANAGEMENT_NAME" value="&#1575;&#1604;&#1573;&#1583;&#1575;&#1585;&#1577; &#1575;&#1604;&#1593;&#1604;&#1610;&#1575;"/>
+        <env name="MANAGEMENT_NAME_EN" value="Senior Management"/>
+        <env name="MANAGEMENT_EMAIL" value="management@optitime.local"/>
+        <env name="MANAGEMENT_PASSWORD" value="testing-mgmt-pass"/>
+        <env name="INSTRUCTOR_PASSWORD" value="testing-instructor-pass"/>
+        <env name="STUDENT_PASSWORD" value="testing-student-pass"/>
         <env name="BCRYPT_ROUNDS" value="4"/>
         <env name="CACHE_DRIVER" value="array"/>
         <env name="DB_CONNECTION" value="sqlite"/>

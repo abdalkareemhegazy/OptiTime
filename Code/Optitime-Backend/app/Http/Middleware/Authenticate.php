@@ -7,11 +7,10 @@ use Illuminate\Http\Request;
 
 class Authenticate extends Middleware
 {
-    
-
-
     protected function redirectTo(Request $request): ?string
     {
-        return $request->expectsJson() ? null : route('login');
+        // API-only backend: there is no login page to redirect to, so unauthenticated
+        // requests always get a JSON 401 instead of a 500 from a missing route.
+        return null;
     }
 }
