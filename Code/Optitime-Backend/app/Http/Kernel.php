@@ -40,6 +40,9 @@ class Kernel extends HttpKernel
 
         'api' => [
             
+            \App\Http\Middleware\AssignRequestId::class,
+            \App\Http\Middleware\SetLocale::class,
+            \App\Http\Middleware\CheckMaintenanceMode::class,
             \Illuminate\Routing\Middleware\ThrottleRequests::class.':api',
             \Illuminate\Routing\Middleware\SubstituteBindings::class,
         ],
@@ -65,5 +68,10 @@ class Kernel extends HttpKernel
         'verified' => \Illuminate\Auth\Middleware\EnsureEmailIsVerified::class,
         'schedule.access' => \App\Http\Middleware\AllowSchedulingAccess::class,
         'permission' => \App\Http\Middleware\EnsurePermission::class,
+        'account.active' => \App\Http\Middleware\EnsureAccountActive::class,
+        'security.requirements' => \App\Http\Middleware\EnsureSecurityRequirements::class,
+        'step_up' => \App\Http\Middleware\EnsureStepUpVerified::class,
+        // For systems outside this one, which have a key rather than an account.
+        'api_key' => \App\Http\Middleware\AuthenticateApiKey::class,
     ];
 }

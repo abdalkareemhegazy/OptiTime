@@ -4,10 +4,9 @@
  * hit `.../api/admin/...` instead of `.../admin/...` (which returns 404).
  */
 export function getApiBaseUrl() {
-  const fallback = 'http://localhost:8000/api'
+  const fallback = 'http://192.168.1.110:8000/api'
   const raw = import.meta.env.VITE_API_BASE_URL
-  let base =
-    typeof raw === 'string' && raw.trim() ? raw.trim().replace(/\/+$/, '') : fallback
+  let base = typeof raw === 'string' && raw.trim() ? raw.trim().replace(/\/+$/, '') : fallback
 
   try {
     const u = new URL(base)
