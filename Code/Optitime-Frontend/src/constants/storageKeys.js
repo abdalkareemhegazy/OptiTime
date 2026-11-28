@@ -1,2 +1,5 @@
 export const AUTH_STORAGE_KEY = 'optitime.auth'
 export const LOCALE_STORAGE_KEY = 'optitime.locale'
+export const SIDEBAR_STORAGE_KEY = 'optitime.sidebarCollapsed'
+export const MOTION_STORAGE_KEY = 'optitime.motion'
+export const ACTIVE_ROLE_STORAGE_KEY = 'optitime.activeRole'
