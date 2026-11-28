@@ -54,7 +54,10 @@ const gridStyle = computed(() => ({
 
 @media (max-width: 992px) {
   .app-responsive-grid {
-    grid-template-columns: repeat(var(--grid-cols-md, var(--grid-cols-lg, var(--grid-cols, 1))), minmax(0, 1fr));
+    grid-template-columns: repeat(
+      var(--grid-cols-md, var(--grid-cols-lg, var(--grid-cols, 1))),
+      minmax(0, 1fr)
+    );
   }
 }
 

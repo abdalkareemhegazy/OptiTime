@@ -10,11 +10,11 @@
     </div>
 
     <div
-      v-if="items.length > 0"
+      v-if="visibleItems.length > 0"
       class="app-entity-grid__content"
       :style="{ '--entity-grid-min': minItemWidth, '--entity-grid-gap': gap }"
     >
-      <template v-for="(item, index) in items" :key="item?.id ?? index">
+      <template v-for="(item, index) in visibleItems" :key="item?.id ?? index">
         <slot name="item" :item="item" :index="index" />
       </template>
     </div>
@@ -22,44 +22,72 @@
     <div v-else class="text-center text-secondary py-4">
       {{ emptyText }}
     </div>
+
+    <AppPagination
+      v-if="paginated"
+      :from="from"
+      :page="page"
+      :page-size="currentPageSize"
+      :page-size-options="pageSizeOptions"
+      :to="to"
+      :total="total"
+      @update:page="setPage"
+      @update:page-size="changePageSize"
+    />
   </div>
 </template>
 
 <script setup>
+import { computed, watch } from 'vue'
+import AppPagination from '@/components/common/AppPagination.vue'
 import AppSearchField from '@/components/common/AppSearchField.vue'
+import { PAGE_SIZE_OPTIONS, usePagination } from '@/lib/usePagination'
 
-defineProps({
-  items: {
-    type: Array,
-    default: () => [],
-  },
-  showSearch: {
-    type: Boolean,
-    default: true,
-  },
-  searchValue: {
-    type: String,
-    default: '',
-  },
-  searchPlaceholder: {
-    type: String,
-    default: 'Search...',
-  },
-  emptyText: {
-    type: String,
-    default: 'No records found',
-  },
-  minItemWidth: {
-    type: String,
-    default: '320px',
-  },
-  gap: {
-    type: String,
-    default: '0.85rem',
-  },
+const props = defineProps({
+  items: { type: Array, default: () => [] },
+  showSearch: { type: Boolean, default: true },
+  searchValue: { type: String, default: '' },
+  searchPlaceholder: { type: String, default: 'Search...' },
+  emptyText: { type: String, default: 'No records found' },
+  minItemWidth: { type: String, default: '320px' },
+  gap: { type: String, default: '0.85rem' },
+  /** Cards per page. 0 shows them all at once. */
+  pageSize: { type: Number, default: 0 },
+  pageSizeOptions: { type: Array, default: () => [...PAGE_SIZE_OPTIONS] },
+  /** Remembers the chosen page size in this browser. */
+  storageKey: { type: String, default: '' },
 })
 
-defineEmits(['update:searchValue'])
+const emit = defineEmits(['update:searchValue', 'update:pageSize'])
+
+const {
+  page,
+  pageSize: currentPageSize,
+  total,
+  from,
+  to,
+  pageItems,
+  setPage,
+  setPageSize,
+  reset,
+} = usePagination(() => props.items, {
+  pageSize: props.pageSize || undefined,
+  storageKey: props.storageKey,
+})
+
+const paginated = computed(() => props.pageSize > 0 && total.value > 0)
+const visibleItems = computed(() => (props.pageSize > 0 ? pageItems.value : props.items))
+
+function changePageSize(size) {
+  setPageSize(size)
+  emit('update:pageSize', size)
+}
+
+// Searching starts again from the first page.
+watch(
+  () => props.searchValue,
+  () => reset(),
+)
 </script>
 
 <style scoped>

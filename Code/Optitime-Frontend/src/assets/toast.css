@@ -1,0 +1,337 @@
+/**
+ * OptiTime toast skin.
+ *
+ * Replaces the vue-toastification default look. Loaded after the vendor
+ * stylesheet in main.js, so equal-specificity rules win without !important.
+ * Direction is driven by html[dir] rather than the library's rtl option,
+ * because the locale can change at runtime and plugin options cannot.
+ */
+
+/* ---- Container -----------------------------------------------------------
+   The vendor container is a 600px-wide box with `min-height: 100%`, and it
+   positions toasts by flex alignment inside it. That overflows the viewport
+   and makes the corner hard to control, so the box is sized to the toasts
+   themselves and anchored with physical properties — logical ones would
+   collide with the vendor's `right`/`left` at the same specificity. */
+
+.Vue-Toastification__container {
+  padding: 0;
+  gap: 10px;
+  width: auto;
+  max-width: min(92vw, 400px);
+  min-height: 0;
+  max-height: calc(100dvh - 40px);
+  align-items: stretch;
+}
+
+.Vue-Toastification__container.top-right {
+  top: 20px;
+  right: 20px;
+  left: auto;
+  bottom: auto;
+}
+
+.Vue-Toastification__container.bottom-right {
+  bottom: 20px;
+  right: 20px;
+  left: auto;
+  top: auto;
+}
+
+/* Mirror the stack to the opposite corner in Arabic. */
+html[dir='rtl'] .Vue-Toastification__container.top-right,
+html[dir='rtl'] .Vue-Toastification__container.bottom-right {
+  right: auto;
+  left: 20px;
+  align-items: stretch;
+}
+
+/* ---- Toast --------------------------------------------------------------- */
+
+.Vue-Toastification__toast {
+  position: relative;
+  min-height: 0;
+  padding: 14px 16px;
+  padding-inline-start: 20px;
+  margin-bottom: 0;
+  border-radius: var(--ot-r-lg);
+  background: rgba(255, 255, 255, 0.9);
+  border: 1px solid var(--ot-border);
+  backdrop-filter: blur(22px) saturate(160%);
+  -webkit-backdrop-filter: blur(22px) saturate(160%);
+  box-shadow: var(--ot-shadow-lg);
+  color: var(--ot-text);
+  font-family: inherit;
+  font-size: var(--ot-t-sm);
+  font-weight: 600;
+  line-height: var(--ot-lh-snug);
+  width: 100%;
+  max-width: none;
+  min-width: 0;
+  overflow: hidden;
+  transition:
+    transform var(--ot-d-base) var(--ot-ease-out),
+    box-shadow var(--ot-d-base) var(--ot-ease);
+}
+
+.Vue-Toastification__toast:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--ot-shadow-xl);
+}
+
+/* The vendor pins every toast to `direction: ltr` unless its install-time
+   `rtl` option is set, which rendered Arabic messages left-to-right with
+   punctuation at the wrong end. Follow the document direction instead. */
+html[dir='rtl'] .Vue-Toastification__toast {
+  direction: rtl;
+}
+
+/* Accent rail on the leading edge, tinted per severity. */
+.Vue-Toastification__toast::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: 4px;
+  background: var(--toast-tint, var(--ot-brand-500));
+}
+
+.Vue-Toastification__toast--success {
+  --toast-tint: var(--ot-emerald);
+}
+
+.Vue-Toastification__toast--error {
+  --toast-tint: var(--ot-danger);
+}
+
+.Vue-Toastification__toast--warning {
+  --toast-tint: var(--ot-amber);
+}
+
+.Vue-Toastification__toast--info,
+.Vue-Toastification__toast--default {
+  --toast-tint: var(--ot-brand-500);
+}
+
+/* ---- Body ---------------------------------------------------------------- */
+
+.Vue-Toastification__toast-body {
+  font-family: inherit;
+  font-size: var(--ot-t-sm);
+  font-weight: 600;
+  color: var(--ot-text);
+  align-self: center;
+  word-break: break-word;
+  text-align: start;
+  /* Each message takes its direction from its own first letter, so mixed
+     Arabic / English / numbers keep their order. */
+  unicode-bidi: plaintext;
+}
+
+/* ---- Icon ---------------------------------------------------------------- */
+
+.Vue-Toastification__icon {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  margin: 0;
+  margin-inline-end: 12px;
+  flex-shrink: 0;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--toast-tint) 15%, transparent);
+  color: var(--toast-tint);
+  animation: toast-icon-pop 420ms var(--ot-ease-spring) both;
+}
+
+.Vue-Toastification__icon svg {
+  width: 17px;
+  height: 17px;
+  fill: var(--toast-tint);
+}
+
+@keyframes toast-icon-pop {
+  0% {
+    transform: scale(0.4) rotate(-12deg);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1) rotate(0);
+    opacity: 1;
+  }
+}
+
+/* ---- Close --------------------------------------------------------------- */
+
+.Vue-Toastification__close-button {
+  align-self: center;
+  width: 26px;
+  height: 26px;
+  margin: 0;
+  margin-inline-start: 10px;
+  padding: 0;
+  border-radius: var(--ot-r-xs);
+  color: var(--ot-text-faint);
+  font-size: 19px;
+  font-weight: 400;
+  opacity: 0;
+  transition:
+    opacity var(--ot-d-fast) var(--ot-ease),
+    background var(--ot-d-fast) var(--ot-ease),
+    color var(--ot-d-fast) var(--ot-ease);
+}
+
+.Vue-Toastification__toast:hover .Vue-Toastification__close-button,
+.Vue-Toastification__close-button:focus-visible {
+  opacity: 1;
+}
+
+.Vue-Toastification__close-button:hover {
+  background: var(--ot-surface-3);
+  color: var(--ot-text);
+}
+
+/* Touch has no hover, so the control must always be reachable. */
+@media (hover: none) {
+  .Vue-Toastification__close-button {
+    opacity: 1;
+    width: 34px;
+    height: 34px;
+  }
+}
+
+/* ---- Progress ------------------------------------------------------------- */
+
+.Vue-Toastification__progress-bar {
+  height: 3px;
+  inset-inline-start: 0;
+  bottom: 0;
+  border-radius: var(--ot-r-pill);
+  background: linear-gradient(
+    90deg,
+    var(--toast-tint),
+    color-mix(in srgb, var(--toast-tint) 45%, #ffffff)
+  );
+  opacity: 0.9;
+}
+
+/* ---- Enter / leave -------------------------------------------------------
+   Registered as `transition: 'ot-toast'` in main.js. */
+
+.ot-toast-enter-active {
+  animation: ot-toast-in 480ms var(--ot-ease-spring);
+}
+
+.ot-toast-leave-active {
+  animation: ot-toast-out 260ms var(--ot-ease) forwards;
+}
+
+.ot-toast-move {
+  transition: transform var(--ot-d-base) var(--ot-ease-out);
+}
+
+@keyframes ot-toast-in {
+  0% {
+    opacity: 0;
+    transform: translateX(46px) scale(0.9);
+    filter: blur(6px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+    filter: blur(0);
+  }
+}
+
+@keyframes ot-toast-out {
+  0% {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+    max-height: 200px;
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(46px) scale(0.9);
+    max-height: 0;
+    margin-bottom: 0;
+    padding-block: 0;
+  }
+}
+
+/* Slide from the opposite side when the stack is on the left. */
+html[dir='rtl'] .ot-toast-enter-active {
+  animation-name: ot-toast-in-rtl;
+}
+
+html[dir='rtl'] .ot-toast-leave-active {
+  animation-name: ot-toast-out-rtl;
+}
+
+@keyframes ot-toast-in-rtl {
+  0% {
+    opacity: 0;
+    transform: translateX(-46px) scale(0.9);
+    filter: blur(6px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+    filter: blur(0);
+  }
+}
+
+@keyframes ot-toast-out-rtl {
+  0% {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+    max-height: 200px;
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(-46px) scale(0.9);
+    max-height: 0;
+    margin-bottom: 0;
+    padding-block: 0;
+  }
+}
+
+/* ---- Mobile ---------------------------------------------------------------- */
+
+@media (max-width: 600px) {
+  .Vue-Toastification__container,
+  .Vue-Toastification__container.top-right,
+  .Vue-Toastification__container.bottom-right,
+  html[dir='rtl'] .Vue-Toastification__container.top-right,
+  html[dir='rtl'] .Vue-Toastification__container.bottom-right {
+    left: 12px;
+    right: 12px;
+    width: auto;
+    max-width: none;
+    padding: 0;
+  }
+
+  .Vue-Toastification__container.top-right {
+    top: max(12px, env(safe-area-inset-top));
+  }
+
+  .Vue-Toastification__toast {
+    padding: 12px 14px;
+    padding-inline-start: 18px;
+    border-radius: var(--ot-r-md);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .Vue-Toastification__toast,
+  .Vue-Toastification__icon,
+  .ot-toast-enter-active,
+  .ot-toast-leave-active,
+  .ot-toast-move {
+    animation: none;
+    transition: none;
+  }
+
+  .Vue-Toastification__toast:hover {
+    transform: none;
+  }
+}

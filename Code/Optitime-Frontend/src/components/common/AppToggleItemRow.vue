@@ -10,7 +10,11 @@
     </div>
     <div class="toggle-item-row__meta">
       <slot name="meta"></slot>
-      <AppToggleSwitch :model-value="modelValue" :disabled="disabled" @update:model-value="emitToggle" />
+      <AppToggleSwitch
+        :model-value="modelValue"
+        :disabled="disabled"
+        @update:model-value="emitToggle"
+      />
     </div>
   </div>
 </template>

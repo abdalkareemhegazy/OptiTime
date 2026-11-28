@@ -1,6 +1,8 @@
 <template>
   <div class="app-multi-select-field">
-    <label v-if="!hideLabel" :for="inputId" class="app-multi-select-field__label">{{ label }}</label>
+    <label v-if="!hideLabel" :for="inputId" class="app-multi-select-field__label">{{
+      label
+    }}</label>
     <div
       class="app-multi-select-field__wrapper"
       :class="{ 'app-multi-select-field__wrapper--disabled': disabled }"
@@ -100,7 +102,9 @@ const normalizedOptions = computed(() =>
     .map((option) => ({ value: option.value, label: option.label })),
 )
 
-const selectedSet = computed(() => new Set(props.modelValue.filter((item) => typeof item === 'string')))
+const selectedSet = computed(
+  () => new Set(props.modelValue.filter((item) => typeof item === 'string')),
+)
 
 const selectedItems = computed(() =>
   normalizedOptions.value.filter((option) => selectedSet.value.has(option.value)),

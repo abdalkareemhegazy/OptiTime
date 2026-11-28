@@ -1,6 +1,8 @@
 <template>
   <div class="app-autocomplete-field">
-    <label v-if="!hideLabel" :for="inputId" class="app-autocomplete-field__label">{{ label }}</label>
+    <label v-if="!hideLabel" :for="inputId" class="app-autocomplete-field__label">{{
+      label
+    }}</label>
     <div class="app-autocomplete-field__wrapper">
       <i v-if="icon" :class="[icon, 'app-autocomplete-field__icon']"></i>
       <input
