@@ -112,7 +112,9 @@ function normalizeHex(hex) {
 .app-dialog {
   position: fixed;
   inset: 0;
-  z-index: 120;
+  /* Above the side drawers (1200) and their confirm dialogs (1300), because a
+     dialog is often opened from inside one — below the loading overlay. */
+  z-index: 1400;
   display: grid;
   place-items: center;
   padding: 1rem;
