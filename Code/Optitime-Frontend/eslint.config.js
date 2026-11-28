@@ -5,7 +5,11 @@ import prettier from 'eslint-config-prettier'
 
 export default [
   {
-    ignores: ['dist/**', 'coverage/**', 'node_modules/**'],
+    // Vite's pre-bundled dependency cache lives in a dot-directory that the
+    // plain node_modules pattern does not catch, so `npm run lint` — and with
+    // it `npm run check` — failed on vendored code as soon as anyone had run
+    // the dev server once.
+    ignores: ['dist/**', 'coverage/**', 'node_modules/**', '**/.vite/**'],
   },
   {
     files: ['**/*.{js,mjs,cjs,vue}'],

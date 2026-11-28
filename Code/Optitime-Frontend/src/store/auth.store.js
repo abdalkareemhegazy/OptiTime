@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import { authService } from '@/features/auth/api/auth.service'
 import { useResourcesStore } from '@/features/resources/model/stores/resources.store'
 import { useRoomsStore } from '@/features/rooms/model/stores/rooms.store'
+import { ACTIVE_ROLE_STORAGE_KEY } from '@/constants/storageKeys'
 import { loadAuthSession, saveAuthSession } from '@/lib/authSession'
 
 function normalizePermissions(permissions) {
@@ -25,6 +26,8 @@ function normalizeUser(userData) {
       ? {
           key: rawRole.key ?? rawRole.code ?? 'unknown',
           name: rawRole.name ?? rawRole.name_en ?? rawRole.key ?? 'Unknown',
+          nameAr: rawRole.nameAr ?? rawRole.name_ar ?? '',
+          nameEn: rawRole.nameEn ?? rawRole.name_en ?? '',
           color: rawRole.color ?? rawRole.sidebar_color ?? '#334155',
         }
       : {
@@ -33,22 +36,104 @@ function normalizeUser(userData) {
           color: '#334155',
         }
 
-  const normalizedPermissions = normalizePermissions(userData.permissions)
+  const permissions = normalizePermissions(userData.permissions)
+  const roles = Array.isArray(userData.roles) ? userData.roles : []
 
   return {
     ...userData,
     role,
-    permissions: normalizedPermissions,
+    roles,
+    permissions,
+    allPermissions: normalizePermissions(userData.allPermissions ?? permissions),
+    security: {
+      mustChangePassword: false,
+      twoFactorEnabled: false,
+      twoFactorRequired: false,
+      twoFactorSetupRequired: false,
+      ...(userData.security ?? {}),
+    },
+    impersonator: userData.impersonator ?? null,
+  }
+}
+
+function readActiveRole(userId) {
+  if (!userId || typeof window === 'undefined') return null
+  try {
+    return window.localStorage.getItem(`${ACTIVE_ROLE_STORAGE_KEY}.${userId}`)
+  } catch {
+    return null
+  }
+}
+
+function writeActiveRole(userId, key) {
+  if (!userId || typeof window === 'undefined') return
+  try {
+    if (key) window.localStorage.setItem(`${ACTIVE_ROLE_STORAGE_KEY}.${userId}`, key)
+    else window.localStorage.removeItem(`${ACTIVE_ROLE_STORAGE_KEY}.${userId}`)
+  } catch {
+    // ignore storage errors
   }
 }
 
 export const useAuthStore = defineStore('auth', () => {
   const user = ref(normalizeUser(loadAuthSession().user))
+  const activeRoleKey = ref(readActiveRole(user.value?.id))
+
   const isAuthenticated = computed(() => Boolean(user.value))
-  const role = computed(() => user.value?.role ?? null)
+
+  /** Every role the account holds right now, the one it opens in first. */
+  const roles = computed(() => user.value?.roles ?? [])
+
+  /**
+   * The role the interface is acting as. An account with several roles (an
+   * instructor who also heads a department) sees one role's screens at a
+   * time and switches between them; the server still accepts any of them.
+   */
+  const activeRole = computed(() => {
+    const list = roles.value
+    if (!list.length) return null
+    return (
+      list.find((r) => r.key === activeRoleKey.value) ?? list.find((r) => r.isPrimary) ?? list[0]
+    )
+  })
+
+  const role = computed(() => {
+    const active = activeRole.value
+    if (!active) return user.value?.role ?? null
+    return {
+      key: active.key,
+      name: active.nameEn || active.key,
+      nameAr: active.nameAr,
+      nameEn: active.nameEn,
+      color: active.color,
+    }
+  })
   const roleKey = computed(() => role.value?.key ?? null)
   const roleColor = computed(() => role.value?.color ?? '#334155')
-  const permissions = computed(() => user.value?.permissions ?? [])
+
+  /** What the interface offers: the active role's permissions. */
+  const permissions = computed(() => {
+    const active = activeRole.value
+    if (active && roles.value.length > 1) return active.permissions
+    return user.value?.permissions ?? []
+  })
+  /** Everything the account may do across all its roles. */
+  const allPermissions = computed(() => user.value?.allPermissions ?? permissions.value)
+
+  const security = computed(
+    () =>
+      user.value?.security ?? {
+        mustChangePassword: false,
+        twoFactorEnabled: false,
+        twoFactorRequired: false,
+        twoFactorSetupRequired: false,
+      },
+  )
+  const mustChangePassword = computed(() => Boolean(security.value.mustChangePassword))
+  const twoFactorSetupRequired = computed(() => Boolean(security.value.twoFactorSetupRequired))
+  const impersonator = computed(() => user.value?.impersonator ?? null)
+  const isImpersonating = computed(() => Boolean(impersonator.value))
+
   const passwordRecovery = ref({
     email: '',
     code: '',
@@ -74,9 +159,16 @@ export const useAuthStore = defineStore('auth', () => {
     saveAuthSession(token, normalizedUser)
   }
 
+  /** Profile fields only: a profile answer never carries roles or permissions. */
+  const PROFILE_FIELDS = ['name', 'name_en', 'email', 'phone', 'avatar_url', 'locale', 'theme']
+
   function patchCurrentUser(partial) {
-    if (!user.value) return
-    setUser({ ...user.value, ...(partial && typeof partial === 'object' ? partial : {}) })
+    if (!user.value || !partial || typeof partial !== 'object') return
+    const profile = {}
+    for (const field of PROFILE_FIELDS) {
+      if (field in partial) profile[field] = partial[field]
+    }
+    setUser({ ...user.value, ...profile })
   }
 
   function hasPermission(permission) {
@@ -89,28 +181,64 @@ export const useAuthStore = defineStore('auth', () => {
     return permissionList.some((permission) => hasPermission(permission))
   }
 
+  /**
+   * Whether the account may do something, optionally somewhere: `scope` is
+   * `{ facultyId, departmentId }`. Reach follows the role assignments.
+   */
+  function can(permission, scope = null) {
+    if (!allPermissions.value.includes(permission)) return false
+    if (!scope) return true
+    return roles.value.some((assignment) => {
+      if (!assignment.permissions.includes(permission)) return false
+      if (assignment.scopeType === 'global') return true
+      if (assignment.scopeType === 'faculty') return assignment.scopeId === scope.facultyId
+      if (assignment.scopeType === 'department') {
+        return assignment.scopeId === scope.departmentId
+      }
+      return false
+    })
+  }
+
+  function switchRole(key) {
+    if (!roles.value.some((r) => r.key === key)) return false
+    activeRoleKey.value = key
+    writeActiveRole(user.value?.id, key)
+    return true
+  }
+
   function applyAuthenticatedUser(token, userData) {
     const normalizedUser = normalizeUser(userData)
     user.value = normalizedUser
+    activeRoleKey.value = readActiveRole(normalizedUser?.id)
     saveAuthSession(token, normalizedUser)
     return normalizedUser
   }
 
+  /**
+   * First step of signing in. Resolves to `{ status: 'signed_in' }` or
+   * `{ status: 'two_factor', challengeToken, expiresIn }`.
+   */
   async function login(credentials) {
     clearEntityCaches()
-    const { token, user: loggedInUser } = await authService.login(credentials)
-    return applyAuthenticatedUser(token, loggedInUser)
+    const result = await authService.login(credentials)
+    if (result.status === 'two_factor') return result
+    applyAuthenticatedUser(result.token, result.user)
+    return { status: 'signed_in' }
   }
 
-  async function loginAsDemoRole(roleKey) {
+  async function verifyTwoFactor(payload) {
+    const { token, user: signedIn } = await authService.verifyTwoFactor(payload)
+    applyAuthenticatedUser(token, signedIn)
+    return { status: 'signed_in' }
+  }
+
+  async function loginAsDemoRole(key) {
     clearEntityCaches()
-    const { token, user: loggedInUser } = await authService.loginAsDemoRole(roleKey)
+    const { token, user: loggedInUser } = await authService.loginAsDemoRole(key)
     return applyAuthenticatedUser(token, loggedInUser)
   }
 
-  /**
-   * Refresh user from GET /api/user when a token exists (e.g. after reload).
-   */
+  /** Reloads who is signed in from `/auth/me` (after a reload, or a change). */
   async function restoreSession() {
     const { token, user: stored } = loadAuthSession()
     if (!token || !stored) return
@@ -127,10 +255,44 @@ export const useAuthStore = defineStore('auth', () => {
         user.value = normalizedUser
         saveAuthSession(token, normalizedUser)
       }
-    } catch {
+    } catch (error) {
+      // A network failure keeps the stored session; a refusal ends it.
+      if (error?.status) {
+        user.value = null
+        saveAuthSession(null, null)
+      }
+    }
+  }
+
+  /** Applies a fresh session answer (after a password change, 2FA, …). */
+  function applySession(sessionUser) {
+    if (!sessionUser) return
+    setUser(sessionUser)
+  }
+
+  async function changePassword(payload) {
+    const updated = await authService.changePassword(payload)
+    applySession(updated)
+    return updated
+  }
+
+  async function startImpersonation(userId) {
+    const { token, user: target } = await authService.startImpersonation(userId)
+    clearEntityCaches()
+    applyAuthenticatedUser(token, target)
+    return target
+  }
+
+  async function stopImpersonation() {
+    const restored = await authService.stopImpersonation()
+    clearEntityCaches()
+    if (!restored) {
       user.value = null
       saveAuthSession(null, null)
+      return null
     }
+    applyAuthenticatedUser(restored.token, restored.user)
+    return restored.user
   }
 
   function clearPasswordRecovery() {
@@ -198,33 +360,54 @@ export const useAuthStore = defineStore('auth', () => {
     return true
   }
 
-  async function logout() {
-    await authService.logout()
+  /** Forgets the session locally without asking the server (it already ended). */
+  function dropSession() {
     user.value = null
     saveAuthSession(null, null)
     clearEntityCaches()
   }
 
+  async function logout() {
+    await authService.logout()
+    dropSession()
+  }
+
   return {
     user,
     isAuthenticated,
+    roles,
+    activeRole,
     role,
     roleKey,
     roleColor,
     permissions,
+    allPermissions,
+    security,
+    mustChangePassword,
+    twoFactorSetupRequired,
+    impersonator,
+    isImpersonating,
     setUser,
     patchCurrentUser,
     hasPermission,
     hasAnyPermission,
+    can,
+    switchRole,
     login,
+    verifyTwoFactor,
     loginAsDemoRole,
     restoreSession,
+    applySession,
+    changePassword,
+    startImpersonation,
+    stopImpersonation,
     passwordRecovery,
     clearPasswordRecovery,
     requestPasswordReset,
     resendPasswordResetCode,
     savePasswordResetCode,
     resetPassword,
+    dropSession,
     logout,
   }
 })
