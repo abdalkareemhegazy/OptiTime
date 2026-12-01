@@ -1,0 +1,136 @@
+/* Small pieces the error pages share, beside ErrorScene. */
+
+.ep-path {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px 10px;
+  padding: 10px 14px;
+  border-radius: var(--ot-r-md);
+  background: var(--ot-surface-3);
+  font-size: var(--ot-t-sm);
+}
+
+.ep-path__label {
+  font-weight: 700;
+  color: var(--ot-text-muted);
+}
+
+.ep-path code {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: var(--ot-t-xs);
+  font-weight: 700;
+  color: var(--ot-brand-700);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.ep-roles {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px dashed var(--ot-border-strong);
+  border-radius: var(--ot-r-md);
+  text-align: start;
+}
+
+.ep-roles__lead {
+  margin: 0;
+  font-size: var(--ot-t-sm);
+  font-weight: 700;
+  color: var(--ot-text-muted);
+}
+
+.ep-roles__list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ep-role {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 14px;
+  border: 1px solid var(--ot-border);
+  border-radius: var(--ot-r-pill);
+  background: var(--ot-surface);
+  font: inherit;
+  font-size: var(--ot-t-sm);
+  font-weight: 800;
+  color: var(--ot-text);
+  cursor: pointer;
+  transition:
+    transform var(--ot-d-base) var(--ot-ease-spring),
+    border-color var(--ot-d-base) var(--ot-ease);
+}
+
+.ep-role:hover {
+  transform: translateY(-2px);
+  border-color: var(--ot-brand-300);
+}
+
+.ep-role__dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+
+.ep-ref {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px 10px;
+  font-size: var(--ot-t-sm);
+  color: var(--ot-text-muted);
+}
+
+.ep-ref code {
+  padding: 3px 10px;
+  border-radius: var(--ot-r-pill);
+  background: var(--ot-surface-3);
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: var(--ot-text);
+}
+
+.ep-ref button {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: 700;
+  color: var(--ot-brand-700);
+  cursor: pointer;
+}
+
+.ep-retry {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 0;
+  font-size: var(--ot-t-xs);
+  color: var(--ot-text-faint);
+}
+
+.ep-retry__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ot-amber);
+  box-shadow: 0 0 0 4px rgba(251, 191, 36, 0.2);
+}
+
+.ep-retry__dot.is-busy {
+  animation: ep-blink 0.9s ease infinite;
+}
+
+@keyframes ep-blink {
+  50% {
+    opacity: 0.3;
+  }
+}
