@@ -20,12 +20,16 @@ class Permission extends Model
         'code',
         'module',
         'action',
+        'name_ar',
+        'name_en',
         'description',
         'is_system',
+        'is_sensitive',
     ];
 
     protected $casts = [
         'is_system' => 'boolean',
+        'is_sensitive' => 'boolean',
     ];
 
     public function roles(): BelongsToMany
