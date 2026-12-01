@@ -2,7 +2,7 @@ import { computed, onUnmounted, reactive, ref, unref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { useToast } from 'vue-toastification'
-import { getApiFieldError, getApiMessage } from '@/features/auth/lib/authApiErrors'
+import { resolveAuthError } from '@/features/auth/lib/authApiErrors'
 import {
   createForgotPasswordCodeSchema,
   createForgotPasswordEmailSchema,
@@ -165,17 +165,19 @@ export function useForgotPasswordFlow(stepRef) {
   }
 
   function applyApiErrors(error) {
-    errors.email = getApiFieldError(error, 'email')
-    errors.code = getApiFieldError(error, 'otp')
-    errors.password = getApiFieldError(error, 'password')
-    errors.confirmPassword = getApiFieldError(error, 'password_confirmation')
-    errors.form =
-      getApiMessage(error) ||
-      t(
+    const resolved = resolveAuthError(error, t, {
+      context: 'recovery',
+      fallbackKey:
         unref(stepRef) === 'reset'
           ? 'pages.forgotPassword.errors.resetFailed'
           : 'pages.forgotPassword.errors.generic',
-      )
+    })
+
+    errors.email = resolved.fields.email ?? ''
+    errors.code = resolved.fields.otp ?? ''
+    errors.password = resolved.fields.password ?? ''
+    errors.confirmPassword = resolved.fields.password_confirmation ?? ''
+    errors.form = resolved.form
   }
 
   async function submitCurrentStep() {
@@ -206,8 +208,8 @@ export function useForgotPasswordFlow(stepRef) {
       await router.push({ name: 'login', query: redirectQuery.value })
       return true
     } catch (error) {
+      // Shown inline by the form (and per field); no toast, which could also be empty.
       applyApiErrors(error)
-      toast.error(errors.form)
       return false
     } finally {
       loadingMode.value = ''
@@ -226,8 +228,8 @@ export function useForgotPasswordFlow(stepRef) {
       toast.success(t('pages.forgotPassword.toasts.codeResent'))
       return true
     } catch (error) {
+      // Shown inline by the form (and per field); no toast, which could also be empty.
       applyApiErrors(error)
-      toast.error(errors.form)
       return false
     } finally {
       loadingMode.value = ''

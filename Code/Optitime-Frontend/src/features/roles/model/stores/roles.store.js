@@ -1,40 +1,20 @@
 import { defineStore } from 'pinia'
-import { computed, ref } from 'vue'
+import { ref } from 'vue'
 import { rolesService } from '@/features/roles/api/roles.service'
 import { useAuthStore } from '@/store/auth.store'
-
-function createEmptyDraft() {
-  return {
-    code: '',
-    name_ar: '',
-    name_en: '',
-    sidebar_color: '#4361ee',
-    description: '',
-    is_active: true,
-    permissions: ['dashboard.view'],
-  }
-}
 
 export const useRolesStore = defineStore('roles', () => {
   const authStore = useAuthStore()
   const roles = ref([])
   const permissionRecords = ref([])
   const initialized = ref(false)
+  const loading = ref(false)
+  const loadError = ref(false)
+  let loadPromise = null
 
-  const permissionCatalog = computed(() =>
-    [...permissionRecords.value.map((p) => p.code)].sort((a, b) => a.localeCompare(b)),
-  )
-
-  const rolesCount = computed(() => roles.value.length)
-  const totalPermissions = computed(() =>
-    roles.value.reduce((sum, role) => sum + role.permissions.length, 0),
-  )
-  const adminRoles = computed(
-    () => roles.value.filter((role) => role.permissions.includes('roles.view')).length,
-  )
-
-  async function ensureInitialized() {
-    if (initialized.value) return
+  async function refresh() {
+    loading.value = true
+    loadError.value = false
     try {
       const [rolesPayload, permissionsPayload] = await Promise.all([
         rolesService.getRoles(),
@@ -42,98 +22,69 @@ export const useRolesStore = defineStore('roles', () => {
       ])
       roles.value = rolesPayload
       permissionRecords.value = permissionsPayload
+      initialized.value = true
+      return true
     } catch {
-      roles.value = []
-      permissionRecords.value = []
-    }
-    initialized.value = true
-  }
-
-  function permissionIdsFromCodes(codes) {
-    const set = new Set(codes)
-    return permissionRecords.value.filter((p) => set.has(p.code)).map((p) => p.id)
-  }
-
-  function buildDraftFromRole(role) {
-    return {
-      code: role.code,
-      name_ar: role.name_ar,
-      name_en: role.name_en,
-      sidebar_color: role.sidebar_color,
-      description: role.description ?? '',
-      is_active: Boolean(role.is_active),
-      permissions: [...role.permissions],
+      loadError.value = true
+      return false
+    } finally {
+      loading.value = false
     }
   }
 
-  function normalizeDraft(draft) {
-    const code = draft.code.trim().toLowerCase()
-    const nameAr = draft.name_ar.trim()
-    const nameEn = draft.name_en.trim()
-    if (!code || !nameAr || !nameEn) return null
+  function ensureInitialized() {
+    if (initialized.value) return Promise.resolve(true)
+    if (!loadPromise) loadPromise = refresh().finally(() => (loadPromise = null))
+    return loadPromise
+  }
 
+  function permissionIds(codes) {
+    const wanted = new Set(codes)
+    return permissionRecords.value
+      .filter((record) => wanted.has(record.code))
+      .map((record) => record.id)
+  }
+
+  function payloadFrom(draft) {
     return {
-      code,
-      name_ar: nameAr,
-      name_en: nameEn,
-      sidebar_color: draft.sidebar_color || '#4361ee',
-      description: draft.description?.trim() || '',
+      code: draft.code.trim().toLowerCase(),
+      name_ar: draft.name_ar.trim(),
+      name_en: draft.name_en.trim(),
+      sidebar_color: draft.sidebar_color,
+      description: draft.description.trim() || null,
       is_active: Boolean(draft.is_active),
-      permissions: [...new Set(draft.permissions)],
+      scope_level: draft.scope_level,
+      requires_two_factor: Boolean(draft.requires_two_factor),
+      permission_ids: permissionIds(draft.permissions),
     }
   }
 
-  async function createRoleFromDraft(draft) {
-    const normalized = normalizeDraft(draft)
-    if (!normalized) return false
+  /**
+   * Keeps the signed-in user's menu and colour in step when a role they hold
+   * changes. An account can hold several roles, so the session is read again
+   * from the server rather than patched from one of them.
+   */
+  function syncSession(previous) {
+    if (!authStore.user || !previous) return
+    const holdsIt =
+      authStore.roles.some((assignment) => assignment.roleId === previous.id) ||
+      authStore.roleKey === previous.code
+    if (holdsIt) authStore.restoreSession()
+  }
 
-    const permission_ids = permissionIdsFromCodes(normalized.permissions)
-    const created = await rolesService.createRole({
-      code: normalized.code,
-      name_ar: normalized.name_ar,
-      name_en: normalized.name_en,
-      sidebar_color: normalized.sidebar_color,
-      permission_ids,
-    })
-    if (!created) return false
+  /** Throws the API error on failure; the caller turns it into a message. */
+  async function createRole(draft) {
+    const created = await rolesService.createRole(payloadFrom(draft))
     roles.value = [...roles.value, created]
-    return true
+    return created
   }
 
-  function syncCurrentSessionWithRoleUpdate(previousRole, nextRole) {
-    if (!authStore.user || !previousRole || !nextRole) return
-    if (authStore.roleKey !== previousRole.code) return
-
-    authStore.patchCurrentUser({
-      role: {
-        key: nextRole.code,
-        name: nextRole.name_en,
-        color: nextRole.sidebar_color,
-      },
-      permissions: [...nextRole.permissions],
-    })
-  }
-
-  async function updateRoleFromDraft(roleId, draft) {
-    const normalized = normalizeDraft(draft)
-    if (!normalized) return false
-    const previousRole = roles.value.find((role) => role.id === roleId)
-    if (!previousRole) return false
-
-    const permission_ids = permissionIdsFromCodes(normalized.permissions)
-    const updated = await rolesService.updateRole(roleId, {
-      code: normalized.code,
-      name_ar: normalized.name_ar,
-      name_en: normalized.name_en,
-      sidebar_color: normalized.sidebar_color,
-      is_active: normalized.is_active,
-      permission_ids,
-    })
-    if (!updated) return false
-
+  async function updateRole(roleId, draft) {
+    const previous = roles.value.find((role) => role.id === roleId)
+    const updated = await rolesService.updateRole(roleId, payloadFrom(draft))
     roles.value = roles.value.map((role) => (role.id === roleId ? updated : role))
-    syncCurrentSessionWithRoleUpdate(previousRole, updated)
-    return true
+    syncSession(previous)
+    return updated
   }
 
   async function deleteRole(roleId) {
@@ -144,15 +95,13 @@ export const useRolesStore = defineStore('roles', () => {
   return {
     roles,
     permissionRecords,
-    permissionCatalog,
-    rolesCount,
-    totalPermissions,
-    adminRoles,
+    initialized,
+    loading,
+    loadError,
+    refresh,
     ensureInitialized,
-    createEmptyDraft,
-    buildDraftFromRole,
-    createRoleFromDraft,
-    updateRoleFromDraft,
+    createRole,
+    updateRole,
     deleteRole,
   }
 })
