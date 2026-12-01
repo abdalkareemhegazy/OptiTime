@@ -19,31 +19,15 @@ export const LOGIN_STATS = [
   { key: 'concurrentUsers' },
 ]
 
+/**
+ * `tint` is a design token reference, so demo chips restyle themselves
+ * with the rest of the system instead of carrying their own hex values.
+ */
 export const DEMO_ROLE_META = [
-  { value: 'admin', icon: 'bi bi-shield-fill', color: '#e63946', bg: '#fff0f0' },
-  {
-    value: 'coordinator',
-    icon: 'bi bi-calendar-check-fill',
-    color: '#4361ee',
-    bg: '#f0f3ff',
-  },
-  {
-    value: 'instructor',
-    icon: 'bi bi-person-badge-fill',
-    color: '#2dc653',
-    bg: '#f0fff4',
-  },
-  {
-    value: 'student',
-    icon: 'bi bi-mortarboard-fill',
-    color: '#f8961e',
-    bg: '#fff8f0',
-  },
-  {
-    value: 'management',
-    icon: 'bi bi-briefcase-fill',
-    color: '#0f766e',
-    bg: '#f0fdfa',
-  },
-  { value: 'exams', icon: 'bi bi-journal-check', color: '#dc2626', bg: '#fff1f2' },
+  { value: 'admin', icon: 'bi bi-shield-fill', tint: 'var(--ot-danger)' },
+  { value: 'coordinator', icon: 'bi bi-calendar-check-fill', tint: 'var(--ot-brand-400)' },
+  { value: 'instructor', icon: 'bi bi-person-badge-fill', tint: 'var(--ot-emerald)' },
+  { value: 'student', icon: 'bi bi-mortarboard-fill', tint: 'var(--ot-amber)' },
+  { value: 'executive', icon: 'bi bi-briefcase-fill', tint: 'var(--ot-cyan)' },
+  { value: 'exam_officer', icon: 'bi bi-journal-check', tint: 'var(--ot-pink)' },
 ]

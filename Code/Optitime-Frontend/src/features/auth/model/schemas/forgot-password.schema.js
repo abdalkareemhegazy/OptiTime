@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { passwordMeetsRules } from '@/features/account/lib/passwordRules'
 
 export function createForgotPasswordEmailSchema(t) {
   return z.object({
@@ -31,7 +32,9 @@ export function createForgotPasswordResetSchema(t) {
       password: z
         .string()
         .min(1, t('pages.forgotPassword.errors.passwordRequired'))
-        .min(8, t('pages.forgotPassword.errors.passwordMin')),
+        .min(8, t('pages.forgotPassword.errors.passwordMin'))
+        // The server's rule: a letter and a digit as well.
+        .refine(passwordMeetsRules, t('pages.forgotPassword.errors.passwordRules')),
       confirmPassword: z.string().min(1, t('pages.forgotPassword.errors.confirmPasswordRequired')),
     })
     .refine((data) => data.password === data.confirmPassword, {

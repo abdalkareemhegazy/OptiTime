@@ -1,76 +1,91 @@
 import { storeToRefs } from 'pinia'
 import { computed, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { buildCatalog, coverageOf } from '@/features/roles/lib/permissionCatalog'
+import {
+  roleAltName,
+  roleBlurb,
+  roleIcon,
+  roleInitials,
+  roleName,
+  safeColor,
+  sortRoles,
+} from '@/features/roles/lib/roleIdentity'
 import { useRolesStore } from '@/features/roles/model/stores/roles.store'
+import { useAuthStore } from '@/store/auth.store'
 
 export function useRolesManagementPage() {
-  const rolesStore = useRolesStore()
-  rolesStore.ensureInitialized()
+  const store = useRolesStore()
+  const authStore = useAuthStore()
+  const { t, te, locale } = useI18n()
+  const { roles, permissionRecords, initialized, loading, loadError } = storeToRefs(store)
+  store.ensureInitialized()
 
-  const { roles, permissionCatalog } = storeToRefs(rolesStore)
-  const activeRoleId = ref(null)
-  const draft = ref(rolesStore.createEmptyDraft())
-  const isDialogOpen = ref(false)
-
-  const isEditing = computed(() => Boolean(activeRoleId.value))
-
-  function startCreateRole() {
-    activeRoleId.value = null
-    draft.value = rolesStore.createEmptyDraft()
-    isDialogOpen.value = true
+  const can = {
+    create: computed(() => authStore.hasPermission('roles.create')),
+    update: computed(() => authStore.hasPermission('roles.update')),
+    delete: computed(() => authStore.hasPermission('roles.delete')),
   }
 
-  function startEditRole(role) {
-    activeRoleId.value = role.id
-    draft.value = rolesStore.buildDraftFromRole(role)
-    isDialogOpen.value = true
-  }
+  const catalog = computed(() => buildCatalog(permissionRecords.value))
 
-  function closeDialog() {
-    isDialogOpen.value = false
-  }
+  /** Everything a role card, the matrix and the dialogs show, computed once. */
+  const views = computed(() => {
+    const i18n = { t, te, locale: locale.value }
+    return sortRoles(roles.value).map((role) => {
+      const name = roleName(role, i18n)
+      const granted = new Set(role.permissions)
+      return {
+        id: role.id,
+        role,
+        name,
+        altName: roleAltName(role, i18n),
+        blurb: roleBlurb(role, i18n),
+        icon: roleIcon(role.code),
+        initials: roleInitials(name),
+        color: safeColor(role.sidebar_color),
+        granted,
+        coverage: coverageOf(granted, catalog.value),
+        isOwn: role.code === authStore.roleKey,
+        // Why deleting is not offered, if it is not.
+        deleteBlock: role.is_system ? 'system' : role.users_count > 0 ? 'members' : '',
+      }
+    })
+  })
 
-  function toggleDraftPermission(permission) {
-    if (draft.value.permissions.includes(permission)) {
-      draft.value.permissions = draft.value.permissions.filter((item) => item !== permission)
-      return
-    }
-    draft.value.permissions = [...draft.value.permissions, permission]
-  }
+  const search = ref('')
+  const query = computed(() => search.value.trim().toLowerCase())
 
-  async function saveRole() {
-    if (activeRoleId.value) {
-      const updated = await rolesStore.updateRoleFromDraft(activeRoleId.value, draft.value)
-      if (!updated) return false
-      closeDialog()
-      return true
-    }
+  const filteredViews = computed(() => {
+    if (!query.value) return views.value
+    return views.value.filter((view) =>
+      [view.name, view.altName, view.role.code, view.blurb].some((value) =>
+        String(value || '')
+          .toLowerCase()
+          .includes(query.value),
+      ),
+    )
+  })
 
-    const created = await rolesStore.createRoleFromDraft(draft.value)
-    if (!created) return false
-    closeDialog()
-    return true
-  }
-
-  async function deleteRole(roleId) {
-    await rolesStore.deleteRole(roleId)
-    if (activeRoleId.value === roleId) {
-      activeRoleId.value = null
-      draft.value = rolesStore.createEmptyDraft()
-      closeDialog()
-    }
-  }
+  const stats = computed(() => ({
+    roles: roles.value.length,
+    custom: roles.value.filter((role) => !role.is_system).length,
+    members: roles.value.reduce((sum, role) => sum + role.users_count, 0),
+    permissions: catalog.value.total,
+  }))
 
   return {
-    roles,
-    draft,
-    isDialogOpen,
-    isEditing,
-    permissionCatalog,
-    startCreateRole,
-    startEditRole,
-    closeDialog,
-    toggleDraftPermission,
-    saveRole,
-    deleteRole,
+    initialized,
+    loading,
+    loadError,
+    refresh: store.refresh,
+    deleteRole: store.deleteRole,
+    catalog,
+    views,
+    filteredViews,
+    search,
+    query,
+    stats,
+    can,
   }
 }

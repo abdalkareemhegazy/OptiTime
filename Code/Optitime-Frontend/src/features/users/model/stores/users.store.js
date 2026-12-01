@@ -1,205 +1,107 @@
 import { defineStore } from 'pinia'
-import { computed, ref, unref } from 'vue'
+import { computed, ref } from 'vue'
 import { useOrganizationStore } from '@/features/organization/model/stores/organization.store'
-import { mapApiUserToRow, usersService } from '@/features/users/api/users.service'
-
-function resolveFacultyIdFromDepartment(departmentId, faculties) {
-  if (!departmentId || !Array.isArray(faculties)) return ''
-  for (const faculty of faculties) {
-    if (faculty.departments?.some((d) => d.id === departmentId)) {
-      return faculty.id
-    }
-  }
-  return ''
-}
-
-function createEmptyDraft() {
-  return {
-    name: '',
-    email: '',
-    password: '',
-    role: '',
-    faculty_id: '',
-    department_id: '',
-    is_active: true,
-  }
-}
+import { usersService } from '@/features/users/api/users.service'
+import { PROFILE_ROLES } from '@/features/users/lib/userDirectory'
 
 export const useUsersStore = defineStore('users', () => {
   const users = ref([])
-  const manageableRoles = ref([])
+  const roles = ref([])
   const initialized = ref(false)
-  const excludedRoleKeys = ref(usersService.getExcludedRoleKeys())
+  const loading = ref(false)
+  const loadError = ref(false)
+  let loadPromise = null
 
-  const usersCount = computed(() => users.value.length)
-  const activeUsersCount = computed(() => users.value.filter((user) => user.is_active).length)
-  const inactiveUsersCount = computed(() => usersCount.value - activeUsersCount.value)
+  /** Roles an account can be given here; the rest are set on their own pages. */
+  const assignableRoles = computed(() =>
+    roles.value.filter((role) => !PROFILE_ROLES.includes(role.code)),
+  )
 
-  function isRoleManageable(roleKey) {
-    return Boolean(roleKey) && !excludedRoleKeys.value.includes(roleKey)
-  }
-
-  function roleIdForKey(roleKey) {
-    return manageableRoles.value.find((r) => r.key === roleKey)?.id ?? null
-  }
-
-  async function reloadUsers() {
-    const orgStore = useOrganizationStore()
-    await orgStore.ensureInitialized()
-    const raw = await usersService.getUsersRaw()
-    const facultiesList = unref(orgStore.faculties) ?? []
-    users.value = raw
-      .map((u) => mapApiUserToRow(u, facultiesList))
-      .filter((u) => isRoleManageable(u.role))
-  }
-
-  async function ensureInitialized() {
-    if (initialized.value) return
+  async function refresh() {
+    loading.value = true
+    loadError.value = false
     try {
-      manageableRoles.value = await usersService.getManageableRoles()
-      await reloadUsers()
+      // The structure supplies the faculty and department names beside each account.
+      const organization = useOrganizationStore()
+      const [userRows, roleRows] = await Promise.all([
+        usersService.getUsers(),
+        usersService.getRoles(),
+        organization.ensureInitialized(),
+      ])
+      users.value = userRows
+      roles.value = roleRows
+      initialized.value = true
+      return true
     } catch {
-      users.value = []
-      manageableRoles.value = []
-    }
-    initialized.value = true
-  }
-
-  function buildDraftFromUser(user, faculties = []) {
-    const facultyId =
-      user.faculty_id ||
-      resolveFacultyIdFromDepartment(user.department_id, faculties) ||
-      ''
-
-    return {
-      name: user.name,
-      email: user.email,
-      password: '',
-      role: user.role,
-      faculty_id: facultyId,
-      department_id: user.department_id ?? '',
-      is_active: Boolean(user.is_active),
+      loadError.value = true
+      return false
+    } finally {
+      loading.value = false
     }
   }
 
-  function normalizeCreateDraft(draft) {
-    const name = draft.name?.trim() || ''
-    const email = draft.email?.trim().toLowerCase() || ''
-    const password = draft.password?.trim() || ''
-    const role = draft.role?.trim() || ''
-    const facultyId = draft.faculty_id?.trim() || ''
-    const departmentId = draft.department_id?.trim() || ''
-    if (!name || !email || !password || !role) return null
-    if (!isRoleManageable(role)) return null
-
-    return {
-      name,
-      email,
-      password,
-      role,
-      faculty_id: facultyId,
-      department_id: departmentId,
-      is_active: Boolean(draft.is_active),
-    }
+  function ensureInitialized() {
+    if (initialized.value) return Promise.resolve(true)
+    if (!loadPromise) loadPromise = refresh().finally(() => (loadPromise = null))
+    return loadPromise
   }
 
-  function normalizeUpdateDraft(draft) {
-    const name = draft.name?.trim() || ''
-    const email = draft.email?.trim().toLowerCase() || ''
-    const password = draft.password?.trim() || ''
-    const role = draft.role?.trim() || ''
-    const facultyId = draft.faculty_id?.trim() || ''
-    const departmentId = draft.department_id?.trim() || ''
-    if (!name || !email || !role) return null
-    if (!isRoleManageable(role)) return null
-
-    return {
-      name,
-      email,
-      password: password || undefined,
-      role,
-      faculty_id: facultyId,
-      department_id: departmentId,
-      is_active: Boolean(draft.is_active),
-    }
-  }
-
-  function toApiCreatePayload(normalized) {
-    const roleId = roleIdForKey(normalized.role)
-    if (!roleId) return null
-
-    return {
-      full_name: normalized.name,
-      email: normalized.email,
-      password: normalized.password,
-      role_id: roleId,
-      department_id: normalized.department_id || null,
-      is_active: normalized.is_active,
-    }
-  }
-
-  function toApiUpdatePayload(normalized) {
-    const roleId = roleIdForKey(normalized.role)
-    if (!roleId) return null
-
+  function payloadFrom(draft, { includePassword, includeRole }) {
     const payload = {
-      full_name: normalized.name,
-      email: normalized.email,
-      role_id: roleId,
-      department_id: normalized.department_id || null,
-      is_active: normalized.is_active,
+      full_name: draft.name.trim(),
+      name_en: draft.name_en.trim() || null,
+      email: draft.email.trim().toLowerCase(),
+      phone: draft.phone.trim() || null,
+      username: draft.username.trim() || null,
+      department_id: draft.department_id || null,
     }
-    if (normalized.password) {
-      payload.password = normalized.password
+    // A locked account is only unlocked on purpose, never by saving the form.
+    if (draft.status !== 'locked') payload.status = draft.status
+    // On an existing account the roles are saved with their reach, separately.
+    if (includeRole) payload.role_id = draft.role_id
+    if (includePassword && draft.password) {
+      payload.password = draft.password
+      payload.must_change_password = Boolean(draft.must_change_password)
     }
     return payload
   }
 
-  async function createUserFromDraft(draft) {
-    const normalized = normalizeCreateDraft(draft)
-    if (!normalized) return false
-    const body = toApiCreatePayload(normalized)
-    if (!body) return false
-
-    await usersService.createUser(body)
-    await reloadUsers()
-    return true
+  /** Throws the API error on failure; the caller turns it into a message. */
+  async function saveUser(id, draft, { refreshAfter = true } = {}) {
+    const payload = payloadFrom(draft, {
+      includePassword: !id || Boolean(draft.password),
+      includeRole: !id,
+    })
+    const saved = id
+      ? await usersService.updateUser(id, payload)
+      : await usersService.createUser(payload)
+    if (refreshAfter) await refresh()
+    return saved
   }
 
-  async function updateUserFromDraft(userId, draft) {
-    const normalized = normalizeUpdateDraft(draft)
-    if (!normalized) return false
-    const body = toApiUpdatePayload(normalized)
-    if (!body) return false
-
-    await usersService.updateUser(userId, body)
-    await reloadUsers()
-    return true
+  /** Replaces the roles an account holds; the server asks to confirm who you are. */
+  async function saveRoles(id, assignments, primaryRoleId) {
+    const saved = await usersService.saveUserRoles(id, { assignments, primaryRoleId })
+    await refresh()
+    return saved
   }
 
-  async function deleteUser(userId) {
-    await usersService.deleteUser(userId)
-    await reloadUsers()
-  }
-
-  function createEmptyDraftWithDefaults() {
-    const d = createEmptyDraft()
-    d.role = manageableRoles.value[0]?.key ?? ''
-    return d
+  async function removeUser(id) {
+    await usersService.deleteUser(id)
+    await refresh()
   }
 
   return {
     users,
-    manageableRoles,
-    usersCount,
-    activeUsersCount,
-    inactiveUsersCount,
+    roles,
+    assignableRoles,
+    initialized,
+    loading,
+    loadError,
+    refresh,
     ensureInitialized,
-    isRoleManageable,
-    createEmptyDraft: createEmptyDraftWithDefaults,
-    buildDraftFromUser,
-    createUserFromDraft,
-    updateUserFromDraft,
-    deleteUser,
+    saveUser,
+    saveRoles,
+    removeUser,
   }
 })
