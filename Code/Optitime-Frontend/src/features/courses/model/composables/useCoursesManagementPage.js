@@ -1,192 +1,167 @@
 import { storeToRefs } from 'pinia'
-import { computed, onMounted, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
+import {
+  buildDepartmentIndex,
+  buildInstructorIndex,
+  catalogTotals,
+  coursesOnLoops,
+  decorateCourse,
+  filterCourses,
+  placeOptions,
+  roomCapacityFit,
+} from '@/features/courses/lib/courseCatalog'
 import { useCoursesStore } from '@/features/courses/model/stores/courses.store'
 import { useInstructorsStore } from '@/features/instructors/model/stores/instructors.store'
 import { useOrganizationStore } from '@/features/organization/model/stores/organization.store'
+import { useRoomsStore } from '@/features/rooms/model/stores/rooms.store'
+import { useAuthStore } from '@/store/auth.store'
+import { useSearchHandoff } from '@/features/search/lib/searchHandoff'
 
 export function useCoursesManagementPage() {
-  const coursesStore = useCoursesStore()
-  coursesStore.ensureInitialized()
+  const store = useCoursesStore()
+  const organization = useOrganizationStore()
   const instructorsStore = useInstructorsStore()
-  instructorsStore.ensureInitialized()
-  const organizationStore = useOrganizationStore()
-  onMounted(async () => {
-    await organizationStore.ensureInitialized()
-  })
+  const roomsStore = useRoomsStore()
+  const authStore = useAuthStore()
+  const { locale } = useI18n()
 
-  const { courses, coursesCount, coursesWithLabCount, coursesWithoutLabCount } = storeToRefs(coursesStore)
-  const { activeCoursesCount, inactiveCoursesCount, currentSemesterId } = storeToRefs(coursesStore)
+  const { courses, initialized, loading, loadError, currentSemester, semesterOfferings } =
+    storeToRefs(store)
+  const { faculties } = storeToRefs(organization)
   const { instructors } = storeToRefs(instructorsStore)
-  const { faculties } = storeToRefs(organizationStore)
-  const activeCourseId = ref(null)
-  const draft = ref(coursesStore.createEmptyDraft())
-  const isDialogOpen = ref(false)
+  const { rooms, initialized: roomsLoaded, loadError: roomsFailed } = storeToRefs(roomsStore)
 
-  const isEditing = computed(() => Boolean(activeCourseId.value))
+  const can = {
+    view: computed(() => authStore.hasPermission('courses.view')),
+    create: computed(() => authStore.hasPermission('courses.create')),
+    update: computed(() => authStore.hasPermission('courses.update')),
+    delete: computed(() => authStore.hasPermission('courses.delete')),
+    // Teachers and rooms only enrich the checks; the page works without them.
+    seeTeachers: computed(() => authStore.hasPermission('users.view')),
+    seeRooms: computed(() => authStore.hasPermission('rooms.view')),
+  }
 
-  const facultyOptions = computed(() =>
-    faculties.value.map((faculty) => ({
-      value: faculty.id,
-      label: faculty.name_en,
-    })),
+  store.ensureInitialized()
+  if (can.seeTeachers.value) instructorsStore.ensureInitialized()
+  if (can.seeRooms.value) roomsStore.ensureInitialized()
+
+  const departmentIndex = computed(() => buildDepartmentIndex(faculties.value, locale.value))
+  const instructorIndex = computed(() => buildInstructorIndex(instructors.value))
+  // Room checks are only made when the rooms really loaded; an empty list would
+  // otherwise read as "no lab exists" and block every lab course.
+  const roomFit = computed(() =>
+    roomsLoaded.value && !roomsFailed.value
+      ? roomCapacityFit(rooms.value)
+      : { largestAny: 0, largestLab: 0, labCount: 0, known: false },
+  )
+  const offeringIndex = computed(
+    () => new Map(semesterOfferings.value.map((item) => [item.course_id, Boolean(item.is_active)])),
+  )
+  const courseIndex = computed(
+    () =>
+      new Map(
+        courses.value.map((row) => [
+          row.id,
+          {
+            id: row.id,
+            code: row.code,
+            name: locale.value === 'ar' ? row.name_ar || row.name_en : row.name_en || row.name_ar,
+          },
+        ]),
+      ),
+  )
+  const loops = computed(() => coursesOnLoops(courses.value))
+
+  const views = computed(() =>
+    can.view.value
+      ? courses.value.map((row) =>
+          decorateCourse(row, {
+            locale: locale.value,
+            departmentIndex: departmentIndex.value,
+            instructorIndex: instructorIndex.value,
+            roomFit: roomFit.value,
+            offeringIndex: offeringIndex.value,
+            courseIndex: courseIndex.value,
+            loops: loops.value,
+          }),
+        )
+      : [],
   )
 
-  const departmentOptions = computed(() => {
-    if (!draft.value.faculty_id) return []
-    const faculty = faculties.value.find((item) => item.id === draft.value.faculty_id)
-    if (!faculty) return []
-    return faculty.departments.map((department) => ({
-      value: department.id,
-      label: department.name_en,
-    }))
+  const search = ref('')
+  // A result chosen in the top bar's search lands here with the same words.
+  useSearchHandoff(search)
+  const state = ref('all') // all | ready | blocked | notOffered
+  const kind = ref('') // '' | lab | roomOnly
+  const faculty = ref('')
+  const department = ref('')
+  const sort = ref('code')
+
+  const visible = computed(() =>
+    filterCourses(views.value, {
+      query: search.value,
+      state: state.value,
+      kind: kind.value,
+      faculty: faculty.value,
+      department: department.value,
+      sort: sort.value,
+    }),
+  )
+
+  const totals = computed(() => catalogTotals(views.value))
+  const places = computed(() => placeOptions(views.value, { faculty: faculty.value }))
+
+  // A department from another faculty would silently hide everything.
+  watch(faculty, () => {
+    if (
+      department.value &&
+      !places.value.departments.some((item) => item.id === department.value)
+    ) {
+      department.value = ''
+    }
   })
 
-  const instructorOptions = computed(() =>
-    instructors.value
-      .filter(
-        (instructor) =>
-          instructor.is_active &&
-          instructor.faculty_id === draft.value.faculty_id &&
-          instructor.department_id === draft.value.department_id,
-      )
-      .map((instructor) => ({
-        value: instructor.id,
-        label: instructor.name,
-      })),
+  const filtered = computed(
+    () =>
+      search.value.trim() !== '' ||
+      state.value !== 'all' ||
+      Boolean(kind.value) ||
+      Boolean(faculty.value) ||
+      Boolean(department.value),
   )
 
-  const prerequisiteCourseOptions = computed(() =>
-    courses.value
-      .filter((course) => course.id !== activeCourseId.value)
-      .map((course) => ({
-        value: course.id,
-        label: `${course.code} - ${course.name_en}`,
-      })),
-  )
-
-  function cleanInstructorSelections() {
-    const allowed = new Set(instructorOptions.value.map((item) => item.value))
-    draft.value.sections = (draft.value.sections || []).map((section) => ({
-      ...section,
-      instructor_ids: (section.instructor_ids || []).filter((id) => allowed.has(id)),
-    }))
-  }
-
-  function setFacultyId(facultyId) {
-    draft.value.faculty_id = facultyId
-    const hasDepartment = departmentOptions.value.some((option) => option.value === draft.value.department_id)
-    if (!hasDepartment) draft.value.department_id = ''
-    cleanInstructorSelections()
-  }
-
-  function setDepartmentId(departmentId) {
-    draft.value.department_id = departmentId
-    cleanInstructorSelections()
-  }
-
-  function addSection(newSection = {}) {
-    const nextIndex = (draft.value.sections?.length || 0) + 1
-    const nextType =
-      newSection.section_type ||
-      (draft.value.sections?.some((section) => section.section_type === 'room') ? 'lab' : 'room')
-    const fallbackName = `${nextType === 'lab' ? 'Lab Group' : 'Section'} ${nextIndex}`
-    draft.value.sections = [
-      ...(draft.value.sections || []),
-      {
-        id: `section-${nextIndex}`,
-        section_type: nextType,
-        section_name: newSection.section_name?.trim() || fallbackName,
-        capacity: newSection.capacity ?? '',
-        instructor_ids: Array.isArray(newSection.instructor_ids) ? [...newSection.instructor_ids] : [],
-      },
-    ]
-  }
-
-  function removeSection(sectionId) {
-    const sections = (draft.value.sections || []).filter((section) => section.id !== sectionId)
-    draft.value.sections = sections.length > 0 ? sections : draft.value.sections
-  }
-
-  function updateSection(sectionId, patch) {
-    draft.value.sections = (draft.value.sections || []).map((section) =>
-      section.id === sectionId ? { ...section, ...patch } : section,
-    )
-  }
-
-  function startCreateCourse() {
-    activeCourseId.value = null
-    draft.value = coursesStore.createEmptyDraft()
-    isDialogOpen.value = true
-  }
-
-  function startEditCourse(course) {
-    activeCourseId.value = course.id
-    draft.value = coursesStore.buildDraftFromCourse(course)
-    cleanInstructorSelections()
-    isDialogOpen.value = true
-  }
-
-  function closeDialog() {
-    isDialogOpen.value = false
-  }
-
-  async function saveCourse() {
-    if (activeCourseId.value) {
-      const updated = await coursesStore.updateCourseFromDraft(activeCourseId.value, draft.value)
-      if (!updated) return false
-      closeDialog()
-      return true
-    }
-    const created = await coursesStore.createCourseFromDraft(draft.value)
-    if (!created) return false
-    closeDialog()
-    return true
-  }
-
-  async function removeCourse(courseId) {
-    const deleted = await coursesStore.deleteCourse(courseId)
-    if (!deleted) return
-    if (activeCourseId.value === courseId) {
-      activeCourseId.value = null
-      draft.value = coursesStore.createEmptyDraft()
-      closeDialog()
-    }
-  }
-
-  async function toggleCourseActivation(courseId) {
-    const updatedOffering = await coursesStore.toggleCourseActivation(courseId)
-    return Boolean(updatedOffering)
+  function clearFilters() {
+    search.value = ''
+    state.value = 'all'
+    kind.value = ''
+    faculty.value = ''
+    department.value = ''
   }
 
   return {
+    initialized,
+    loading,
+    loadError,
+    refresh: store.refresh,
     courses,
     faculties,
-    instructors,
-    coursesCount,
-    coursesWithLabCount,
-    coursesWithoutLabCount,
-    activeCoursesCount,
-    inactiveCoursesCount,
-    currentSemesterId,
-    facultyOptions,
-    departmentOptions,
-    instructorOptions,
-    prerequisiteCourseOptions,
-    draft,
-    isDialogOpen,
-    isEditing,
-    startCreateCourse,
-    startEditCourse,
-    closeDialog,
-    saveCourse,
-    removeCourse,
-    toggleCourseActivation,
-    isCourseActiveThisSemester: coursesStore.isCourseActiveThisSemester,
-    isCourseToggleInFlight: coursesStore.isCourseToggleInFlight,
-    setFacultyId,
-    setDepartmentId,
-    addSection,
-    removeSection,
-    updateSection,
+    currentSemester,
+    departmentIndex,
+    instructorIndex,
+    roomFit,
+    views,
+    visible,
+    totals,
+    places,
+    search,
+    state,
+    kind,
+    faculty,
+    department,
+    sort,
+    filtered,
+    clearFilters,
+    can,
   }
 }
