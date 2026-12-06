@@ -2,50 +2,51 @@
   <AppDialog :open="open" :title="title" @close="$emit('cancel')">
     <div class="d-grid gap-3">
       <AppInputField
-        input-id="department-code"
-        :label="t('pages.organization.form.code')"
-        icon="bi bi-upc-scan"
-        :model-value="draft.code"
-        :placeholder="t('pages.organization.form.code')"
         :disabled="!canEdit"
-        @update:model-value="$emit('update:code', $event)"
-      />
-
-      <AppInputField
-        input-id="department-name-ar"
-        :label="t('pages.organization.form.nameAr')"
         icon="bi bi-translate"
+        input-id="department-name-ar"
+        :label="t(`${KEY}.fields.nameAr`)"
         :model-value="draft.name_ar"
-        :placeholder="t('pages.organization.form.nameAr')"
-        :disabled="!canEdit"
+        :placeholder="t(`${KEY}.fields.nameArPlaceholder.department`)"
         @update:model-value="$emit('update:nameAr', $event)"
       />
 
       <AppInputField
-        input-id="department-name-en"
-        :label="t('pages.organization.form.nameEn')"
-        icon="bi bi-fonts"
-        :model-value="draft.name_en"
-        :placeholder="t('pages.organization.form.nameEn')"
         :disabled="!canEdit"
+        icon="bi bi-fonts"
+        input-id="department-name-en"
+        :label="t(`${KEY}.fields.nameEn`)"
+        :model-value="draft.name_en"
+        :placeholder="t(`${KEY}.fields.nameEnPlaceholder.department`)"
         @update:model-value="$emit('update:nameEn', $event)"
       />
 
-      <AppImageUploadField
-        :label="t('pages.organization.form.icon')"
-        :model-value="draft.icon_url"
-        :hint="t('pages.organization.form.iconHint')"
-        :accepted-text="t('pages.organization.form.iconAccepted')"
-        :clear-text="t('pages.organization.form.iconClear')"
+      <AppInputField
         :disabled="!canEdit"
-        @update:model-value="$emit('update:iconUrl', $event)"
+        icon="bi bi-hash"
+        input-id="department-code"
+        :label="t(`${KEY}.fields.code`)"
+        :model-value="draft.code"
+        placeholder="mathematics"
+        @update:model-value="$emit('update:code', $event)"
       />
 
+      <div>
+        <span class="form-label fw-semibold d-block">{{ t(`${KEY}.fields.icon`) }}</span>
+        <OrgIconField
+          :color="color"
+          :disabled="!canEdit"
+          :initials="initials"
+          :model-value="draft.icon_url"
+          @update:model-value="$emit('update:iconUrl', $event)"
+        />
+      </div>
+
       <AppCheckboxField
-        input-id="department-is-active"
-        :label="t('pages.organization.form.isActive')"
-        :model-value="draft.is_active"
         :disabled="!canEdit"
+        input-id="department-is-active"
+        :label="t(`${KEY}.fields.active`)"
+        :model-value="draft.is_active"
         @update:model-value="$emit('update:isActive', $event)"
       />
 
@@ -54,7 +55,7 @@
           {{ t('common.actions.close') }}
         </AppButton>
         <AppButton :disabled="!canEdit" @click="$emit('save')">
-          {{ t('pages.organization.actions.saveDepartment') }}
+          {{ isEditing ? t(`${KEY}.save`) : t(`${KEY}.create.department`) }}
         </AppButton>
       </div>
     </div>
@@ -62,13 +63,20 @@
 </template>
 
 <script setup>
+/**
+ * The short form for adding a department to the faculty already chosen on
+ * another screen. The full editor lives on the organization page.
+ */
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AppButton from '@/components/common/AppButton.vue'
 import AppCheckboxField from '@/components/common/AppCheckboxField.vue'
 import AppDialog from '@/components/common/AppDialog.vue'
-import AppImageUploadField from '@/components/common/AppImageUploadField.vue'
 import AppInputField from '@/components/common/AppInputField.vue'
+import { DEFAULT_FACULTY_COLOR, initialsOf } from '@/features/organization/lib/orgStructure'
+import OrgIconField from '@/features/organization/ui/components/OrgIconField.vue'
+
+const KEY = 'pages.organization.editor'
 
 const props = defineProps({
   open: { type: Boolean, default: false },
@@ -87,10 +95,15 @@ defineEmits([
   'update:isActive',
 ])
 
-const { t } = useI18n()
-const title = computed(() =>
-  props.isEditing
-    ? t('pages.organization.form.editDepartmentTitle')
-    : t('pages.organization.form.createDepartmentTitle'),
+const { t, locale } = useI18n()
+const color = DEFAULT_FACULTY_COLOR
+
+const title = computed(() => t(`${KEY}.titles.department.${props.isEditing ? 'edit' : 'create'}`))
+const initials = computed(() =>
+  initialsOf(
+    locale.value === 'ar'
+      ? props.draft.name_ar || props.draft.name_en
+      : props.draft.name_en || props.draft.name_ar,
+  ),
 )
 </script>

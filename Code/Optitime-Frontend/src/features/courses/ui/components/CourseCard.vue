@@ -1,391 +1,698 @@
 <template>
-  <article class="course-card">
-    <header class="course-card__head" :style="{ background: headerGradient }">
-      <div class="course-card__title-wrap">
-        <h3 class="course-card__title mb-0">{{ course.name_en }}</h3>
-        <small class="course-card__subtitle">{{ course.name_ar }}</small>
-        <div class="course-card__code">{{ course.code }}</div>
-        <div class="course-card__status-row">
-          <span class="badge rounded-pill" :class="isActive ? 'course-card__status--active' : 'course-card__status--inactive'">
-            {{ isActive ? t('pages.coursesManagement.status.active') : t('pages.coursesManagement.status.inactive') }}
-          </span>
-        </div>
+  <li
+    class="ccard"
+    :class="[`is-${view.state}`, { 'is-quiet': !view.offered }]"
+    :style="{ '--i': Math.min(index, 14) }"
+  >
+    <header class="ccard__head">
+      <span class="ccard__code" dir="ltr">{{ view.code }}</span>
+      <div class="ccard__titles">
+        <h3 class="ccard__name">
+          <!-- Stretched over the card, so it opens from anywhere. -->
+          <button type="button" class="ccard__open" @click="$emit('open')">{{ view.name }}</button>
+        </h3>
+        <p v-if="view.altName" class="ccard__alt">{{ view.altName }}</p>
       </div>
-      <span class="badge rounded-pill course-card__type-badge">
-        {{ course.has_lab_component ? t('pages.coursesManagement.classTypes.roomAndLab') : t('pages.coursesManagement.classTypes.roomOnly') }}
-      </span>
     </header>
 
-    <div class="course-card__meta">
-      <div class="course-card__meta-row">
-        <span class="course-card__meta-icon course-card__meta-icon--faculty">
-          <i class="bi bi-building"></i>
+    <div class="ccard__bar">
+      <p v-if="view.departmentName" class="ccard__place">
+        <span
+          class="ccard__dot"
+          :style="{ background: view.facultyColor || 'var(--ot-brand-500)' }"
+          aria-hidden="true"
+        ></span>
+        <span class="ccard__place-text">
+          {{ view.departmentName
+          }}<template v-if="view.facultyName"> · {{ view.facultyName }}</template>
         </span>
-        <span><strong>{{ t('pages.coursesManagement.labels.faculty') }}:</strong> {{ course.faculty_name_en }}</span>
-      </div>
-      <div class="course-card__meta-row">
-        <span class="course-card__meta-icon course-card__meta-icon--department">
-          <i class="bi bi-diagram-2"></i>
-        </span>
-        <span><strong>{{ t('pages.coursesManagement.labels.department') }}:</strong> {{ course.department_name_en }}</span>
-      </div>
-      <div class="course-card__meta-row">
-        <span class="course-card__meta-icon course-card__meta-icon--hours">
-          <i class="bi bi-clock-history"></i>
-        </span>
-        <span><strong>{{ t('pages.coursesManagement.table.hours') }}:</strong> {{ course.required_hours }}</span>
-      </div>
-      <div class="course-card__meta-row">
-        <span class="course-card__meta-icon course-card__meta-icon--room">
-          <i class="bi bi-easel2"></i>
-        </span>
-        <span><strong>{{ t('pages.coursesManagement.labels.roomConsumedHours') }}:</strong> {{ course.room_consumed_hours ?? t('pages.coursesManagement.labels.notApplicable') }}</span>
-      </div>
-      <div class="course-card__meta-row">
-        <span class="course-card__meta-icon course-card__meta-icon--lab">
-          <i class="bi bi-pc-display"></i>
-        </span>
-        <span>
-          <strong>{{ t('pages.coursesManagement.labels.labConsumedHours') }}:</strong>
-          {{
-            course.has_lab_component
-              ? (course.lab_consumed_hours ?? t('pages.coursesManagement.labels.notApplicable'))
-              : t('pages.coursesManagement.labels.notApplicable')
-          }}
-        </span>
-      </div>
-      <div class="course-card__meta-row">
-        <span class="course-card__meta-icon course-card__meta-icon--year">
-          <i class="bi bi-mortarboard"></i>
-        </span>
-        <span><strong>{{ t('pages.coursesManagement.labels.studentLevel') }}:</strong> {{ studentLevelText }}</span>
-      </div>
-      <div class="course-card__meta-row">
-        <span class="course-card__meta-icon course-card__meta-icon--prereq">
-          <i class="bi bi-link-45deg"></i>
-        </span>
-        <span><strong>{{ t('pages.coursesManagement.labels.prerequisites') }}:</strong> {{ prerequisitesText }}</span>
-      </div>
+      </p>
 
-      <div class="course-card__doctors-table">
-        <div class="course-card__doctors-head">{{ t('pages.coursesManagement.labels.doctors') }}</div>
-        <table class="course-card__doctors-grid">
-          <tbody>
-            <tr
-              v-for="(row, index) in sectionInstructorRows"
-              :key="`section-${course.id}-${index}`"
-              class="course-card__doctors-row"
-            >
-              <td class="course-card__doctors-cell course-card__doctors-cell--instructor">
-                {{ row.instructor_name || '-' }}
-              </td>
-              <td class="course-card__doctors-cell course-card__doctors-cell--sections">
-                <span
-                  v-for="(section, sectionIndex) in row.sections"
-                  :key="`${row.instructor_name}-section-${sectionIndex}`"
-                  class="course-card__chip"
-                >
-                  {{ section.section_type === 'lab' ? t('pages.coursesManagement.labels.lab') : t('pages.coursesManagement.labels.room') }}
-                  -
-                  {{ section.section_name || '-' }}
-                  ({{ section.capacity ?? '-' }})
-                </span>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-    </div>
-
-    <div v-if="canEdit || canDelete || canToggleActivation" class="course-card__actions">
       <button
-        v-if="canToggleActivation"
-        class="btn btn-sm"
-        :class="isActive ? 'btn-outline-danger' : 'btn-outline-success'"
+        v-if="canToggle"
         type="button"
-        :disabled="isToggling"
-        @click="$emit('toggle-activation', course)"
+        class="offer"
+        :class="{ 'is-on': view.offered }"
+        role="switch"
+        :aria-checked="view.offered ? 'true' : 'false'"
+        :aria-label="t(`${KEY}.card.offerToggle`, { course: view.code })"
+        :disabled="toggling || !semesterReady"
+        :title="semesterReady ? '' : t(`${KEY}.semester.none`)"
+        @click="$emit('toggle-offering')"
       >
-        {{
-          isToggling
-            ? t('pages.coursesManagement.actions.savingStatus')
-            : isActive
-              ? t('pages.coursesManagement.actions.deactivate')
-              : t('pages.coursesManagement.actions.activate')
-        }}
+        <span class="offer__track" aria-hidden="true"><span class="offer__thumb"></span></span>
+        <span class="offer__label">{{
+          view.offered ? t(`${KEY}.card.offered`) : t(`${KEY}.card.notOffered`)
+        }}</span>
       </button>
-      <AppIconButton
-        v-if="canEdit"
-        icon="bi bi-pencil-square"
-        variant="primary"
-        size="md"
-        :title="t('pages.coursesManagement.actions.edit')"
-        :aria-label="t('pages.coursesManagement.actions.edit')"
-        @click="$emit('edit', course)"
-      />
-      <AppIconButton
-        v-if="canDelete"
-        icon="bi bi-trash3"
-        variant="danger"
-        size="md"
-        :title="t('pages.coursesManagement.actions.delete')"
-        :aria-label="t('pages.coursesManagement.actions.delete')"
-        @click="$emit('delete', course)"
-      />
+      <span v-else class="offer offer--static" :class="{ 'is-on': view.offered }">
+        <span class="offer__label">{{
+          view.offered ? t(`${KEY}.card.offered`) : t(`${KEY}.card.notOffered`)
+        }}</span>
+      </span>
     </div>
-  </article>
+
+    <div class="ccard__chips">
+      <span class="chip">
+        <i class="bi bi-clock" aria-hidden="true"></i>
+        {{ t(`${KEY}.card.hours`, { count: view.requiredHours }) }}
+      </span>
+      <span class="chip chip--kind">
+        <i :class="COMPOSITION_ICONS[view.composition]" aria-hidden="true"></i>
+        {{ t(`${KEY}.composition.${view.composition}`) }}
+      </span>
+      <span class="chip">
+        <i class="bi bi-mortarboard" aria-hidden="true"></i>
+        {{ yearsLabel }}
+      </span>
+      <span class="chip chip--weekly">
+        <i class="bi bi-calendar2-week" aria-hidden="true"></i>
+        {{ t(`${KEY}.card.weekly`, { count: view.weeklySessions }) }}
+      </span>
+    </div>
+
+    <ul v-if="view.sections.length" class="ccard__sections">
+      <li
+        v-for="section in shownSections"
+        :key="section.id"
+        class="sec"
+        :class="{ 'is-flag': section.noTeacher || section.tooBig || section.teachersOff }"
+      >
+        <i
+          :class="section.type === 'lab' ? 'bi bi-pc-display-horizontal' : 'bi bi-easel2'"
+          class="sec__icon"
+          aria-hidden="true"
+        ></i>
+        <span class="sec__name">{{ section.name }}</span>
+        <span class="sec__seats">{{ t(`${KEY}.card.seats`, { count: section.capacity }) }}</span>
+        <span class="sec__teachers">{{ teacherLine(section) }}</span>
+      </li>
+      <li v-if="hiddenSections > 0" class="sec sec--more">
+        {{ t(`${KEY}.card.moreSections`, { count: hiddenSections }) }}
+      </li>
+    </ul>
+
+    <div class="ccard__state">
+      <span class="state" :class="`state--${view.state}`">
+        <i :class="STATE_ICONS[view.state]" aria-hidden="true"></i>
+        {{ t(`${KEY}.state.${view.state}`) }}
+      </span>
+      <span v-if="headline" class="ccard__reason">{{ headline }}</span>
+    </div>
+
+    <div v-if="view.prerequisites.length || view.requiredBy" class="ccard__prereq">
+      <template v-if="view.prerequisites.length">
+        <span class="ccard__prereq-label">{{ t(`${KEY}.card.prerequisites`) }}</span>
+        <span
+          v-for="item in view.prerequisites"
+          :key="item.id"
+          class="pre"
+          dir="ltr"
+          :title="item.name"
+          >{{ item.code }}</span
+        >
+      </template>
+      <span v-if="view.requiredBy" class="ccard__required">
+        {{ t(`${KEY}.card.requiredBy`, { count: view.requiredBy }) }}
+      </span>
+    </div>
+
+    <div class="ccard__actions">
+      <button
+        v-if="canDelete"
+        type="button"
+        class="ccard__act"
+        :class="{ 'is-blocked': view.deleteBlocked }"
+        :aria-label="deleteLabel"
+        :title="deleteLabel"
+        @click="$emit('delete')"
+      >
+        <i class="bi bi-trash3" aria-hidden="true"></i>
+      </button>
+    </div>
+  </li>
 </template>
 
 <script setup>
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import AppIconButton from '@/components/common/AppIconButton.vue'
+
+const KEY = 'pages.coursesManagement'
+/** Beyond this the section list stops being a glance. */
+const SECTIONS_SHOWN = 3
+
+const STATE_ICONS = {
+  ready: 'bi bi-check2-circle',
+  blocked: 'bi bi-exclamation-octagon-fill',
+  notOffered: 'bi bi-pause-circle',
+}
+
+const COMPOSITION_ICONS = {
+  roomOnly: 'bi bi-easel2',
+  roomAndLab: 'bi bi-layers',
+  labOnly: 'bi bi-pc-display-horizontal',
+  none: 'bi bi-dash-circle',
+}
 
 const props = defineProps({
-  course: { type: Object, required: true },
-  canEdit: { type: Boolean, default: false },
+  view: { type: Object, required: true },
+  index: { type: Number, default: 0 },
+  canToggle: { type: Boolean, default: false },
   canDelete: { type: Boolean, default: false },
-  canToggleActivation: { type: Boolean, default: false },
-  isActive: { type: Boolean, default: false },
-  isToggling: { type: Boolean, default: false },
+  toggling: { type: Boolean, default: false },
+  semesterReady: { type: Boolean, default: true },
 })
 
-defineEmits(['edit', 'delete', 'toggle-activation'])
-const { t } = useI18n()
+defineEmits(['open', 'delete', 'toggle-offering'])
 
-const gradientPalette = [
-  ['#4361ee', '#3a0ca3'],
-  ['#0ea5e9', '#2563eb'],
-  ['#7c3aed', '#4f46e5'],
-  ['#14b8a6', '#0f766e'],
-  ['#f59e0b', '#d97706'],
-  ['#ec4899', '#be185d'],
-  ['#22c55e', '#15803d'],
-  ['#ef4444', '#b91c1c'],
-]
+const { t, locale } = useI18n()
 
-const headerGradient = computed(() => {
-  const seed = String(
-    props.course.id || props.course.code || `${props.course.name_en || ''}-${props.course.name_ar || ''}`,
-  )
-  const [start, end] = gradientPalette[hashCode(seed) % gradientPalette.length]
-  return `linear-gradient(135deg, ${start}, ${end})`
+const shownSections = computed(() => props.view.sections.slice(0, SECTIONS_SHOWN))
+const hiddenSections = computed(() => Math.max(0, props.view.sections.length - SECTIONS_SHOWN))
+
+const yearsLabel = computed(() => {
+  const { minYear, maxYear } = props.view
+  if (minYear !== null && maxYear !== null) {
+    return minYear === maxYear
+      ? t(`${KEY}.card.yearOnly`, { count: minYear })
+      : t(`${KEY}.card.years`, { min: minYear, max: maxYear })
+  }
+  if (minYear !== null) return t(`${KEY}.card.yearsFrom`, { count: minYear })
+  if (maxYear !== null) return t(`${KEY}.card.yearsTo`, { count: maxYear })
+  return t(`${KEY}.card.anyYear`)
 })
 
-const sectionInstructorRows = computed(() =>
-  Array.isArray(props.course.section_instructor_rows) && props.course.section_instructor_rows.length > 0
-    ? props.course.section_instructor_rows
-    : [{ instructor_name: '-', sections: [] }],
-)
-
-const studentLevelText = computed(() => {
-  const minLevel = props.course.min_student_year_level
-  const maxLevel = props.course.max_student_year_level
-  if (minLevel && maxLevel) return `${minLevel} - ${maxLevel}`
-  if (minLevel) return `${minLevel}+`
-  if (maxLevel) return `<= ${maxLevel}`
-  return t('pages.coursesManagement.labels.notApplicable')
-})
-
-const prerequisitesText = computed(() => {
-  const values = Array.isArray(props.course.prerequisite_course_names)
-    ? props.course.prerequisite_course_names
-    : []
-  return values.length > 0 ? values.join(', ') : t('pages.coursesManagement.labels.notApplicable')
-})
-
-function hashCode(value) {
-  return value.split('').reduce((acc, char) => (acc * 31 + char.charCodeAt(0)) >>> 0, 0)
+function teacherLine(section) {
+  if (section.noTeacher) return t(`${KEY}.card.noTeacher`)
+  const names = section.teachers.map((teacher) => teacher.name).filter(Boolean)
+  // Teachers may not be loaded for someone without access to them.
+  if (!names.length) return t(`${KEY}.card.teachersCount`, { count: section.teachers.length })
+  const separator = locale.value === 'ar' ? '، ' : ', '
+  const shown = names.slice(0, 2).join(separator)
+  return names.length > 2 ? `${shown} +${names.length - 2}` : shown
 }
+
+/** The one line that says what matters most about this course right now. */
+const headline = computed(() => {
+  const [blocker] = props.view.blockers
+  if (blocker) return t(`${KEY}.blockers.${blocker.key}`, { count: blocker.count ?? 0 })
+  if (props.view.state === 'notOffered') return t(`${KEY}.card.notOfferedHint`)
+  const [warning] = props.view.warnings
+  if (warning) return t(`${KEY}.warnings.${warning.key}`, { count: warning.count ?? 0 })
+  return ''
+})
+
+const deleteLabel = computed(() =>
+  props.view.deleteBlocked ? t(`${KEY}.card.deleteBlocked`) : t(`${KEY}.actions.delete`),
+)
 </script>
 
 <style scoped>
-.course-card {
-  border: none;
-  border-radius: 18px;
-  background: #fff;
-  overflow: hidden;
-  box-shadow: 0 10px 32px rgba(67, 97, 238, 0.08);
-  transition: all 0.2s ease;
+.ccard {
+  --tone: #0284c7;
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  padding: 16px;
+  border: 1px solid var(--ot-border-soft);
+  border-radius: var(--ot-r-lg);
+  background: var(--ot-surface);
+  box-shadow: var(--ot-shadow-sm);
+  transition:
+    border-color var(--ot-d-fast) var(--ot-ease),
+    box-shadow var(--ot-d-base) var(--ot-ease),
+    transform var(--ot-d-base) var(--ot-ease-spring);
+  animation: card-in 480ms var(--ot-ease-out) backwards;
+  animation-delay: calc(var(--i) * 40ms);
 }
 
-.course-card:hover {
+@keyframes card-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+.ccard:hover {
+  border-color: color-mix(in srgb, var(--tone) 38%, var(--ot-border));
+  box-shadow: var(--ot-shadow-md);
   transform: translateY(-2px);
-  box-shadow: 0 14px 42px rgba(67, 97, 238, 0.12);
 }
 
-.course-card__head {
-  padding: 1rem;
-  border-bottom: 1px solid #eef2ff;
+/* Offered but unplaceable: a course the timetable will silently leave out. */
+.ccard.is-blocked:not(.is-quiet) {
+  --tone: var(--ot-danger);
+  border-color: color-mix(in srgb, var(--ot-danger) 32%, transparent);
+}
+
+.ccard.is-ready {
+  --tone: var(--ot-emerald);
+}
+
+.ccard.is-quiet {
+  background: var(--ot-surface-2);
+}
+
+/* ---- Head ------------------------------------------------------------------------ */
+
+.ccard__head {
   display: flex;
   align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+  padding-inline-end: 26px;
+}
+
+.ccard__code {
+  flex: none;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: color-mix(in srgb, #0284c7 12%, transparent);
+  color: #075985;
+  font-family: ui-monospace, 'SFMono-Regular', Menlo, monospace;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+
+.ccard__titles {
+  flex: 1;
+  min-width: 0;
+}
+
+.ccard__name {
+  margin: 0;
+  font-size: var(--ot-t-sm);
+}
+
+.ccard__open {
+  max-width: 100%;
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  font-weight: 800;
+  color: var(--ot-text);
+  text-align: start;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.ccard__open::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+}
+
+.ccard__open:focus-visible {
+  outline: none;
+  text-decoration: underline;
+}
+
+.ccard__alt {
+  margin: 1px 0 0;
+  font-size: 0.68rem;
+  color: var(--ot-text-faint);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ---- Place and offering switch ----------------------------------------------------- */
+
+.ccard__bar {
+  display: flex;
+  align-items: center;
   justify-content: space-between;
   gap: 10px;
-  color: #fff;
+  min-width: 0;
 }
 
-.course-card__title {
-  font-size: 0.95rem;
-  font-weight: 900;
-}
-
-.course-card__subtitle {
-  color: rgba(255, 255, 255, 0.9);
-}
-
-.course-card__code {
-  margin-top: 3px;
-  font-size: 0.7rem;
-  letter-spacing: 0.08em;
-  color: rgba(255, 255, 255, 0.82);
-}
-
-.course-card__status-row {
-  margin-top: 0.4rem;
-}
-
-.course-card__status--active {
-  background: rgba(34, 197, 94, 0.25);
-  color: #f0fdf4;
-  border: 1px solid rgba(240, 253, 244, 0.35);
-}
-
-.course-card__status--inactive {
-  background: rgba(248, 113, 113, 0.25);
-  color: #fff1f2;
-  border: 1px solid rgba(255, 241, 242, 0.4);
-}
-
-.course-card__type-badge {
-  background: rgba(255, 255, 255, 0.2) !important;
-  color: #fff;
-  border: 1px solid rgba(255, 255, 255, 0.35);
-}
-
-.course-card__meta {
-  padding: 0.8rem 1rem;
-  display: grid;
-  gap: 0.35rem;
-  color: #334155;
-  font-size: 0.84rem;
-}
-
-.course-card__meta-row {
+.ccard__place {
   display: flex;
-  align-items: flex-start;
-  gap: 8px;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  min-width: 0;
+  font-size: 0.68rem;
+  color: var(--ot-text-muted);
 }
 
-.course-card__meta-icon {
-  width: 22px;
-  height: 22px;
-  border-radius: 7px;
+.ccard__dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.ccard__place-text {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.offer {
+  position: relative;
+  z-index: 2;
+  flex: none;
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  font-size: 12px;
-  flex-shrink: 0;
+  gap: 7px;
+  padding: 3px 9px 3px 4px;
+  border: 1px solid var(--ot-border);
+  border-radius: var(--ot-r-pill);
+  background: var(--ot-surface);
+  color: var(--ot-text-muted);
+  font: inherit;
+  font-size: 0.64rem;
+  font-weight: 800;
+  cursor: pointer;
+  transition:
+    border-color var(--ot-d-fast) var(--ot-ease),
+    color var(--ot-d-fast) var(--ot-ease);
 }
 
-.course-card__meta-icon--faculty {
-  color: #1d4ed8;
-  background: #dbeafe;
+.offer--static {
+  cursor: default;
+  padding-inline: 9px;
 }
 
-.course-card__meta-icon--department {
-  color: #0369a1;
-  background: #e0f2fe;
+.offer.is-on {
+  border-color: color-mix(in srgb, var(--ot-emerald) 45%, var(--ot-border));
+  color: #047857;
 }
 
-.course-card__meta-icon--hours {
-  color: #b45309;
-  background: #fef3c7;
+.offer:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
 }
 
-.course-card__meta-icon--year {
-  color: #475569;
-  background: #e2e8f0;
+.offer:focus-visible {
+  outline: none;
+  box-shadow: var(--ot-ring);
 }
 
-.course-card__meta-icon--prereq {
-  color: #7c2d12;
-  background: #ffedd5;
+.offer__track {
+  position: relative;
+  width: 26px;
+  height: 15px;
+  border-radius: var(--ot-r-pill);
+  background: var(--ot-surface-3);
+  transition: background var(--ot-d-fast) var(--ot-ease);
 }
 
-.course-card__meta-icon--room {
-  color: #0f766e;
-  background: #ccfbf1;
+.offer.is-on .offer__track {
+  background: var(--ot-emerald);
 }
 
-.course-card__meta-icon--lab {
-  color: #7c3aed;
-  background: #ede9fe;
+.offer__thumb {
+  position: absolute;
+  inset-block-start: 2px;
+  inset-inline-start: 2px;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.25);
+  transition: transform var(--ot-d-base) var(--ot-ease-spring);
 }
 
-.course-card__doctors-table {
-  margin-top: 0.3rem;
-  border: 1px solid #e2e8f0;
-  border-radius: 10px;
-  overflow: hidden;
+.offer.is-on .offer__thumb {
+  transform: translateX(11px);
 }
 
-.course-card__doctors-head {
-  background: #f8fafc;
-  color: #334155;
-  font-weight: 700;
-  font-size: 0.77rem;
-  padding: 0.45rem 0.6rem;
-  border-bottom: 1px solid #e2e8f0;
+html[dir='rtl'] .offer.is-on .offer__thumb {
+  transform: translateX(-11px);
 }
 
-.course-card__doctors-grid {
-  width: 100%;
-  border-collapse: collapse;
-}
+/* ---- Chips ------------------------------------------------------------------------ */
 
-.course-card__doctors-row + .course-card__doctors-row {
-  border-top: 1px solid #e2e8f0;
-}
-
-.course-card__doctors-cell {
-  padding: 0.45rem 0.6rem;
-  font-size: 0.78rem;
-  color: #334155;
-}
-
-.course-card__doctors-cell--instructor {
-  background: #f8fafc;
-  font-weight: 700;
-  border-inline-end: 1px solid #e2e8f0;
-  white-space: nowrap;
-}
-
-.course-card__doctors-cell--sections {
-  background: #f8fafc;
-  font-weight: 600;
-  border-inline-end: 1px solid #e2e8f0;
-}
-
-.course-card__doctors-cell--sections {
+.ccard__chips {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: 5px;
 }
 
-.course-card__chip {
+.chip {
   display: inline-flex;
   align-items: center;
-  border-radius: 999px;
-  padding: 2px 8px;
-  font-size: 0.72rem;
-  background: #e2e8f0;
-  color: #334155;
+  gap: 5px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: var(--ot-r-pill);
+  background: var(--ot-surface-3);
+  color: var(--ot-text-muted);
+  font-size: 0.64rem;
+  font-weight: 700;
   white-space: nowrap;
 }
 
-.course-card__actions {
-  padding: 0.7rem 1rem 1rem;
+.chip i {
+  font-size: 9px;
+}
+
+.chip--kind {
+  background: color-mix(in srgb, #0284c7 11%, transparent);
+  color: #075985;
+}
+
+.chip--weekly {
+  background: color-mix(in srgb, #7c3aed 10%, transparent);
+  color: #6d28d9;
+}
+
+/* ---- Sections ------------------------------------------------------------------------ */
+
+.ccard__sections {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sec {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    'icon name seats'
+    'icon teachers teachers';
+  align-items: center;
+  gap: 0 8px;
+  padding: 6px 9px;
+  border-radius: var(--ot-r-md);
+  background: var(--ot-surface-2);
+}
+
+.ccard.is-quiet .sec {
+  background: var(--ot-surface);
+}
+
+.sec.is-flag {
+  background: color-mix(in srgb, var(--ot-danger) 7%, transparent);
+}
+
+.sec__icon {
+  grid-area: icon;
+  font-size: 12px;
+  color: #0369a1;
+}
+
+.sec.is-flag .sec__icon {
+  color: #be123c;
+}
+
+.sec__name {
+  grid-area: name;
+  font-size: 0.7rem;
+  font-weight: 800;
+  color: var(--ot-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sec__seats {
+  grid-area: seats;
+  font-size: 0.62rem;
+  font-weight: 700;
+  color: var(--ot-text-faint);
+  white-space: nowrap;
+}
+
+.sec__teachers {
+  grid-area: teachers;
+  font-size: 0.64rem;
+  color: var(--ot-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sec.is-flag .sec__teachers {
+  color: #be123c;
+}
+
+.sec--more {
+  display: block;
+  padding-block: 2px;
+  background: transparent;
+  font-size: 0.64rem;
+  color: var(--ot-text-faint);
+}
+
+/* ---- State and prerequisites ---------------------------------------------------------- */
+
+.ccard__state {
   display: flex;
-  gap: 0.45rem;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  min-width: 0;
+}
+
+.state {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: var(--ot-r-pill);
+  font-size: 0.64rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.state i {
+  font-size: 10px;
+}
+
+.state--ready {
+  background: color-mix(in srgb, var(--ot-emerald) 13%, transparent);
+  color: #047857;
+}
+
+.state--blocked {
+  background: color-mix(in srgb, var(--ot-danger) 12%, transparent);
+  color: #be123c;
+}
+
+.state--notOffered {
+  background: var(--ot-surface-3);
+  color: var(--ot-text-muted);
+}
+
+.ccard__reason {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.66rem;
+  font-weight: 600;
+  color: var(--ot-text-muted);
+  line-height: 1.4;
+}
+
+.ccard.is-blocked .ccard__reason {
+  color: #be123c;
+}
+
+.ccard__prereq {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--ot-border-soft);
+}
+
+.ccard__prereq-label {
+  font-size: 0.62rem;
+  font-weight: 700;
+  color: var(--ot-text-faint);
+}
+
+.pre {
+  padding: 1px 7px;
+  border-radius: 6px;
+  background: color-mix(in srgb, #0284c7 9%, transparent);
+  color: #075985;
+  font-family: ui-monospace, 'SFMono-Regular', Menlo, monospace;
+  font-size: 0.62rem;
+  font-weight: 700;
+}
+
+.ccard__required {
+  margin-inline-start: auto;
+  font-size: 0.62rem;
+  font-weight: 700;
+  color: var(--ot-text-faint);
+}
+
+/* ---- Actions --------------------------------------------------------------------------- */
+
+.ccard__actions {
+  position: absolute;
+  z-index: 2;
+  inset-block-start: 10px;
+  inset-inline-end: 10px;
+}
+
+.ccard__act {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ot-text-faint);
+  font-size: 12px;
+  cursor: pointer;
+  opacity: 0;
+  transition:
+    background var(--ot-d-fast) var(--ot-ease),
+    color var(--ot-d-fast) var(--ot-ease),
+    opacity var(--ot-d-fast) var(--ot-ease);
+}
+
+.ccard:hover .ccard__act,
+.ccard__act:focus-visible {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .ccard__act {
+    opacity: 1;
+  }
+}
+
+.ccard__act:hover {
+  background: color-mix(in srgb, var(--ot-danger) 12%, transparent);
+  color: #be123c;
+}
+
+.ccard__act.is-blocked {
+  opacity: 0.4;
+}
+
+.ccard:hover .ccard__act.is-blocked {
+  opacity: 0.55;
+}
+
+.ccard__act:focus-visible {
+  outline: none;
+  box-shadow: var(--ot-ring);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ccard {
+    animation: none;
+    transition: none;
+  }
 }
 </style>
