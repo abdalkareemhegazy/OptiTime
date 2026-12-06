@@ -2,79 +2,88 @@
   <AppDialog :open="open" :title="title" @close="$emit('cancel')">
     <div class="d-grid gap-3">
       <AppInputField
-        input-id="faculty-code"
-        :label="t('pages.organization.form.code')"
-        icon="bi bi-upc-scan"
-        :model-value="draft.code"
-        :placeholder="t('pages.organization.form.code')"
         :disabled="!canEdit"
-        @update:model-value="$emit('update:code', $event)"
-      />
-
-      <AppInputField
-        input-id="faculty-name-ar"
-        :label="t('pages.organization.form.nameAr')"
         icon="bi bi-translate"
+        input-id="faculty-name-ar"
+        :label="t(`${KEY}.fields.nameAr`)"
         :model-value="draft.name_ar"
-        :placeholder="t('pages.organization.form.nameAr')"
-        :disabled="!canEdit"
+        :placeholder="t(`${KEY}.fields.nameArPlaceholder.faculty`)"
         @update:model-value="$emit('update:nameAr', $event)"
       />
 
       <AppInputField
-        input-id="faculty-name-en"
-        :label="t('pages.organization.form.nameEn')"
-        icon="bi bi-fonts"
-        :model-value="draft.name_en"
-        :placeholder="t('pages.organization.form.nameEn')"
         :disabled="!canEdit"
+        icon="bi bi-fonts"
+        input-id="faculty-name-en"
+        :label="t(`${KEY}.fields.nameEn`)"
+        :model-value="draft.name_en"
+        :placeholder="t(`${KEY}.fields.nameEnPlaceholder.faculty`)"
         @update:model-value="$emit('update:nameEn', $event)"
       />
 
       <AppInputField
-        input-id="faculty-graduation-hours"
-        :label="t('pages.organization.form.graduationHours')"
-        icon="bi bi-mortarboard"
-        input-type="number"
-        :model-value="String(draft.graduation_hours ?? 0)"
-        :placeholder="t('pages.organization.form.graduationHours')"
         :disabled="!canEdit"
-        @update:model-value="$emit('update:graduationHours', $event)"
+        icon="bi bi-hash"
+        input-id="faculty-code"
+        :label="t(`${KEY}.fields.code`)"
+        :model-value="draft.code"
+        placeholder="applied_sciences"
+        @update:model-value="$emit('update:code', $event)"
       />
 
-      <AppInputField
-        input-id="faculty-studying-level"
-        :label="t('pages.organization.form.studyingLevel')"
-        icon="bi bi-layers"
-        input-type="number"
-        :model-value="String(draft.studying_level ?? 1)"
-        :placeholder="t('pages.organization.form.studyingLevel')"
-        :disabled="!canEdit"
-        @update:model-value="$emit('update:studyingLevel', $event)"
-      />
+      <div class="row g-3">
+        <div class="col-12 col-sm-6">
+          <AppInputField
+            :disabled="!canEdit"
+            icon="bi bi-layers"
+            input-id="faculty-studying-level"
+            input-type="number"
+            :label="t(`${KEY}.fields.years`)"
+            :model-value="String(draft.studying_level ?? 1)"
+            @update:model-value="$emit('update:studyingLevel', $event)"
+          />
+        </div>
+        <div class="col-12 col-sm-6">
+          <AppInputField
+            :disabled="!canEdit"
+            icon="bi bi-mortarboard"
+            input-id="faculty-graduation-hours"
+            input-type="number"
+            :label="t(`${KEY}.fields.hours`)"
+            :model-value="String(draft.graduation_hours ?? 0)"
+            @update:model-value="$emit('update:graduationHours', $event)"
+          />
+        </div>
+      </div>
 
-      <AppColorField
-        :label="t('pages.organization.form.color')"
-        :model-value="draft.color"
-        :disabled="!canEdit"
-        @update:model-value="$emit('update:color', $event)"
-      />
+      <div>
+        <span class="form-label fw-semibold d-block">{{ t(`${KEY}.fields.color`) }}</span>
+        <AppSwatchPicker
+          :custom-label="t(`${KEY}.fields.colorCustom`)"
+          :disabled="!canEdit"
+          :label="t(`${KEY}.fields.color`)"
+          :model-value="safeColor(draft.color)"
+          :palette="ORG_PALETTE"
+          @update:model-value="$emit('update:color', $event)"
+        />
+      </div>
 
-      <AppImageUploadField
-        :label="t('pages.organization.form.icon')"
-        :model-value="draft.icon_url"
-        :hint="t('pages.organization.form.iconHint')"
-        :accepted-text="t('pages.organization.form.iconAccepted')"
-        :clear-text="t('pages.organization.form.iconClear')"
-        :disabled="!canEdit"
-        @update:model-value="$emit('update:iconUrl', $event)"
-      />
+      <div>
+        <span class="form-label fw-semibold d-block">{{ t(`${KEY}.fields.icon`) }}</span>
+        <OrgIconField
+          :color="safeColor(draft.color)"
+          :disabled="!canEdit"
+          :initials="initials"
+          :model-value="draft.icon_url"
+          @update:model-value="$emit('update:iconUrl', $event)"
+        />
+      </div>
 
       <AppCheckboxField
-        input-id="faculty-is-active"
-        :label="t('pages.organization.form.isActive')"
-        :model-value="draft.is_active"
         :disabled="!canEdit"
+        input-id="faculty-is-active"
+        :label="t(`${KEY}.fields.active`)"
+        :model-value="draft.is_active"
         @update:model-value="$emit('update:isActive', $event)"
       />
 
@@ -83,7 +92,7 @@
           {{ t('common.actions.close') }}
         </AppButton>
         <AppButton :disabled="!canEdit" @click="$emit('save')">
-          {{ t('pages.organization.actions.saveFaculty') }}
+          {{ isEditing ? t(`${KEY}.save`) : t(`${KEY}.create.faculty`) }}
         </AppButton>
       </div>
     </div>
@@ -91,14 +100,22 @@
 </template>
 
 <script setup>
+/**
+ * The short form for adding a faculty without leaving another screen: the
+ * instructor and user pages open it when someone types a faculty that does not
+ * exist yet. The full editor lives on the organization page.
+ */
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AppButton from '@/components/common/AppButton.vue'
 import AppCheckboxField from '@/components/common/AppCheckboxField.vue'
-import AppColorField from '@/components/common/AppColorField.vue'
 import AppDialog from '@/components/common/AppDialog.vue'
-import AppImageUploadField from '@/components/common/AppImageUploadField.vue'
 import AppInputField from '@/components/common/AppInputField.vue'
+import AppSwatchPicker from '@/components/common/AppSwatchPicker.vue'
+import { ORG_PALETTE, initialsOf, safeColor } from '@/features/organization/lib/orgStructure'
+import OrgIconField from '@/features/organization/ui/components/OrgIconField.vue'
+
+const KEY = 'pages.organization.editor'
 
 const props = defineProps({
   open: { type: Boolean, default: false },
@@ -120,10 +137,14 @@ defineEmits([
   'update:isActive',
 ])
 
-const { t } = useI18n()
-const title = computed(() =>
-  props.isEditing
-    ? t('pages.organization.form.editFacultyTitle')
-    : t('pages.organization.form.createFacultyTitle'),
+const { t, locale } = useI18n()
+
+const title = computed(() => t(`${KEY}.titles.faculty.${props.isEditing ? 'edit' : 'create'}`))
+const initials = computed(() =>
+  initialsOf(
+    locale.value === 'ar'
+      ? props.draft.name_ar || props.draft.name_en
+      : props.draft.name_en || props.draft.name_ar,
+  ),
 )
 </script>
