@@ -1,17 +1,28 @@
 import { apiJson } from '@/api/client'
 
-const UUID_RE =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 
-/**
- * @param {unknown} id
- * @returns {boolean}
- */
 export function isUuid(id) {
   return typeof id === 'string' && UUID_RE.test(id)
 }
 
+function toCount(value) {
+  return Number(value) || 0
+}
+
+function toBound(value) {
+  // An unset bound stays null: '' and null both became 0 through Number(), and
+  // 0 read as a real maximum excluded every student from the course.
+  return value === null || value === undefined || value === '' ? null : Number(value)
+}
+
 /**
+ * One course row, in the shape the screens use.
+ *
+ * The faculty is derived from the department, because the API returns only the
+ * department and the coordinator timetable matches students by both. Section
+ * teachers stay as instructor_ids, which the timetable board reads too.
+ *
  * @param {Record<string, unknown>} apiCourse
  * @param {unknown[]} faculties
  */
@@ -20,7 +31,7 @@ export function mapApiCourseToRow(apiCourse, faculties = []) {
   let facultyId = ''
   if (departmentId && Array.isArray(faculties)) {
     for (const faculty of faculties) {
-      if (faculty?.departments?.some((d) => d.id === departmentId)) {
+      if (faculty?.departments?.some((department) => department.id === departmentId)) {
         facultyId = faculty.id
         break
       }
@@ -28,19 +39,43 @@ export function mapApiCourseToRow(apiCourse, faculties = []) {
   }
 
   const sections = Array.isArray(apiCourse.sections)
-    ? apiCourse.sections.map((sec) => ({
-        id: sec.id,
-        section_name: sec.section_name ?? '',
-        section_type: sec.section_type === 'lab' ? 'lab' : 'room',
-        capacity: sec.capacity,
-        instructor_ids: Array.isArray(sec.instructors)
-          ? sec.instructors.map((i) => i.id).filter(Boolean)
+    ? apiCourse.sections.map((section) => ({
+        id: section.id,
+        section_name: section.section_name ?? '',
+        section_type: section.section_type === 'lab' ? 'lab' : 'room',
+        capacity: toCount(section.capacity),
+        // How this group is actually taught. Empty means "work it out from the
+        // course's weekly hours": a three-credit course may still be taught as
+        // one three-hour session and an hour and a half of lab.
+        meetings_per_week: section.meetings_per_week ?? null,
+        meeting_minutes: section.meeting_minutes ?? null,
+        instructor_ids: Array.isArray(section.instructors)
+          ? section.instructors.map((item) => item.id).filter(Boolean)
           : [],
+        assignments: Array.isArray(section.assignments)
+          ? section.assignments.map((item) => ({
+              // The section-instructor link's own id. A session is stored
+              // against this, not against the section and the instructor
+              // separately, so building one by hand needs it.
+              id: item.id,
+              instructor_id: item.instructor_id,
+              sessions_count: toCount(item.sessions_count),
+              published_sessions_count: toCount(item.published_sessions_count),
+              graded_count: toCount(item.graded_count),
+            }))
+          : [],
+        units_per_instructor: toCount(section.units_per_instructor),
+        weekly_sessions: toCount(section.weekly_sessions),
+        sessions_count: toCount(section.sessions_count),
+        published_sessions_count: toCount(section.published_sessions_count),
+        graded_count: toCount(section.graded_count),
       }))
     : []
 
-  const cc = apiCourse.course_constraint
-  const prereqRows = Array.isArray(apiCourse.course_prerequisites) ? apiCourse.course_prerequisites : []
+  const constraint = apiCourse.course_constraint
+  const prerequisites = Array.isArray(apiCourse.course_prerequisites)
+    ? apiCourse.course_prerequisites
+    : []
 
   return {
     id: apiCourse.id,
@@ -49,42 +84,59 @@ export function mapApiCourseToRow(apiCourse, faculties = []) {
     name_en: apiCourse.name_en ?? '',
     faculty_id: facultyId,
     department_id: departmentId,
-    required_hours: apiCourse.required_hours,
-    room_consumed_hours: apiCourse.room_consumed_hours,
-    lab_consumed_hours: apiCourse.lab_consumed_hours,
+    required_hours: toCount(apiCourse.required_hours),
+    room_consumed_hours: toBound(apiCourse.room_consumed_hours),
+    lab_consumed_hours: toBound(apiCourse.lab_consumed_hours),
     has_lab_component: Boolean(apiCourse.has_lab_component),
     sections,
-    min_student_year_level: cc?.min_student_year_level ?? '',
-    max_student_year_level: cc?.max_student_year_level ?? '',
-    prerequisite_course_ids: prereqRows.map((row) => row.prerequisite_course_id).filter(Boolean),
+    min_student_year_level: toBound(constraint?.min_student_year_level),
+    max_student_year_level: toBound(constraint?.max_student_year_level),
+    prerequisite_course_ids: prerequisites.map((row) => row.prerequisite_course_id).filter(Boolean),
+    weekly_sessions: toCount(apiCourse.weekly_sessions),
+    sessions_count: toCount(apiCourse.sessions_count),
+    published_sessions_count: toCount(apiCourse.published_sessions_count),
+    graded_count: toCount(apiCourse.graded_count),
+    students_count: toCount(apiCourse.students_count),
+    required_by_count: toCount(apiCourse.required_by_count),
   }
 }
 
-/**
- * @param {Record<string, unknown>} normalized - output of normalizeDraft in courses store
- */
-function courseApiBodyFromNormalized(normalized) {
-  const hasLabSection =
-    Array.isArray(normalized.sections) && normalized.sections.some((s) => s.section_type === 'lab')
-  const rawLab = normalized.lab_consumed_hours
-  const safeLab =
-    rawLab != null && Number.isInteger(rawLab) && rawLab >= 0 ? rawLab : null
-  const hasLab = hasLabSection || safeLab != null
+function optionalNumber(value) {
+  return value === null || value === undefined || String(value).trim() === '' ? null : Number(value)
+}
+
+/** The editor's draft as one request body: the course with every section and teacher. */
+export function toApiPayload(draft) {
   return {
-    department_id: normalized.department_id,
-    code: normalized.code,
-    name_ar: normalized.name_ar,
-    name_en: normalized.name_en,
-    required_hours: normalized.required_hours,
-    has_lab_component: hasLab,
-    room_consumed_hours: normalized.room_consumed_hours,
-    lab_consumed_hours: hasLab ? safeLab : null,
-    min_student_year_level: normalized.min_student_year_level ?? null,
-    max_student_year_level: normalized.max_student_year_level ?? null,
-    prerequisite_course_ids: Array.isArray(normalized.prerequisite_course_ids)
-      ? normalized.prerequisite_course_ids
-      : [],
+    department_id: draft.department_id,
+    code: String(draft.code ?? '')
+      .trim()
+      .toUpperCase(),
+    name_ar: String(draft.name_ar ?? '').trim(),
+    name_en: String(draft.name_en ?? '').trim(),
+    required_hours: Number(draft.required_hours),
+    room_consumed_hours: optionalNumber(draft.room_consumed_hours),
+    lab_consumed_hours: optionalNumber(draft.lab_consumed_hours),
+    min_student_year_level: optionalNumber(draft.min_student_year_level),
+    max_student_year_level: optionalNumber(draft.max_student_year_level),
+    prerequisite_course_ids: [...(draft.prerequisite_course_ids || [])],
+    sections: (draft.sections || []).map((section) => ({
+      // Only a real id is sent; a section added in the editor has none yet.
+      id: isUuid(section.id) ? section.id : null,
+      section_name: String(section.section_name ?? '').trim(),
+      section_type: section.section_type === 'lab' ? 'lab' : 'room',
+      capacity: Number(section.capacity),
+      meetings_per_week: optionalNumber(section.meetings_per_week),
+      meeting_minutes: optionalNumber(section.meeting_minutes),
+      instructor_ids: [...(section.instructor_ids || [])],
+    })),
   }
+}
+
+/** The semester the "offered" switch refers to: the active one, else the first. */
+export function pickCurrentSemester(semesters) {
+  const list = Array.isArray(semesters) ? semesters : []
+  return list.find((item) => item.is_active) ?? list[0] ?? null
 }
 
 function normalizeOfferingRow(row) {
@@ -100,131 +152,45 @@ function normalizeOfferingRow(row) {
 }
 
 export const coursesService = {
-  /**
-   * @param {unknown[]} faculties - tree from organization store (for faculty_id on each row)
-   */
   async getCourses(faculties = []) {
     const { data } = await apiJson('/admin/courses')
-    const rows = Array.isArray(data) ? data : []
-    return rows.map((c) => mapApiCourseToRow(c, faculties))
+    return (Array.isArray(data) ? data : []).map((row) => mapApiCourseToRow(row, faculties))
   },
 
   /**
-   * @param {Record<string, unknown>} payload - normalized draft
-   * @param {unknown[]} faculties
+   * Saves the course with all of its sections and teachers in one request, so
+   * a failure can never leave it half-saved.
+   *
+   * @returns {Promise<{ course: object, removedDraftSessions: number }>}
    */
-  async createCourse(payload, faculties = []) {
-    const body = courseApiBodyFromNormalized(payload)
-    const { data: course } = await apiJson('/admin/courses', {
-      method: 'POST',
-      json: body,
+  async saveCourse(id, draft, faculties = []) {
+    const { data } = await apiJson(id ? `/admin/courses/${id}` : '/admin/courses', {
+      method: id ? 'PUT' : 'POST',
+      json: toApiPayload(draft),
     })
-    const courseId = course?.id
-    if (!courseId) {
-      throw new Error('Course create did not return id')
+    return {
+      course: mapApiCourseToRow(data, faculties),
+      removedDraftSessions: toCount(data?.removed_draft_sessions),
     }
-
-    const sections = Array.isArray(payload.sections) ? payload.sections : []
-    for (const section of sections) {
-      const { data: created } = await apiJson('/admin/sections', {
-        method: 'POST',
-        json: {
-          course_id: courseId,
-          section_name: section.section_name,
-          section_type: section.section_type,
-          capacity: section.capacity,
-        },
-      })
-      await apiJson(`/admin/sections/${created.id}/instructors`, {
-        method: 'POST',
-        json: { instructor_ids: section.instructor_ids ?? [] },
-      })
-    }
-
-    const { data: full } = await apiJson(`/admin/courses/${courseId}`)
-    return mapApiCourseToRow(full, faculties)
   },
 
-  /**
-   * @param {string} courseId
-   * @param {Record<string, unknown>} payload - normalized draft
-   * @param {unknown[]} faculties
-   */
-  async updateCourse(courseId, payload, faculties = []) {
-    const body = courseApiBodyFromNormalized(payload)
-    await apiJson(`/admin/courses/${courseId}`, {
-      method: 'PUT',
-      json: body,
-    })
-
-    const { data: freshCourse } = await apiJson(`/admin/courses/${courseId}`)
-    const existingSections = Array.isArray(freshCourse.sections) ? freshCourse.sections : []
-    const draftSections = Array.isArray(payload.sections) ? payload.sections : []
-
-    for (const ex of existingSections) {
-      const keep = draftSections.some((d) => isUuid(d.id) && d.id === ex.id)
-      if (!keep) {
-        await apiJson(`/admin/sections/${ex.id}`, { method: 'DELETE' })
-      }
-    }
-
-    const { data: afterDelete } = await apiJson(`/admin/courses/${courseId}`)
-    const remaining = Array.isArray(afterDelete.sections) ? afterDelete.sections : []
-    const existingById = new Map(remaining.map((s) => [s.id, s]))
-
-    for (const sec of draftSections) {
-      let sectionId
-      if (isUuid(sec.id) && existingById.has(sec.id)) {
-        await apiJson(`/admin/sections/${sec.id}`, {
-          method: 'PUT',
-          json: {
-            course_id: courseId,
-            section_name: sec.section_name,
-            section_type: sec.section_type,
-            capacity: sec.capacity,
-          },
-        })
-        sectionId = sec.id
-      } else {
-        const { data: created } = await apiJson('/admin/sections', {
-          method: 'POST',
-          json: {
-            course_id: courseId,
-            section_name: sec.section_name,
-            section_type: sec.section_type,
-            capacity: sec.capacity,
-          },
-        })
-        sectionId = created.id
-      }
-
-      await apiJson(`/admin/sections/${sectionId}/instructors`, {
-        method: 'POST',
-        json: { instructor_ids: sec.instructor_ids ?? [] },
-      })
-    }
-
-    const { data: full } = await apiJson(`/admin/courses/${courseId}`)
-    return mapApiCourseToRow(full, faculties)
+  /** @returns {Promise<number>} lectures removed from draft timetables */
+  async deleteCourse(id) {
+    const { data } = await apiJson(`/admin/courses/${id}`, { method: 'DELETE' })
+    return toCount(data?.removed_draft_sessions)
   },
 
-  async deleteCourse(courseId) {
-    await apiJson(`/admin/courses/${courseId}`, { method: 'DELETE' })
-    return true
-  },
-
-  async getCurrentSemesterId() {
+  async getSemesters() {
     const { data } = await apiJson('/admin/semesters')
-    const list = Array.isArray(data) ? data : []
-    const active = list.find((s) => s.is_active)
-    return active?.id ?? list[0]?.id ?? ''
+    return Array.isArray(data) ? data : []
   },
 
   async getCourseOfferingsBySemester(semesterId) {
     if (!semesterId) return []
-    const { data } = await apiJson(`/admin/course-offerings?semester_id=${encodeURIComponent(semesterId)}`)
-    const list = Array.isArray(data) ? data : []
-    return list.map((item) => normalizeOfferingRow({ ...item }))
+    const { data } = await apiJson(
+      `/admin/course-offerings?semester_id=${encodeURIComponent(semesterId)}`,
+    )
+    return (Array.isArray(data) ? data : []).map((item) => normalizeOfferingRow({ ...item }))
   },
 
   async setCourseOfferingActivation({ semesterId, courseId, isActive }) {
