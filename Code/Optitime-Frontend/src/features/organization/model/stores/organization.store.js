@@ -1,201 +1,152 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { organizationService } from '@/features/organization/api/organization.service'
-
-function createEmptyFacultyDraft() {
-  return {
-    code: '',
-    name_ar: '',
-    name_en: '',
-    graduation_hours: 0,
-    studying_level: 4,
-    color: '#4361ee',
-    icon_url: '',
-    is_active: true,
-  }
-}
-
-function createEmptyDepartmentDraft() {
-  return {
-    code: '',
-    name_ar: '',
-    name_en: '',
-    icon_url: '',
-    is_active: true,
-  }
-}
-
-function normalizeFacultyDraft(draft) {
-  const code = draft.code.trim().toLowerCase()
-  const nameAr = draft.name_ar.trim()
-  const nameEn = draft.name_en.trim()
-  const graduationHours = Number.parseInt(draft.graduation_hours, 10)
-  const studyingLevel = Number.parseInt(draft.studying_level, 10)
-
-  if (
-    !code ||
-    !nameAr ||
-    !nameEn ||
-    Number.isNaN(graduationHours) ||
-    graduationHours < 0 ||
-    Number.isNaN(studyingLevel) ||
-    studyingLevel < 1
-  )
-    return null
-
-  return {
-    code,
-    name_ar: nameAr,
-    name_en: nameEn,
-    graduation_hours: graduationHours,
-    studying_level: studyingLevel,
-    color: typeof draft.color === 'string' && draft.color ? draft.color : '#4361ee',
-    icon_url: typeof draft.icon_url === 'string' ? draft.icon_url : '',
-    is_active: Boolean(draft.is_active),
-  }
-}
-
-function normalizeDepartmentDraft(draft) {
-  const code = draft.code.trim().toLowerCase()
-  const nameAr = draft.name_ar.trim()
-  const nameEn = draft.name_en.trim()
-
-  if (!code || !nameAr || !nameEn) return null
-
-  return {
-    code,
-    name_ar: nameAr,
-    name_en: nameEn,
-    icon_url: typeof draft.icon_url === 'string' ? draft.icon_url : '',
-    is_active: Boolean(draft.is_active),
-  }
-}
+import { DEFAULT_FACULTY_COLOR, safeColor } from '@/features/organization/lib/orgStructure'
 
 export const useOrganizationStore = defineStore('organization', () => {
   const faculties = ref([])
+  // Departments whose faculty is gone; shown so they can be moved, not lost.
+  const orphanDepartments = ref([])
   const initialized = ref(false)
+  const loading = ref(false)
+  const loadError = ref(false)
+  let loadPromise = null
 
-  const facultiesCount = computed(() => faculties.value.length)
-  const departmentsCount = computed(() =>
-    faculties.value.reduce((sum, faculty) => sum + faculty.departments.length, 0),
-  )
-  const activeFacultiesCount = computed(
-    () => faculties.value.filter((faculty) => faculty.is_active).length,
-  )
-  const activeDepartmentsCount = computed(() =>
-    faculties.value.reduce(
-      (sum, faculty) =>
-        sum + faculty.departments.filter((department) => department.is_active).length,
-      0,
-    ),
-  )
+  const departments = computed(() => faculties.value.flatMap((faculty) => faculty.departments))
 
-  async function reloadFaculties() {
-    faculties.value = await organizationService.getFacultiesWithDepartments()
-  }
-
-  async function ensureInitialized() {
-    if (initialized.value) return
+  async function refresh() {
+    loading.value = true
+    loadError.value = false
     try {
-      await reloadFaculties()
+      const structure = await organizationService.getStructure()
+      faculties.value = structure.faculties
+      orphanDepartments.value = structure.orphans
+      initialized.value = true
+      return true
     } catch {
-      faculties.value = []
-    }
-    initialized.value = true
-  }
-
-  function buildFacultyDraftFromItem(faculty) {
-    return {
-      code: faculty.code,
-      name_ar: faculty.name_ar,
-      name_en: faculty.name_en,
-      graduation_hours: Number.isFinite(faculty.graduation_hours) ? faculty.graduation_hours : 0,
-      studying_level: Number.isFinite(faculty.studying_level) ? faculty.studying_level : 4,
-      color: faculty.color ?? '#4361ee',
-      icon_url: faculty.icon_url ?? '',
-      is_active: Boolean(faculty.is_active),
+      loadError.value = true
+      return false
+    } finally {
+      loading.value = false
     }
   }
 
-  function buildDepartmentDraftFromItem(department) {
+  function ensureInitialized() {
+    if (initialized.value) return Promise.resolve(true)
+    if (!loadPromise) loadPromise = refresh().finally(() => (loadPromise = null))
+    return loadPromise
+  }
+
+  function facultyPayload(draft) {
     return {
-      code: department.code,
-      name_ar: department.name_ar,
-      name_en: department.name_en,
-      icon_url: department.icon_url ?? '',
-      is_active: Boolean(department.is_active),
+      code: draft.code.trim().toLowerCase(),
+      name_ar: draft.name_ar.trim(),
+      name_en: draft.name_en.trim(),
+      graduation_hours: Number(draft.graduation_hours) || 0,
+      studying_level: Number(draft.studying_level) || 1,
+      color: safeColor(draft.color),
+      icon_url: draft.icon_url || '',
+      is_active: Boolean(draft.is_active),
     }
+  }
+
+  function departmentPayload(draft) {
+    return {
+      faculty_id: draft.faculty_id,
+      code: draft.code.trim().toLowerCase(),
+      name_ar: draft.name_ar.trim(),
+      name_en: draft.name_en.trim(),
+      icon_url: draft.icon_url || '',
+      is_active: Boolean(draft.is_active),
+    }
+  }
+
+  /**
+   * Each of these throws the API error on failure, for the caller to turn into
+   * a message, and reloads afterwards so the counts stay honest.
+   */
+  async function saveFaculty(id, draft) {
+    const payload = facultyPayload(draft)
+    const saved = id
+      ? await organizationService.updateFaculty(id, payload)
+      : await organizationService.createFaculty(payload)
+    await refresh()
+    return saved
+  }
+
+  async function saveDepartment(id, draft) {
+    const payload = departmentPayload(draft)
+    const saved = id
+      ? await organizationService.updateDepartment(id, payload)
+      : await organizationService.createDepartment(payload)
+    await refresh()
+    return saved
+  }
+
+  /**
+   * Blank drafts and one-step creation, used by the short forms on the
+   * instructor and user pages. They return the created row, or false when the
+   * draft is missing a name or a code.
+   */
+  function createEmptyFacultyDraft() {
+    return {
+      code: '',
+      name_ar: '',
+      name_en: '',
+      graduation_hours: 0,
+      studying_level: 4,
+      color: DEFAULT_FACULTY_COLOR,
+      icon_url: '',
+      is_active: true,
+    }
+  }
+
+  function createEmptyDepartmentDraft() {
+    return { code: '', name_ar: '', name_en: '', icon_url: '', is_active: true }
+  }
+
+  function isComplete(draft) {
+    return Boolean(
+      String(draft.code).trim() && String(draft.name_ar).trim() && String(draft.name_en).trim(),
+    )
   }
 
   async function createFacultyFromDraft(draft) {
-    const normalized = normalizeFacultyDraft(draft)
-    if (!normalized) return false
-
-    await organizationService.createFaculty(normalized)
-    await reloadFaculties()
-    return true
-  }
-
-  async function updateFacultyFromDraft(facultyId, draft) {
-    const normalized = normalizeFacultyDraft(draft)
-    if (!normalized) return false
-
-    await organizationService.updateFaculty(facultyId, normalized)
-    await reloadFaculties()
-    return true
-  }
-
-  async function deleteFaculty(facultyId) {
-    await organizationService.deleteFaculty(facultyId)
-    await reloadFaculties()
+    if (!isComplete(draft)) return false
+    return saveFaculty(null, draft)
   }
 
   async function createDepartmentFromDraft(facultyId, draft) {
-    const normalized = normalizeDepartmentDraft(draft)
-    if (!normalized) return false
-
-    await organizationService.createDepartment({
-      faculty_id: facultyId,
-      ...normalized,
-    })
-    await reloadFaculties()
-    return true
+    if (!facultyId || !isComplete(draft)) return false
+    return saveDepartment(null, { ...draft, faculty_id: facultyId })
   }
 
-  async function updateDepartmentFromDraft(facultyId, departmentId, draft) {
-    const normalized = normalizeDepartmentDraft(draft)
-    if (!normalized) return false
-
-    await organizationService.updateDepartment(departmentId, {
-      faculty_id: facultyId,
-      ...normalized,
-    })
-    await reloadFaculties()
-    return true
+  async function removeFaculty(id) {
+    await organizationService.deleteFaculty(id)
+    await refresh()
   }
 
-  async function deleteDepartment(facultyId, departmentId) {
-    await organizationService.deleteDepartment(departmentId)
-    await reloadFaculties()
+  async function removeDepartment(id) {
+    await organizationService.deleteDepartment(id)
+    await refresh()
   }
 
   return {
     faculties,
-    facultiesCount,
-    departmentsCount,
-    activeFacultiesCount,
-    activeDepartmentsCount,
+    departments,
+    orphanDepartments,
+    initialized,
+    loading,
+    loadError,
+    refresh,
     ensureInitialized,
-    reloadFaculties,
+    saveFaculty,
+    saveDepartment,
     createEmptyFacultyDraft,
     createEmptyDepartmentDraft,
-    buildFacultyDraftFromItem,
-    buildDepartmentDraftFromItem,
     createFacultyFromDraft,
-    updateFacultyFromDraft,
-    deleteFaculty,
     createDepartmentFromDraft,
-    updateDepartmentFromDraft,
-    deleteDepartment,
+    removeFaculty,
+    removeDepartment,
   }
 })
