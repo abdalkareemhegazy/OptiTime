@@ -1,108 +1,139 @@
 import { storeToRefs } from 'pinia'
-import { computed, onMounted, ref } from 'vue'
+import { computed, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { useOrganizationStore } from '@/features/organization/model/stores/organization.store'
+import {
+  buildDepartmentIndex,
+  decorateStudent,
+  directoryTotals,
+  filterStudents,
+  yearOptions,
+} from '@/features/students/lib/studentDirectory'
 import { useStudentsStore } from '@/features/students/model/stores/students.store'
+import { facultyGroups, inFaculty } from '@/lib/facultyGroups'
+import { useAuthStore } from '@/store/auth.store'
+import { useSearchHandoff } from '@/features/search/lib/searchHandoff'
 
 export function useStudentsManagementPage() {
-  const studentsStore = useStudentsStore()
-  studentsStore.ensureInitialized()
-  const organizationStore = useOrganizationStore()
-  onMounted(async () => {
-    await organizationStore.ensureInitialized()
-  })
+  const store = useStudentsStore()
+  const organization = useOrganizationStore()
+  const authStore = useAuthStore()
+  const { locale, t } = useI18n()
+  const { students, initialized, loading, loadError } = storeToRefs(store)
+  const { faculties } = storeToRefs(organization)
+  store.ensureInitialized()
 
-  const { students, studentsCount, activeStudentsCount, inactiveStudentsCount } = storeToRefs(studentsStore)
-  const { faculties } = storeToRefs(organizationStore)
-  const activeStudentId = ref(null)
-  const draft = ref(studentsStore.createEmptyDraft())
-  const isDialogOpen = ref(false)
+  // Student accounts are user accounts, so they follow the same permissions.
+  const can = {
+    create: computed(() => authStore.hasPermission('users.create')),
+    update: computed(() => authStore.hasPermission('users.update')),
+    delete: computed(() => authStore.hasPermission('users.delete')),
+  }
 
-  const isEditing = computed(() => Boolean(activeStudentId.value))
-  const facultyOptions = computed(() =>
-    faculties.value.map((faculty) => ({
-      value: faculty.id,
-      label: faculty.name_en,
-    })),
+  const departmentIndex = computed(() => buildDepartmentIndex(faculties.value, locale.value))
+
+  const views = computed(() =>
+    students.value.map((row) => decorateStudent(row, { departmentIndex: departmentIndex.value })),
   )
+
+  /** '' is the gateway: no college picked, so the boxes stand in for the list. */
+  const facultyId = ref('')
+
+  // Nothing to group means nothing to choose between, so the page falls
+  // through to the list and its own empty state.
+  const canGroupByFaculty = computed(() => faculties.value.length > 0 && views.value.length > 0)
+
+  const groups = computed(() =>
+    facultyGroups(views.value, faculties.value, {
+      locale: locale.value,
+      sharedName: t('common.faculty.sharedPeople'),
+      countIf: (view) => view.is_active === false,
+    }),
+  )
+
+  const inScope = computed(() => inFaculty(views.value, facultyId.value))
+
+  const search = ref('')
+  // A result chosen in the top bar's search lands here with the same words.
+  useSearchHandoff(search)
+  const status = ref('all') // all | regular | suspended | graduated | inactive
+  const placement = ref('all') // all | ready | blocked | graduating | finished
+  const department = ref('')
+  const year = ref('')
+  const sort = ref('name')
+
+  const visible = computed(() =>
+    filterStudents(inScope.value, {
+      query: search.value,
+      status: status.value,
+      placement: placement.value,
+      department: department.value,
+      year: year.value,
+      sort: sort.value,
+    }),
+  )
+
+  // What is on screen, not the whole student body.
+  const totals = computed(() => directoryTotals(inScope.value))
+  const years = computed(() => yearOptions(views.value))
+  const filtered = computed(
+    () =>
+      search.value.trim() !== '' ||
+      status.value !== 'all' ||
+      placement.value !== 'all' ||
+      Boolean(department.value) ||
+      Boolean(year.value),
+  )
+
+  /** Departments that actually hold students, with how many are in each. */
   const departmentOptions = computed(() => {
-    if (!draft.value.faculty_id) return []
-    const faculty = faculties.value.find((item) => item.id === draft.value.faculty_id)
-    if (!faculty) return []
-    return faculty.departments.map((department) => ({
-      value: department.id,
-      label: department.name_en,
-    }))
+    const counts = new Map()
+    for (const view of views.value) {
+      if (!view.departmentId) continue
+      const entry = counts.get(view.departmentId) ?? {
+        id: view.departmentId,
+        label: view.departmentName,
+        faculty: view.facultyName,
+        count: 0,
+      }
+      entry.count += 1
+      counts.set(view.departmentId, entry)
+    }
+    return [...counts.values()].sort((a, b) => b.count - a.count)
   })
 
-  function startCreateStudent() {
-    activeStudentId.value = null
-    draft.value = studentsStore.createEmptyDraft()
-    isDialogOpen.value = true
-  }
-
-  function startEditStudent(student) {
-    activeStudentId.value = student.id
-    draft.value = studentsStore.buildDraftFromStudent(student)
-    isDialogOpen.value = true
-  }
-
-  function closeDialog() {
-    isDialogOpen.value = false
-  }
-
-  async function saveStudent() {
-    if (activeStudentId.value) {
-      const updated = await studentsStore.updateStudentFromDraft(activeStudentId.value, draft.value)
-      if (!updated) return false
-      closeDialog()
-      return true
-    }
-
-    const created = await studentsStore.createStudentFromDraft(draft.value)
-    if (!created) return false
-    closeDialog()
-    return true
-  }
-
-  async function removeStudent(studentId) {
-    const deleted = await studentsStore.deleteStudent(studentId)
-    if (!deleted) return
-    if (activeStudentId.value === studentId) {
-      activeStudentId.value = null
-      draft.value = studentsStore.createEmptyDraft()
-      closeDialog()
-    }
-  }
-
-  function setFacultyId(facultyId) {
-    draft.value.faculty_id = facultyId
-    const hasDepartment = departmentOptions.value.some(
-      (option) => option.value === draft.value.department_id,
-    )
-    if (!hasDepartment) draft.value.department_id = ''
-  }
-
-  function setDepartmentId(departmentId) {
-    draft.value.department_id = departmentId
+  function clearFilters() {
+    search.value = ''
+    status.value = 'all'
+    placement.value = 'all'
+    department.value = ''
+    year.value = ''
   }
 
   return {
+    facultyId,
+    canGroupByFaculty,
+    groups,
+    inScope,
+    initialized,
+    loading,
+    loadError,
+    refresh: store.refresh,
     students,
     faculties,
-    facultyOptions,
+    views,
+    visible,
+    totals,
+    years,
+    search,
+    status,
+    placement,
+    department,
     departmentOptions,
-    studentsCount,
-    activeStudentsCount,
-    inactiveStudentsCount,
-    draft,
-    isDialogOpen,
-    isEditing,
-    startCreateStudent,
-    startEditStudent,
-    closeDialog,
-    saveStudent,
-    removeStudent,
-    setFacultyId,
-    setDepartmentId,
+    year,
+    sort,
+    filtered,
+    clearFilters,
+    can,
   }
 }

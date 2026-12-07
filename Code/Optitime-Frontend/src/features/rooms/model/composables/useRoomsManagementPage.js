@@ -1,111 +1,144 @@
 import { storeToRefs } from 'pinia'
 import { computed, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { useResourcesStore } from '@/features/resources/model/stores/resources.store'
+import {
+  buildResourceIndex,
+  decorateRoom,
+  directoryTotals,
+  filterRooms,
+  typeOptions,
+} from '@/features/rooms/lib/roomDirectory'
 import { useRoomsStore } from '@/features/rooms/model/stores/rooms.store'
+import { facultyGroups, inFaculty } from '@/lib/facultyGroups'
+import { useOrganizationStore } from '@/features/organization/model/stores/organization.store'
+import { useAuthStore } from '@/store/auth.store'
+import { useSearchHandoff } from '@/features/search/lib/searchHandoff'
 
-export function useRoomsManagementPage(options = {}) {
-  const { typeFilter = null, defaultType = '' } = options
-  const roomsStore = useRoomsStore()
+export function useRoomsManagementPage() {
+  const store = useRoomsStore()
   const resourcesStore = useResourcesStore()
-  roomsStore.ensureInitialized()
-  resourcesStore.ensureInitialized()
-
-  const { rooms, roomsCount, availableRoomsCount, unavailableRoomsCount } = storeToRefs(roomsStore)
+  const organizationStore = useOrganizationStore()
+  const authStore = useAuthStore()
+  const { locale, t } = useI18n()
+  const { rooms, initialized, loading, loadError } = storeToRefs(store)
   const { resources } = storeToRefs(resourcesStore)
-  const activeRoomId = ref(null)
-  const draft = ref(roomsStore.createEmptyDraft(defaultType))
-  const isDialogOpen = ref(false)
 
-  const isEditing = computed(() => Boolean(activeRoomId.value))
-  const managedRooms = computed(() => {
-    if (!typeFilter) return rooms.value
-    return rooms.value.filter((room) => room.type === typeFilter)
-  })
-  const managedRoomsCount = computed(() => managedRooms.value.length)
-  const managedAvailableRoomsCount = computed(
-    () => managedRooms.value.filter((room) => room.status === 'available').length,
+  store.ensureInitialized()
+  // The equipment fitted in each room is named from the resources catalogue.
+  resourcesStore.ensureInitialized()
+  // And the colleges the rooms are divided between.
+  if (authStore.hasPermission('faculties.view')) organizationStore.ensureInitialized()
+
+  const can = {
+    view: computed(() => authStore.hasPermission('rooms.view')),
+    create: computed(() => authStore.hasPermission('rooms.create')),
+    update: computed(() => authStore.hasPermission('rooms.update')),
+    delete: computed(() => authStore.hasPermission('rooms.delete')),
+    createResource: computed(() => authStore.hasPermission('resources.create')),
+  }
+
+  const resourceIndex = computed(() => buildResourceIndex(resources.value, locale.value))
+
+  // Without permission there is nothing to show, and the counts must agree with
+  // the list rather than reporting rooms the table refuses to render.
+  const views = computed(() =>
+    can.view.value
+      ? rooms.value.map((row) =>
+          decorateRoom(row, { locale: locale.value, resourceIndex: resourceIndex.value }),
+        )
+      : [],
   )
-  const managedUnavailableRoomsCount = computed(
-    () => managedRoomsCount.value - managedAvailableRoomsCount.value,
+
+  /**
+   * The college being looked at. '' is the gateway itself: no college picked
+   * yet, so the page offers the boxes instead of a list.
+   */
+  const facultyId = ref('')
+
+  const faculties = computed(() => organizationStore.faculties ?? [])
+  const canGroupByFaculty = computed(
+    () =>
+      can.view.value &&
+      faculties.value.length > 0 &&
+      // Boxes that are all empty are a dead end: with nothing to group, the
+      // page goes straight to the list, whose empty state explains what to do.
+      views.value.length > 0 &&
+      authStore.hasPermission('faculties.view'),
   )
-  const resourceOptions = computed(() =>
-    resources.value.map((resource) => {
-      const en = resource.name_en?.trim() || ''
-      const ar = resource.name_ar?.trim() || ''
-      const label = [en, ar].filter(Boolean).join(' / ') || resource.id
-      return {
-        value: resource.id,
-        label,
-      }
+
+  const groups = computed(() =>
+    facultyGroups(views.value, faculties.value, {
+      locale: locale.value,
+      sharedName: t('common.faculty.shared'),
+      countIf: (view) => view.isLab,
     }),
   )
 
-  function applyTypeRules(nextDraft) {
-    if (!typeFilter) return nextDraft
-    return {
-      ...nextDraft,
-      type: typeFilter,
-    }
-  }
+  /** Rooms of the chosen college, before the search and filter boxes apply. */
+  const inScope = computed(() => inFaculty(views.value, facultyId.value))
 
-  function startCreateRoom() {
-    activeRoomId.value = null
-    draft.value = applyTypeRules(roomsStore.createEmptyDraft(defaultType))
-    isDialogOpen.value = true
-  }
+  const search = ref('')
+  // A result chosen in the top bar's search lands here with the same words.
+  useSearchHandoff(search)
+  const status = ref('all') // all | available | maintenance | unavailable
+  const type = ref('')
+  const usage = ref('all') // all | busy | free | empty | blocked
+  const sort = ref('name')
 
-  function startEditRoom(room) {
-    activeRoomId.value = room.id
-    draft.value = applyTypeRules(roomsStore.buildDraftFromRoom(room))
-    isDialogOpen.value = true
-  }
+  const visible = computed(() =>
+    filterRooms(inScope.value, {
+      query: search.value,
+      status: status.value,
+      type: type.value,
+      usage: usage.value,
+      sort: sort.value,
+    }),
+  )
 
-  function closeDialog() {
-    isDialogOpen.value = false
-  }
+  // The headline numbers describe what is on screen, so a college's page does
+  // not report the whole campus back at it.
+  const totals = computed(() => directoryTotals(inScope.value))
+  const types = computed(() => typeOptions(inScope.value))
+  const filtered = computed(
+    () =>
+      search.value.trim() !== '' ||
+      status.value !== 'all' ||
+      usage.value !== 'all' ||
+      Boolean(type.value),
+  )
 
-  async function saveRoom() {
-    const payload = applyTypeRules(draft.value)
-    if (activeRoomId.value) {
-      const updated = await roomsStore.updateRoomFromDraft(activeRoomId.value, payload)
-      if (!updated) return false
-      closeDialog()
-      return true
-    }
-
-    const created = await roomsStore.createRoomFromDraft(payload)
-    if (!created) return false
-    closeDialog()
-    return true
-  }
-
-  async function removeRoom(roomId) {
-    const deleted = await roomsStore.deleteRoom(roomId)
-    if (!deleted) return
-    if (activeRoomId.value === roomId) {
-      activeRoomId.value = null
-      draft.value = roomsStore.createEmptyDraft(defaultType)
-      closeDialog()
-    }
+  function clearFilters() {
+    search.value = ''
+    status.value = 'all'
+    usage.value = 'all'
+    type.value = ''
   }
 
   return {
+    initialized,
+    loading,
+    loadError,
+    facultyId,
+    faculties,
+    canGroupByFaculty,
+    groups,
+    inScope,
+    refresh: store.refresh,
     rooms,
-    roomsCount,
-    availableRoomsCount,
-    unavailableRoomsCount,
-    managedRooms,
-    managedRoomsCount,
-    managedAvailableRoomsCount,
-    managedUnavailableRoomsCount,
-    resourceOptions,
-    draft,
-    isDialogOpen,
-    isEditing,
-    startCreateRoom,
-    startEditRoom,
-    closeDialog,
-    saveRoom,
-    removeRoom,
+    resources,
+    resourceIndex,
+    views,
+    visible,
+    totals,
+    types,
+    search,
+    status,
+    type,
+    usage,
+    sort,
+    filtered,
+    clearFilters,
+    can,
   }
 }
