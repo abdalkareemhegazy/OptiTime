@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
 class Room extends Model
@@ -15,6 +16,7 @@ class Room extends Model
     protected $keyType = 'string';
 
     protected $fillable = [
+        'faculty_id',
         'name_ar', 'name_en', 'type', 'capacity',
         'location_ar', 'location_en', 'status', 'notes_ar', 'notes_en',
     ];
@@ -27,6 +29,12 @@ class Room extends Model
     public function isLabType(): bool
     {
         return $this->type === 'lab';
+    }
+
+    /** The faculty that owns the room; none means it is shared by the whole institution. */
+    public function faculty(): BelongsTo
+    {
+        return $this->belongsTo(Faculty::class);
     }
 
     public function resources(): BelongsToMany

@@ -102,7 +102,9 @@ async function syncAvailabilityCellsApi(previousCells, normalizedCells) {
 
   for (const [key, prev] of prevByKey) {
     if (!targetByKey.has(key)) {
-      await apiJson(`/instructor/availabilities/${encodeURIComponent(prev.id)}`, { method: 'DELETE' })
+      await apiJson(`/instructor/availabilities/${encodeURIComponent(prev.id)}`, {
+        method: 'DELETE',
+      })
     }
   }
 
@@ -144,7 +146,7 @@ export function defaultAvailabilityGridContext() {
   return {
     day_start: d.day_start,
     day_end: d.day_end,
-    slot_minutes: d.slot_minutes,
+    step_minutes: d.step_minutes,
     gap_minutes: d.gap_minutes,
     max_daily_lectures: d.max_daily_lectures,
     study_days: d.study_days.map((x) => ({ ...x })),
@@ -171,7 +173,7 @@ export function mapApiAvailabilityGridContext(raw) {
   return {
     day_start: normalizeTimeToHHMM(String(raw.day_start ?? '')) || '08:00',
     day_end: normalizeTimeToHHMM(String(raw.day_end ?? '')) || '16:00',
-    slot_minutes: Number(raw.slot_minutes) || 60,
+    step_minutes: Number(raw.step_minutes) || 30,
     gap_minutes: Math.max(0, Number(raw.gap_minutes) || 0),
     max_daily_lectures: Number(raw.max_daily_lectures) || 4,
     study_days,
