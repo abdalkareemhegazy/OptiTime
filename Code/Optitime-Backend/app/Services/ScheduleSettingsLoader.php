@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\ScheduleSetting;
+use App\Models\TimeSlot;
 use App\Scheduling\DayMapping;
 use App\Scheduling\ScheduleSettings;
 
@@ -64,6 +65,7 @@ final class ScheduleSettingsLoader
                     if ($roomId !== '') {
                         $roomConstraints['allowed_room_ids'][] = $roomId;
                     }
+
                     continue;
                 }
                 if (str_starts_with($key, 'course:')) {
@@ -73,6 +75,7 @@ final class ScheduleSettingsLoader
                         if ($courseId !== '' && $roomId !== '') {
                             $roomConstraints['by_course_id'][$courseId][] = $roomId;
                         }
+
                         continue;
                     }
                 }
@@ -89,11 +92,28 @@ final class ScheduleSettingsLoader
             ];
         }
 
+        // The open stretches of each day. A day with none is open from the
+        // first hour to the last, as it was before days could be shaped.
+        $dayWindows = [];
+        foreach (TimeSlot::query()->where('is_active', true)->orderBy('sort')->orderBy('starts_at')->get() as $slot) {
+            $day = DayMapping::toLong((string) $slot->day_value);
+            if (! isset($studyDays[$day])) {
+                continue;
+            }
+            $dayWindows[] = [
+                'day' => $day,
+                'start' => $slot->startHhmm(),
+                'end' => $slot->endHhmm(),
+                'kind' => (string) $slot->kind,
+            ];
+        }
+
         return [
             'study_days' => $studyDays,
+            'day_windows' => $dayWindows,
             'day_start' => substr((string) $root->day_start, 0, 5),
             'day_end' => substr((string) $root->day_end, 0, 5),
-            'slot_minutes' => (int) $root->slot_minutes,
+            'step_minutes' => (int) ($root->step_minutes ?: 30),
             'gap_minutes' => (int) $root->gap_minutes,
             'break_times' => $breakTimes,
             'hard_constraints' => $hardConstraints,

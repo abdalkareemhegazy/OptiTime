@@ -1,19 +1,58 @@
 import { apiJson } from '@/api/client'
 
+/**
+ * The one settings row the generator reads. There is a single row for the whole
+ * installation, not one per semester, whatever the old screen's wording said.
+ */
 export const constraintsService = {
   async getCurrent() {
     const { data } = await apiJson('/admin/schedule-settings/current')
-    return data
+    return data && typeof data === 'object' ? data : null
+  },
+
+  /** @returns {Promise<object>} the saved settings, as the server stored them */
+  async updateCurrent(payload) {
+    const { data } = await apiJson('/admin/schedule-settings/current', {
+      method: 'PUT',
+      json: payload,
+    })
+    return data && typeof data === 'object' ? data : null
   },
 
   /**
-   * @param {Record<string, unknown>} body
+   * The rules that belong to one thing, with the catalogue that says which
+   * rules exist and what each may be attached to. The catalogue comes from the
+   * server so the screen can never offer a rule the solver does not read.
    */
-  async updateCurrent(body) {
-    const { data } = await apiJson('/admin/schedule-settings/current', {
+  async getScopedRules() {
+    const { data } = await apiJson('/admin/scheduling-constraints')
+    return {
+      rules: Array.isArray(data?.rules) ? data.rules : [],
+      catalogue: data?.catalogue && typeof data.catalogue === 'object' ? data.catalogue : {},
+      scopes: Array.isArray(data?.scopes) ? data.scopes : [],
+    }
+  },
+
+  /** The shape of each teaching day: when it is open, and for what. */
+  async getTimeSlots() {
+    const { data } = await apiJson('/admin/time-slots')
+    return data && typeof data === 'object' ? data : { slots: [] }
+  },
+
+  async updateTimeSlots(slots) {
+    const { data } = await apiJson('/admin/time-slots', { method: 'PUT', json: { slots } })
+    return data && typeof data === 'object' ? data : { slots: [] }
+  },
+
+  async updateScopedRules(rules) {
+    const { data } = await apiJson('/admin/scheduling-constraints', {
       method: 'PUT',
-      json: body,
+      json: { rules },
     })
-    return data
+    return {
+      rules: Array.isArray(data?.rules) ? data.rules : [],
+      catalogue: data?.catalogue && typeof data.catalogue === 'object' ? data.catalogue : {},
+      scopes: Array.isArray(data?.scopes) ? data.scopes : [],
+    }
   },
 }

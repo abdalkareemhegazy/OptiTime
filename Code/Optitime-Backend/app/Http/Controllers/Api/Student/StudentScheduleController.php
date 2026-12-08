@@ -29,8 +29,14 @@ class StudentScheduleController extends Controller
             'board' => $board,
         ];
 
+        // An empty week has three quite different reasons behind it — no term is
+        // running, nobody has published a timetable for it yet, or one exists and
+        // this student is enrolled on none of it. They all used to arrive as the
+        // same empty list, leaving the screen to draw a blank grid and the reader
+        // to guess which had happened.
         if ($semesterId === null) {
             return response()->json(array_merge($base, [
+                'state' => 'no_semester',
                 'schedule' => null,
                 'items' => [],
             ]));
@@ -43,6 +49,7 @@ class StudentScheduleController extends Controller
             ->first();
         if (! $plan) {
             return response()->json(array_merge($base, [
+                'state' => 'not_published',
                 'schedule' => null,
                 'items' => [],
             ]));
@@ -66,10 +73,15 @@ class StudentScheduleController extends Controller
 
         $items = $sessions->map(function ($s) {
             $insUser = $s->sectionInstructor->instructor->user ?? null;
+            $course = $s->courseOffering->course;
+            $section = $s->sectionInstructor->section;
 
             return [
                 'id' => $s->id,
                 'day_of_week' => DayMapping::toLong($s->day_value),
+                // The short form the boards and grids are keyed on, so no screen
+                // has to translate it back.
+                'day_value' => DayMapping::toShort((string) $s->day_value),
                 'start_time' => substr((string) $s->start_time, 0, 5),
                 'end_time' => substr((string) $s->end_time, 0, 5),
                 'course_id' => $s->courseOffering->course_id,
@@ -80,22 +92,41 @@ class StudentScheduleController extends Controller
                 'section_instructor_id' => $s->section_instructor_id,
                 'room_id' => $s->room_id,
                 'section' => [
-                    'id' => $s->sectionInstructor->section->id,
-                    'section_name' => $s->sectionInstructor->section->section_name,
+                    'id' => $section->id,
+                    'section_name' => $section->section_name,
+                    // Older callers read section_number; it has always carried the
+                    // same value as the name.
+                    'section_number' => $section->section_name,
+                    'section_type' => $section->section_type,
                     'course' => [
-                        'id' => $s->courseOffering->course->id,
-                        'code' => $s->courseOffering->course->code,
-                        'name' => $s->courseOffering->course->name,
+                        'id' => $course->id,
+                        'code' => $course->code,
+                        // Both names travel. The `name` accessor resolves to
+                        // English, so an Arabic-first screen was being handed the
+                        // English title of every course and had nothing else.
+                        'name' => $course->name,
+                        'name_ar' => $course->name_ar,
+                        'name_en' => $course->name_en,
                     ],
                 ],
                 'room' => [
+                    'id' => $s->room_id,
                     'name' => $s->room->name,
+                    'name_ar' => $s->room->name_ar,
+                    'name_en' => $s->room->name_en,
                 ],
             ];
         })->values()->all();
 
         return response()->json(array_merge($base, [
-            'schedule' => $plan,
+            'state' => 'published',
+            // Only what the screens read; the plan row also carries working notes
+            // and the coordinator's choice of algorithm.
+            'schedule' => [
+                'id' => (string) $plan->id,
+                'status' => (string) $plan->status,
+                'generated_at' => $plan->generated_at?->toIso8601String(),
+            ],
             'items' => $items,
         ]));
     }

@@ -3,27 +3,17 @@
 namespace App\Services;
 
 use App\Models\ScheduleSetting;
+use App\Models\TimeSlot;
 use App\Models\ScheduleSettingBreakTime;
 use App\Models\ScheduleSettingConstraint;
 use App\Models\ScheduleSettingLoadRange;
 use App\Models\ScheduleSettingRoomConstraint;
 use App\Models\ScheduleSettingStudyDay;
+use App\Scheduling\ConstraintCatalogue;
 use Illuminate\Support\Str;
 
 final class ScheduleSettingAdminSerializer
 {
-    /** UI soft key => DB constraint_key */
-    private const UI_TO_DB_SOFT = [
-        'instructor_pref' => 'instructor_preferences',
-        'student_gap' => 'student_gaps',
-    ];
-
-    /** DB constraint_key => UI soft key */
-    private const DB_TO_UI_SOFT = [
-        'instructor_preferences' => 'instructor_pref',
-        'student_gaps' => 'student_gap',
-    ];
-
     private static function formatTime(mixed $value): string
     {
         $s = (string) $value;
@@ -38,23 +28,43 @@ final class ScheduleSettingAdminSerializer
     {
         $root->load(['constraints', 'roomConstraints', 'studyDays', 'breakTimes', 'loadRanges']);
 
-        $hard = [];
-        $soft = [];
+        // Every rule in the catalogue is reported, whether or not this settings
+        // row has heard of it: a rule the screens cannot see is a rule nobody can
+        // fix, and a missing one still has an effect through its default.
+        $storedHard = [];
+        $storedSoft = [];
         foreach ($root->constraints as $c) {
+            $key = (string) $c->constraint_key;
             if ($c->category === 'hard') {
-                $hard[] = [
-                    'key' => (string) $c->constraint_key,
-                    'enabled' => (bool) $c->enabled,
-                ];
+                $storedHard[$key] = (bool) $c->enabled;
             } elseif ($c->category === 'soft') {
-                $dbKey = (string) $c->constraint_key;
-                $uiKey = self::DB_TO_UI_SOFT[$dbKey] ?? $dbKey;
-                $soft[] = [
-                    'key' => $uiKey,
+                $storedSoft[ConstraintCatalogue::canonicalSoftKey($key)] = [
                     'enabled' => (bool) $c->enabled,
                     'weight' => $c->weight !== null ? (float) $c->weight : 1.0,
                 ];
             }
+        }
+
+        $hard = [];
+        foreach (ConstraintCatalogue::hardKeys() as $key) {
+            $hard[] = [
+                'key' => $key,
+                'enabled' => $storedHard[$key] ?? ConstraintCatalogue::hardDefault($key),
+                // Said out loud, so the screens can mark a rule that is running
+                // on its default rather than on a stored choice.
+                'stored' => array_key_exists($key, $storedHard),
+            ];
+        }
+
+        $soft = [];
+        foreach (ConstraintCatalogue::softKeys() as $key) {
+            $row = $storedSoft[$key] ?? null;
+            $soft[] = [
+                'key' => $key,
+                'enabled' => $row['enabled'] ?? false,
+                'weight' => $row['weight'] ?? ConstraintCatalogue::softDefaultWeight($key),
+                'stored' => $row !== null,
+            ];
         }
 
         $room = [];
@@ -97,7 +107,7 @@ final class ScheduleSettingAdminSerializer
             'capacity_threshold' => (int) $root->capacity_threshold,
             'day_start' => self::formatTime($root->day_start),
             'day_end' => self::formatTime($root->day_end),
-            'slot_minutes' => (int) $root->slot_minutes,
+            'step_minutes' => (int) ($root->step_minutes ?: 30),
             'gap_minutes' => (int) $root->gap_minutes,
             'max_daily_lectures' => (int) $root->max_daily_lectures,
             'hard_constraints' => $hard,
@@ -117,7 +127,7 @@ final class ScheduleSettingAdminSerializer
         $root->update([
             'day_start' => $data['day_start'],
             'day_end' => $data['day_end'],
-            'slot_minutes' => $data['slot_minutes'],
+            'step_minutes' => $data['step_minutes'] ?? 30,
             'gap_minutes' => $data['gap_minutes'],
             'max_daily_lectures' => $data['max_daily_lectures'],
             'capacity_threshold' => $data['capacity_threshold'],
@@ -133,7 +143,9 @@ final class ScheduleSettingAdminSerializer
 
         foreach ($data['hard_constraints'] ?? [] as $row) {
             $key = (string) ($row['key'] ?? '');
-            if ($key === '') {
+            // A key outside the catalogue is a rule no solver reads; storing it
+            // would only put a dead switch back on the screen.
+            if ($key === '' || ! ConstraintCatalogue::isHardKey($key)) {
                 continue;
             }
             ScheduleSettingConstraint::query()->create([
@@ -151,7 +163,10 @@ final class ScheduleSettingAdminSerializer
             if ($uiKey === '') {
                 continue;
             }
-            $dbKey = self::UI_TO_DB_SOFT[$uiKey] ?? $uiKey;
+            $dbKey = ConstraintCatalogue::canonicalSoftKey($uiKey);
+            if (! ConstraintCatalogue::isSoftKey($dbKey)) {
+                continue;
+            }
             ScheduleSettingConstraint::query()->create([
                 'id' => (string) Str::uuid(),
                 'schedule_setting_id' => $sid,
@@ -245,10 +260,23 @@ final class ScheduleSettingAdminSerializer
             ];
         }
 
+        // When each day is open. Empty for a day nobody has shaped, which
+        // means the whole teaching day.
+        $windows = [];
+        foreach (TimeSlot::query()->where('is_active', true)->orderBy('sort')->orderBy('starts_at')->get() as $slot) {
+            $windows[] = [
+                'day' => (string) $slot->day_value,
+                'start' => $slot->startHhmm(),
+                'end' => $slot->endHhmm(),
+                'kind' => (string) $slot->kind,
+            ];
+        }
+
         return [
             'day_start' => self::formatTime($root->day_start),
             'day_end' => self::formatTime($root->day_end),
-            'slot_minutes' => (int) $root->slot_minutes,
+            'day_windows' => $windows,
+            'step_minutes' => (int) ($root->step_minutes ?: 30),
             'gap_minutes' => (int) $root->gap_minutes,
             'max_daily_lectures' => (int) $root->max_daily_lectures,
             'study_days' => $studyDays,
@@ -270,7 +298,7 @@ final class ScheduleSettingAdminSerializer
                 'settings_id' => null,
                 'day_start' => '08:00',
                 'day_end' => '16:00',
-                'slot_minutes' => 60,
+                'step_minutes' => 30,
                 'gap_minutes' => 0,
                 'max_daily_lectures' => 0,
                 'study_days' => [],

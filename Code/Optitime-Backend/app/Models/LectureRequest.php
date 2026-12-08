@@ -14,8 +14,12 @@ class LectureRequest extends Model
 
     protected $keyType = 'string';
 
+    /** Why a teacher cannot give a lecture, in words that can be counted. */
+    public const REASONS = ['illness', 'official_duty', 'conference', 'family', 'other'];
+
     protected $fillable = [
         'schedule_session_id', 'instructor_id', 'request_type', 'requested_date',
+        'requested_start', 'requested_end', 'requested_room_id', 'reason_code',
         'note', 'status', 'review_note', 'reviewed_at',
     ];
 
@@ -32,5 +36,11 @@ class LectureRequest extends Model
     public function instructor(): BelongsTo
     {
         return $this->belongsTo(Instructor::class);
+    }
+
+    /** The room a make-up asks for, when it asks for one. */
+    public function requestedRoom(): BelongsTo
+    {
+        return $this->belongsTo(Room::class, 'requested_room_id');
     }
 }

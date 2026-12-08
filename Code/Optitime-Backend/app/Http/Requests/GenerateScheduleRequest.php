@@ -16,6 +16,10 @@ class GenerateScheduleRequest extends FormRequest
         return [
             'algorithm' => 'required|string|in:genetic,backtracking',
             'semester_id' => 'required|uuid|exists:semesters,id',
+            // Which college to build the week for. Absent means all of them,
+            // which is what every request meant before this existed.
+            'faculty_id' => 'nullable|uuid|exists:faculties,id',
+            'department_id' => 'nullable|uuid|exists:departments,id',
             'schedule_settings' => 'nullable|array',
             'settings_id' => 'nullable|uuid|exists:schedule_settings,id',
             'baseDraft' => 'nullable|array',

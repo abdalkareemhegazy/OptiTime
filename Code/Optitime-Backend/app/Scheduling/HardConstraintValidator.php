@@ -6,10 +6,15 @@ final class HardConstraintValidator
 {
     private const MAX_ERROR_MESSAGES = 200;
 
+    /** Whether violation messages are built; off in hot solver loops that only need counts. */
+    private bool $collectMessages = true;
+
     /**
      * @param  array<int, Placement>  $assignments
      * @param  array<int, PlacementEvent>  $events
      * @param  array<string, RoomRef>  $roomById
+     * @param  bool  $withMessages  false skips building the human-readable `errors` list
+     *                              (counts and breakdowns are identical either way)
      * @return array{count:int,by_constraint:array<string,int>,by_event:array<int,int>,event_indexes:array<string,list<int>>,errors:list<string>}
      */
     public function evaluate(
@@ -18,7 +23,9 @@ final class HardConstraintValidator
         ScheduleSettings $settings,
         array $roomById,
         SchedulingContext $ctx,
+        bool $withMessages = true,
     ): array {
+        $this->collectMessages = $withMessages;
         $state = [
             'count' => 0,
             'by_constraint' => [],
@@ -43,9 +50,12 @@ final class HardConstraintValidator
                 continue;
             }
 
-            if ($settings->isHardEnabled('working_hours') && $ctx->legalCellKeys !== []) {
-                if (! isset($ctx->legalCellKeys[$this->cellKey($placement)])) {
-                    $this->addViolation($state, 'working_hours', "Event index {$i} is outside legal study grid", [$i]);
+            if ($settings->isHardEnabled('working_hours')) {
+                // A lecture may sit anywhere it fits: on a step, inside the
+                // day, clear of the breaks — not only on a block boundary.
+                $grid = $ctx->timeGrid ?? TimeGrid::for($settings);
+                if (! $grid->isLegal($placement->day, $placement->startMin, $placement->endMin)) {
+                    $this->addViolation($state, 'working_hours', "Event index {$i} is outside legal study hours", [$i]);
                 }
             }
 
@@ -135,34 +145,71 @@ final class HardConstraintValidator
             }
         }
 
-        for ($i = 0; $i < $n; $i++) {
-            if (! isset($byIndex[$i])) {
-                continue;
-            }
-            $pi = $byIndex[$i];
-            $ei = $events[$i];
-            for ($j = $i + 1; $j < $n; $j++) {
-                if (! isset($byIndex[$j])) {
-                    continue;
-                }
-                $pj = $byIndex[$j];
-                $ej = $events[$j];
-                if ($pi->day !== $pj->day) {
-                    continue;
-                }
-                if (! TimeUtil::intervalsOverlap($pi->startMin, $pi->endMin, $pj->startMin, $pj->endMin)) {
-                    continue;
-                }
+        $checkInstructor = $settings->isHardEnabled('no_instructor_overlap');
+        $checkRoom = $settings->isHardEnabled('no_room_overlap');
+        $checkSection = $settings->isHardEnabled('no_section_overlap');
 
-                if ($settings->isHardEnabled('no_instructor_overlap') && $ei->instructorId === $ej->instructorId) {
+        if ($checkInstructor || $checkRoom || $checkSection) {
+            foreach ($this->overlappingPairs($byIndex, $n) as [$i, $j]) {
+                $pi = $byIndex[$i];
+                $pj = $byIndex[$j];
+                $ei = $events[$i];
+                $ej = $events[$j];
+
+                if ($checkInstructor && $ei->instructorId === $ej->instructorId) {
                     $this->addViolation($state, 'no_instructor_overlap', "Instructor overlap between event indexes {$i} and {$j}", [$i, $j]);
                 }
-                if ($settings->isHardEnabled('no_room_overlap') && $pi->roomId === $pj->roomId) {
+                if ($checkRoom && $pi->roomId === $pj->roomId) {
                     $this->addViolation($state, 'no_room_overlap', "Room overlap between event indexes {$i} and {$j}", [$i, $j]);
                 }
-                if ($settings->isHardEnabled('no_section_overlap') && $ei->courseSectionId === $ej->courseSectionId) {
+                if ($checkSection && $ei->courseSectionId === $ej->courseSectionId) {
                     $this->addViolation($state, 'no_section_overlap', "Section overlap between event indexes {$i} and {$j}", [$i, $j]);
                 }
+            }
+        }
+
+        // Two lectures in one room, back to back, when the room needs a few
+        // minutes between them (moving between buildings, cleaning a lab).
+        $turnaround = $settings->roomTurnaroundMinutes();
+        if ($turnaround > 0 && $settings->isHardEnabled('room_turnaround')) {
+            $byRoomDay = [];
+            foreach ($byIndex as $idx => $placement) {
+                $byRoomDay[$placement->roomId.'|'.$placement->day][] = (int) $idx;
+            }
+            foreach ($byRoomDay as $indexes) {
+                if (count($indexes) < 2) {
+                    continue;
+                }
+                usort($indexes, static fn (int $a, int $b): int => $byIndex[$a]->startMin <=> $byIndex[$b]->startMin);
+                for ($k = 1; $k < count($indexes); $k++) {
+                    $before = $byIndex[$indexes[$k - 1]];
+                    $after = $byIndex[$indexes[$k]];
+                    $between = $after->startMin - $before->endMin;
+                    if ($between >= 0 && $between < $turnaround) {
+                        $this->addViolation(
+                            $state,
+                            'room_turnaround',
+                            "Room {$after->roomId} needs {$turnaround} minutes between lectures (got {$between})",
+                            [$indexes[$k - 1], $indexes[$k]],
+                        );
+                    }
+                }
+            }
+        }
+
+        // Rules about one teacher, room, course, department or college. The
+        // soft ones are the scorer's business; only the walls belong here.
+        foreach ($ctx->scoped()->breaches($byIndex, $events) as $breach) {
+            if (! $breach['hard']) {
+                continue;
+            }
+            for ($k = 0; $k < $breach['count']; $k++) {
+                $this->addViolation(
+                    $state,
+                    'scoped.'.$breach['rule'],
+                    $breach['message'],
+                    $breach['indexes'],
+                );
             }
         }
 
@@ -206,6 +253,60 @@ final class HardConstraintValidator
         $tmp[$event->index] = $candidate;
 
         return $this->countViolations($tmp, $events, $settings, $roomById, $ctx) > 0;
+    }
+
+    /**
+     * Every pair (i < j) of placed events that share a day and overlap in time.
+     *
+     * Replaces an all-pairs O(n²) scan: events are bucketed by day and swept in
+     * start order, so each event is only compared with those still running.
+     * Pairs come back sorted by (i, j) — the order the all-pairs scan produced —
+     * so violation counts, breakdowns and messages are unchanged.
+     *
+     * @param  array<int, Placement>  $byIndex
+     * @return list<array{0:int,1:int}>
+     */
+    private function overlappingPairs(array $byIndex, int $n): array
+    {
+        $byDay = [];
+        for ($i = 0; $i < $n; $i++) {
+            if (isset($byIndex[$i])) {
+                $byDay[$byIndex[$i]->day][] = $i;
+            }
+        }
+
+        $pairs = [];
+        foreach ($byDay as $indexes) {
+            if (count($indexes) < 2) {
+                continue;
+            }
+            usort($indexes, static function (int $a, int $b) use ($byIndex): int {
+                return [$byIndex[$a]->startMin, $a] <=> [$byIndex[$b]->startMin, $b];
+            });
+
+            $active = [];
+            foreach ($indexes as $current) {
+                $pc = $byIndex[$current];
+                // Anything that ended at or before this start can overlap neither
+                // this event nor any later one (they all start no earlier).
+                foreach ($active as $key => $other) {
+                    if ($byIndex[$other]->endMin <= $pc->startMin) {
+                        unset($active[$key]);
+                    }
+                }
+                foreach ($active as $other) {
+                    $po = $byIndex[$other];
+                    if (TimeUtil::intervalsOverlap($po->startMin, $po->endMin, $pc->startMin, $pc->endMin)) {
+                        $pairs[] = $other < $current ? [$other, $current] : [$current, $other];
+                    }
+                }
+                $active[] = $current;
+            }
+        }
+
+        usort($pairs, static fn (array $a, array $b): int => $a <=> $b);
+
+        return $pairs;
     }
 
     private function cellKey(Placement $placement): string
@@ -255,7 +356,7 @@ final class HardConstraintValidator
             $state['by_event'][$idx] = ($state['by_event'][$idx] ?? 0) + 1;
             $state['event_indexes'][$key][$idx] = true;
         }
-        if (count($state['errors']) < self::MAX_ERROR_MESSAGES) {
+        if ($this->collectMessages && count($state['errors']) < self::MAX_ERROR_MESSAGES) {
             $state['errors'][] = $message;
         }
     }
