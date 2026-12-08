@@ -20,7 +20,7 @@ export function createDefaultConstraintsSettings() {
     capacity_threshold: 90,
     day_start: '08:00',
     day_end: '16:00',
-    slot_minutes: 60,
+    step_minutes: 30,
     gap_minutes: 15,
     max_daily_lectures: 4,
     hard_constraints: HARD_CONSTRAINT_KEYS.map((key) => ({ key, enabled: true })),

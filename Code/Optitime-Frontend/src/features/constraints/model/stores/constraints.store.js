@@ -2,152 +2,113 @@ import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { constraintsService } from '@/features/constraints/api/constraints.service'
 import {
-  cloneConstraintsSettings,
-  createDefaultConstraintsSettings,
-} from '@/features/constraints/model/constants/defaultConstraints'
+  DAY_VALUES,
+  HARD_RULES,
+  SOFT_RULES,
+  decorateSettings,
+  toApiPayload,
+} from '@/features/constraints/lib/constraintCatalogue'
 
-function reorderByKey(defaultItems, currentItems, keyField = 'key') {
-  const currentMap = new Map(
-    (Array.isArray(currentItems) ? currentItems : [])
-      .filter((item) => item && typeof item === 'object' && item[keyField])
-      .map((item) => [item[keyField], item]),
-  )
-
-  const ordered = defaultItems.map((base) =>
-    currentMap.has(base[keyField]) ? { ...base, ...currentMap.get(base[keyField]) } : { ...base },
-  )
-
-  const defaultKeys = new Set(defaultItems.map((item) => item[keyField]))
-  const newExtras = (Array.isArray(currentItems) ? currentItems : []).filter(
-    (item) =>
-      item &&
-      typeof item === 'object' &&
-      item[keyField] &&
-      !defaultKeys.has(item[keyField]),
-  )
-  return [...ordered, ...newExtras]
+/** What a fresh installation would be given, used by "restore defaults". */
+export function defaultSettings() {
+  return decorateSettings({
+    day_start: '08:00',
+    day_end: '16:00',
+    step_minutes: 30,
+    gap_minutes: 0,
+    max_daily_lectures: 4,
+    capacity_threshold: 90,
+    hard_constraints: HARD_RULES.map((rule) => ({
+      key: rule.key,
+      // The two limit rules say whether a number is a wall; the rest are walls.
+      enabled: !rule.limit,
+      stored: true,
+    })),
+    soft_constraints: SOFT_RULES.map((rule) => ({
+      key: rule.key,
+      enabled: true,
+      weight: 1,
+      stored: true,
+    })),
+    study_days: DAY_VALUES.map((value) => ({
+      value,
+      enabled: !['fri', 'sat'].includes(value),
+    })),
+    break_times: [{ key: 'lunch_break', start: '12:00', end: '13:00', enabled: true }],
+  })
 }
 
-function normalizeSettingsShape(value) {
-  const defaults = createDefaultConstraintsSettings()
-  const merged = { ...defaults, ...(value && typeof value === 'object' ? value : {}) }
-
-  merged.hard_constraints = reorderByKey(defaults.hard_constraints, merged.hard_constraints, 'key')
-  merged.soft_constraints = reorderByKey(defaults.soft_constraints, merged.soft_constraints, 'key')
-  merged.room_constraints = reorderByKey(defaults.room_constraints, merged.room_constraints, 'key')
-  merged.break_times = reorderByKey(defaults.break_times, merged.break_times, 'key')
-  merged.study_days = reorderByKey(defaults.study_days, merged.study_days, 'value')
-  merged.load_settings = reorderByKey(defaults.load_settings, merged.load_settings, 'key')
-
-  return merged
-}
-
-function normalizeNumber(value) {
-  const parsed = Number(value)
-  return Number.isFinite(parsed) ? parsed : NaN
-}
-
-/** Strip read-only `id` before PUT (schedule setting row id). */
-function toApiPayload(settings) {
-  const clone = cloneConstraintsSettings(settings)
-  if (clone && typeof clone === 'object' && 'id' in clone) {
-    delete clone.id
-  }
-  return clone
-}
-
+/**
+ * The scheduling rules, as one saved settings row.
+ *
+ * A failed load used to be swallowed and replaced with the built-in defaults,
+ * so the page showed rules nobody had saved as though they were live. It now
+ * says it could not load, and the page offers to try again.
+ */
 export const useConstraintsStore = defineStore('constraints', () => {
+  const saved = ref(null)
   const initialized = ref(false)
-  const settings = ref(createDefaultConstraintsSettings())
-  const activeSettings = computed(() => settings.value)
+  const loading = ref(false)
+  const loadError = ref(false)
+  const saving = ref(false)
+  let loadPromise = null
 
-  async function reloadFromApi() {
-    const raw = await constraintsService.getCurrent()
-    settings.value = normalizeSettingsShape(raw)
-  }
+  const settings = computed(() => saved.value)
 
-  async function ensureInitialized() {
-    if (initialized.value) return
+  async function refresh() {
+    loading.value = true
+    loadError.value = false
     try {
-      await reloadFromApi()
-    } catch {
-      settings.value = createDefaultConstraintsSettings()
-    }
-    initialized.value = true
-  }
-
-  async function saveActiveSettings() {
-    if (!validateActiveSettings()) return false
-    try {
-      const payload = toApiPayload(settings.value)
-      await constraintsService.updateCurrent(payload)
-      await reloadFromApi()
+      const raw = await constraintsService.getCurrent()
+      if (!raw) throw new Error('empty settings')
+      saved.value = decorateSettings(raw)
+      initialized.value = true
       return true
     } catch {
+      loadError.value = true
       return false
+    } finally {
+      loading.value = false
     }
   }
 
-  async function resetActiveSettings() {
-    settings.value = createDefaultConstraintsSettings()
-    if (!validateActiveSettings()) return false
+  function ensureInitialized() {
+    if (initialized.value) return Promise.resolve(true)
+    if (!loadPromise) loadPromise = refresh().finally(() => (loadPromise = null))
+    return loadPromise
+  }
+
+  /**
+   * Throws the API error on failure; the caller turns it into a message.
+   *
+   * @returns {Promise<object>} the settings as the server stored them
+   */
+  async function save(draft) {
+    saving.value = true
     try {
-      const payload = toApiPayload(settings.value)
-      await constraintsService.updateCurrent(payload)
-      await reloadFromApi()
-      return true
-    } catch {
-      return false
+      const raw = await constraintsService.updateCurrent(toApiPayload(draft))
+      if (raw) saved.value = decorateSettings(raw)
+      return saved.value
+    } finally {
+      saving.value = false
     }
   }
 
-  function validateActiveSettings() {
-    const settingsVal = activeSettings.value
-    if (!settingsVal) return false
-
-    const slotMinutes = normalizeNumber(settingsVal.slot_minutes)
-    const gapMinutes = normalizeNumber(settingsVal.gap_minutes)
-    const maxDailyLectures = normalizeNumber(settingsVal.max_daily_lectures)
-    const capacityThreshold = normalizeNumber(settingsVal.capacity_threshold)
-
-    if (!(slotMinutes > 0)) return false
-    if (!(gapMinutes >= 0)) return false
-    if (!(maxDailyLectures > 0)) return false
-    if (!(capacityThreshold >= 0 && capacityThreshold <= 100)) return false
-    if (!settingsVal.day_start || !settingsVal.day_end || settingsVal.day_start >= settingsVal.day_end)
-      return false
-
-    const hasInvalidBreak = settingsVal.break_times.some(
-      (item) => !item.start || !item.end || item.start >= item.end,
-    )
-    if (hasInvalidBreak) return false
-
-    const hasInvalidLoadRange = settingsVal.load_settings.some((item) => {
-      const min = normalizeNumber(item.min)
-      const max = normalizeNumber(item.max)
-      return !(min >= 0 && max >= min)
-    })
-    if (hasInvalidLoadRange) return false
-
-    return true
-  }
-
-  function getDraftForActiveSemester() {
-    return cloneConstraintsSettings(activeSettings.value)
-  }
-
-  function replaceActiveSettings(nextSettings) {
-    settings.value = normalizeSettingsShape(cloneConstraintsSettings(nextSettings))
+  function resetCache() {
+    saved.value = null
+    initialized.value = false
+    loadError.value = false
   }
 
   return {
-    activeSettings,
+    settings,
+    initialized,
+    loading,
+    loadError,
+    saving,
+    refresh,
     ensureInitialized,
-    reloadFromApi,
-    saveActiveSettings,
-    resetActiveSettings,
-    validateActiveSettings,
-    getDraftForActiveSemester,
-    replaceActiveSettings,
+    save,
+    resetCache,
   }
 })
