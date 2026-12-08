@@ -27,6 +27,17 @@ async function getMessagingInstance() {
   return messagingInstance
 }
 
+/** True when this browser supports web push and the app has Firebase and VAPID config. */
+export async function isPushAvailable() {
+  try {
+    return Boolean(
+      (await isSupported()) && hasFirebaseConfig() && import.meta.env.VITE_FIREBASE_VAPID_KEY,
+    )
+  } catch {
+    return false
+  }
+}
+
 export async function requestFcmToken() {
   const messaging = await getMessagingInstance()
   const vapidKey = import.meta.env.VITE_FIREBASE_VAPID_KEY
@@ -44,13 +55,14 @@ export async function requestFcmToken() {
   try {
     const token = await getToken(messaging, {
       vapidKey,
-      serviceWorkerRegistration: await navigator.serviceWorker.register('/firebase-messaging-sw.js'),
+      serviceWorkerRegistration: await navigator.serviceWorker.register(
+        '/firebase-messaging-sw.js',
+      ),
     })
     if (!token) {
       console.warn('[FCM] getToken returned empty token')
       return null
     }
-    console.info('[FCM] Token acquired')
     return token
   } catch (error) {
     console.warn('[FCM] Failed to get token', error)
