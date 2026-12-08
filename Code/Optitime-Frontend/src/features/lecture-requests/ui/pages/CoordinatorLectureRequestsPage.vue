@@ -1,251 +1,729 @@
 <template>
   <AppShell :page-title="t('routes.coordinatorLectureRequests')">
-    <section class="dashboard-card w-100">
-      <div class="mb-3">
-        <h1 class="h4 fw-bold mb-0">{{ t('pages.coordinatorLectureRequests.title') }}</h1>
-        <p class="dashboard-card__meta mb-0">{{ t('pages.coordinatorLectureRequests.subtitle') }}</p>
-        <p v-if="apiModeHint" class="dashboard-card__meta mb-0 small text-secondary">
-          {{ t('pages.coordinatorLectureRequests.apiHint') }}
-        </p>
-      </div>
+    <div class="lr">
+      <!-- Hero -->
+      <header class="lh">
+        <div class="lh__cover" aria-hidden="true">
+          <span class="lh__orb lh__orb--a"></span>
+          <span class="lh__orb lh__orb--b"></span>
+          <span class="lh__grid"></span>
+        </div>
 
-      <p v-if="requestsStore.loadingCoordinator" class="text-secondary small py-2 mb-0">
-        {{ t('common.loading') }}…
-      </p>
-
-      <AppDataTable
-        v-else
-        :columns="columns"
-        :rows="requestsStore.coordinatorRequests"
-        row-key="id"
-        :empty-text="t('pages.coordinatorLectureRequests.empty')"
-      >
-        <template #cell-type="{ row }">
-          {{ t(`pages.coordinatorWeeklySchedule.requests.types.${row.request_type}`) }}
-        </template>
-        <template #cell-course="{ row }">
-          <span class="fw-semibold">{{ row.course_label || '—' }}</span>
-        </template>
-        <template #cell-instructor_name="{ row }">
-          {{ row.instructor_name || row.instructor_id || '—' }}
-        </template>
-        <template #cell-status="{ row }">
-          {{ t(`pages.coordinatorWeeklySchedule.requests.statuses.${row.status}`) }}
-        </template>
-        <template #cell-actions="{ row }">
-          <div class="actions-cell">
-            <AppIconButton
-              v-if="canReview"
-              icon="bi bi-check2-square"
-              :title="t('pages.coordinatorWeeklySchedule.requests.actions.check')"
-              variant="primary"
-              :disabled="!isPendingRequest(row)"
-              @click="startReview(row)"
-            />
-            <AppIconButton
-              v-if="canModify"
-              icon="bi bi-pencil-square"
-              :title="t('pages.coordinatorWeeklySchedule.requests.actions.modify')"
-              variant="neutral"
-              :disabled="!isPendingRequest(row)"
-              @click="startEdit(row)"
-            />
-            <AppIconButton
-              v-if="canDelete"
-              icon="bi bi-trash3"
-              :title="t('pages.coordinatorWeeklySchedule.requests.actions.delete')"
-              variant="danger"
-              :disabled="!isPendingRequest(row)"
-              @click="startDelete(row)"
-            />
+        <div class="lh__body">
+          <!-- Two envelopes on a tilted plane, in three dimensions -->
+          <div class="lh__rig" aria-hidden="true">
+            <div class="lh__rig-inner">
+              <span class="lh__card lh__card--back"></span>
+              <span class="lh__card lh__card--front"></span>
+            </div>
           </div>
-        </template>
-      </AppDataTable>
-    </section>
 
-    <AppDialog :open="reviewOpen" :title="t('pages.coordinatorWeeklySchedule.requests.reviewDialog.title')" @close="reviewOpen = false">
-      <div class="d-grid gap-3">
-        <label class="request-field__label">{{ t('pages.coordinatorWeeklySchedule.requests.reviewDialog.status') }}</label>
-        <select v-model="reviewForm.status" class="form-select">
-          <option value="pending">{{ t('pages.coordinatorWeeklySchedule.requests.statuses.pending') }}</option>
-          <option value="approved">{{ t('pages.coordinatorWeeklySchedule.requests.statuses.approved') }}</option>
-          <option value="rejected">{{ t('pages.coordinatorWeeklySchedule.requests.statuses.rejected') }}</option>
-        </select>
-        <AppTextareaField
-          input-id="coordinator-review-note"
-          :label="t('pages.coordinatorWeeklySchedule.requests.reviewDialog.note')"
-          :model-value="reviewForm.review_note"
-          :placeholder="t('pages.coordinatorWeeklySchedule.requests.reviewDialog.notePlaceholder')"
-          @update:model-value="reviewForm.review_note = $event"
-        />
-        <div class="d-flex justify-content-end gap-2">
-          <AppButton variant="outline" @click="reviewOpen = false">{{ t('common.actions.cancel') }}</AppButton>
-          <AppButton @click="confirmReview">{{ t('pages.coordinatorWeeklySchedule.requests.actions.saveReview') }}</AppButton>
+          <div class="lh__text">
+            <h1 class="lh__title">{{ t(`${KEY}.title`) }}</h1>
+            <p class="lh__subtitle">{{ t(`${KEY}.subtitle`) }}</p>
+          </div>
+
+          <div class="lh__actions">
+            <AppActionButton
+              icon="bi bi-arrow-clockwise"
+              :loading="loading"
+              variant="ghost"
+              @click="retry"
+            >
+              {{ t(`${KEY}.actions.refresh`) }}
+            </AppActionButton>
+          </div>
         </div>
-      </div>
-    </AppDialog>
 
-    <AppDialog :open="editOpen" :title="t('pages.coordinatorWeeklySchedule.requests.editDialog.title')" @close="editOpen = false">
-      <div class="d-grid gap-3">
-        <AppInputField
-          input-id="coordinator-edit-date"
-          :label="t('pages.coordinatorWeeklySchedule.requests.editDialog.requestedDate')"
-          icon="bi bi-calendar-event"
-          input-type="date"
-          :model-value="editForm.requested_date"
-          @update:model-value="editForm.requested_date = $event"
-        />
-        <AppTextareaField
-          input-id="coordinator-edit-note"
-          :label="t('pages.coordinatorWeeklySchedule.requests.editDialog.note')"
-          :model-value="editForm.note"
-          :placeholder="t('pages.coordinatorWeeklySchedule.requests.editDialog.notePlaceholder')"
-          @update:model-value="editForm.note = $event"
-        />
-        <div class="d-flex justify-content-end gap-2">
-          <AppButton variant="outline" @click="editOpen = false">{{ t('common.actions.cancel') }}</AppButton>
-          <AppButton @click="confirmEdit">{{ t('pages.coordinatorWeeklySchedule.requests.actions.saveChanges') }}</AppButton>
+        <dl class="lh__stats">
+          <button
+            v-for="(stat, index) in statCells"
+            :key="stat.key"
+            type="button"
+            class="stat"
+            :class="{ 'is-on': filters.status === stat.status }"
+            :style="{ '--s': index }"
+            @click="setFilter('status', filters.status === stat.status ? 'all' : stat.status)"
+          >
+            <dt class="stat__label">
+              <i :class="stat.icon" aria-hidden="true"></i>
+              {{ stat.label }}
+            </dt>
+            <dd class="stat__value" :class="stat.tone ? `stat__value--${stat.tone}` : ''">
+              <AppCountUp :delay="index * 80" :value="stat.value" />
+            </dd>
+          </button>
+        </dl>
+      </header>
+
+      <transition name="swap" mode="out-in">
+        <section v-if="!can.view.value" key="forbidden" class="lempty">
+          <span class="lempty__icon"><i class="bi bi-lock" aria-hidden="true"></i></span>
+          <h2 class="lempty__title">{{ t(`${KEY}.empty.forbiddenTitle`) }}</h2>
+          <p class="lempty__text">{{ t(`${KEY}.empty.forbiddenText`) }}</p>
+        </section>
+
+        <div v-else key="list" class="panel">
+          <!-- Filters -->
+          <div class="filters">
+            <div class="filters__search">
+              <i class="bi bi-search" aria-hidden="true"></i>
+              <input
+                :id="`${uid}-search`"
+                class="filters__input"
+                type="search"
+                :placeholder="t(`${KEY}.filters.searchPlaceholder`)"
+                :value="filters.search"
+                @input="setFilter('search', $event.target.value)"
+              />
+            </div>
+
+            <label class="pick">
+              <span class="pick__label">{{ t(`${KEY}.filters.status`) }}</span>
+              <span class="pick__control">
+                <select :value="filters.status" @change="setFilter('status', $event.target.value)">
+                  <option value="all">{{ t(`${KEY}.filters.allStatuses`) }}</option>
+                  <option v-for="value in STATUSES" :key="value" :value="value">
+                    {{ t(`${KEY}.statuses.${value}`) }}
+                  </option>
+                </select>
+                <i class="bi bi-chevron-down" aria-hidden="true"></i>
+              </span>
+            </label>
+
+            <label class="pick">
+              <span class="pick__label">{{ t(`${KEY}.filters.type`) }}</span>
+              <span class="pick__control">
+                <select :value="filters.type" @change="setFilter('type', $event.target.value)">
+                  <option value="all">{{ t(`${KEY}.filters.allTypes`) }}</option>
+                  <option v-for="value in TYPES" :key="value" :value="value">
+                    {{ t(`${KEY}.types.${value}`) }}
+                  </option>
+                </select>
+                <i class="bi bi-chevron-down" aria-hidden="true"></i>
+              </span>
+            </label>
+
+            <button v-if="isFiltered" type="button" class="clear" @click="clearFilters">
+              <i class="bi bi-x-lg" aria-hidden="true"></i>
+              {{ t(`${KEY}.actions.clearFilters`) }}
+            </button>
+          </div>
+
+          <!-- The requests -->
+          <div v-if="loading && !loaded" class="skel-stack" aria-busy="true">
+            <div v-for="n in 5" :key="n" class="skel" :style="{ '--i': n }"></div>
+          </div>
+
+          <div v-else-if="loadError" class="lempty">
+            <span class="lempty__icon"><i class="bi bi-wifi-off" aria-hidden="true"></i></span>
+            <h2 class="lempty__title">{{ t(`${KEY}.empty.errorTitle`) }}</h2>
+            <p class="lempty__text">{{ t(`${KEY}.empty.errorText`) }}</p>
+            <AppActionButton icon="bi bi-arrow-clockwise" :loading="loading" @click="retry">
+              {{ t(`${KEY}.actions.retry`) }}
+            </AppActionButton>
+          </div>
+
+          <div v-else-if="isEmpty" class="lempty">
+            <span class="lempty__icon"><i class="bi bi-inbox" aria-hidden="true"></i></span>
+            <h2 class="lempty__title">
+              {{ isFiltered ? t(`${KEY}.empty.filteredTitle`) : t(`${KEY}.empty.title`) }}
+            </h2>
+            <p class="lempty__text">
+              {{ isFiltered ? t(`${KEY}.empty.filteredText`) : t(`${KEY}.empty.text`) }}
+            </p>
+            <AppActionButton v-if="isFiltered" icon="bi bi-x-lg" @click="clearFilters">
+              {{ t(`${KEY}.actions.clearFilters`) }}
+            </AppActionButton>
+          </div>
+
+          <ul v-else class="rows">
+            <RequestRow
+              v-for="row in rows"
+              :key="row.id"
+              :can-review="can.review.value"
+              :course="courseLabel(row)"
+              :date="dateLabel(row.requested_date)"
+              :reviewed="reviewedLabel(row)"
+              :row="row"
+              @review="openReview"
+            />
+          </ul>
         </div>
-      </div>
-    </AppDialog>
+      </transition>
+    </div>
 
-    <AppConfirmDialog
-      :open="deleteOpen"
-      :title="t('pages.coordinatorWeeklySchedule.requests.deleteDialog.title')"
-      :message="t('pages.coordinatorWeeklySchedule.requests.deleteDialog.message')"
-      :confirm-text="t('pages.coordinatorWeeklySchedule.requests.actions.delete')"
-      :cancel-text="t('common.actions.cancel')"
-      @cancel="deleteOpen = false"
-      @confirm="confirmDelete"
+    <ReviewRequestDialog
+      :course="active ? courseLabel(active) : ''"
+      :date="active ? dateLabel(active.requested_date) : ''"
+      :draft="draft"
+      :row="active"
+      :saving="saving"
+      :server-error="serverError"
+      @close="closeReview"
+      @submit="submitReview"
+      @update:note="setDraft('review_note', $event)"
+      @update:status="setDraft('status', $event)"
     />
   </AppShell>
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useToast } from 'vue-toastification'
-import { authService } from '@/features/auth/api/auth.service'
-import AppButton from '@/components/common/AppButton.vue'
-import AppConfirmDialog from '@/components/common/AppConfirmDialog.vue'
-import AppDataTable from '@/components/common/AppDataTable.vue'
-import AppDialog from '@/components/common/AppDialog.vue'
-import AppIconButton from '@/components/common/AppIconButton.vue'
-import AppInputField from '@/components/common/AppInputField.vue'
-import AppTextareaField from '@/components/common/AppTextareaField.vue'
+import AppActionButton from '@/components/common/AppActionButton.vue'
+import AppCountUp from '@/components/common/AppCountUp.vue'
 import AppShell from '@/components/layout/AppShell.vue'
-import { useLectureRequestsStore } from '@/features/lecture-requests/model/stores/lectureRequests.store'
-import { useAuthStore } from '@/store/auth.store'
+import { STATUSES, TYPES } from '@/features/lecture-requests/lib/lectureRequests'
+import { useCoordinatorLectureRequestsPage } from '@/features/lecture-requests/model/composables/useCoordinatorLectureRequestsPage'
+import RequestRow from '@/features/lecture-requests/ui/components/RequestRow.vue'
+import ReviewRequestDialog from '@/features/lecture-requests/ui/components/ReviewRequestDialog.vue'
+
+const KEY = 'pages.coordinatorLectureRequests'
+const uid = `lr-${Math.random().toString(36).slice(2, 8)}`
 
 const { t } = useI18n()
-const toast = useToast()
-const authStore = useAuthStore()
-const requestsStore = useLectureRequestsStore()
-const activeId = ref('')
-const reviewOpen = ref(false)
-const editOpen = ref(false)
-const deleteOpen = ref(false)
-const reviewForm = ref({ status: 'pending', review_note: '' })
-const editForm = ref({ requested_date: '', note: '' })
 
-const apiModeHint = computed(() => !authService.isDemoMode())
+const {
+  rows,
+  counts,
+  loading,
+  loadError,
+  loaded,
+  isEmpty,
+  isFiltered,
+  filters,
+  can,
+  active,
+  draft,
+  saving,
+  serverError,
+  setFilter,
+  clearFilters,
+  courseLabel,
+  dateLabel,
+  reviewedLabel,
+  openReview,
+  closeReview,
+  setDraft,
+  submitReview,
+  retry,
+} = useCoordinatorLectureRequestsPage()
 
-const canReview = computed(() => authStore.hasPermission('lecture_requests.update'))
-const canModify = computed(
-  () => authStore.hasPermission('lecture_requests.update') && authService.isDemoMode(),
-)
-const canDelete = computed(
-  () => authStore.hasPermission('lecture_requests.update') && authService.isDemoMode(),
-)
-
-const columns = computed(() => [
-  { key: 'type', label: t('pages.coordinatorWeeklySchedule.requests.columns.type') },
-  { key: 'instructor_name', label: t('pages.coordinatorWeeklySchedule.requests.columns.instructor') },
-  { key: 'course', label: t('pages.coordinatorWeeklySchedule.requests.columns.course') },
-  { key: 'requested_date', label: t('pages.coordinatorWeeklySchedule.requests.columns.requestedDate') },
-  { key: 'status', label: t('pages.coordinatorWeeklySchedule.requests.columns.status') },
-  { key: 'actions', label: t('pages.coordinatorWeeklySchedule.requests.columns.actions') },
+/** The counts double as filters: the number and the way to see it are one. */
+const statCells = computed(() => [
+  {
+    key: 'pending',
+    status: 'pending',
+    icon: 'bi bi-hourglass-split',
+    label: t(`${KEY}.stats.waiting`),
+    value: counts.value.pending,
+    tone: counts.value.pending > 0 ? 'warn' : '',
+  },
+  {
+    key: 'approved',
+    status: 'approved',
+    icon: 'bi bi-check2-circle',
+    label: t(`${KEY}.stats.approved`),
+    value: counts.value.approved,
+  },
+  {
+    key: 'rejected',
+    status: 'rejected',
+    icon: 'bi bi-x-octagon',
+    label: t(`${KEY}.stats.rejected`),
+    value: counts.value.rejected,
+  },
+  {
+    key: 'total',
+    status: 'all',
+    icon: 'bi bi-envelope-paper',
+    label: t(`${KEY}.stats.total`),
+    value: counts.value.total,
+  },
 ])
-
-onMounted(async () => {
-  try {
-    await requestsStore.loadCoordinatorRequests()
-  } catch {
-    toast.error(t('pages.coordinatorLectureRequests.errors.loadFailed'))
-  }
-})
-
-function startReview(row) {
-  if (!canReview.value || !isPendingRequest(row)) return
-  activeId.value = row.id
-  reviewForm.value = { status: row.status, review_note: row.review_note || '' }
-  reviewOpen.value = true
-}
-
-async function confirmReview() {
-  const current = requestsStore.coordinatorRequests.find((item) => item.id === activeId.value)
-  if (!current || !isPendingRequest(current)) return
-  const ok = await requestsStore.reviewCoordinatorRequest(activeId.value, {
-    status: reviewForm.value.status,
-    review_note: reviewForm.value.review_note.trim(),
-  })
-  if (!ok) {
-    toast.error(t('pages.coordinatorLectureRequests.errors.reviewFailed'))
-    return
-  }
-  reviewOpen.value = false
-  toast.success(t('pages.coordinatorWeeklySchedule.requests.toasts.reviewSaved'))
-}
-
-function startEdit(row) {
-  if (!canModify.value || !isPendingRequest(row)) return
-  activeId.value = row.id
-  editForm.value = { requested_date: row.requested_date, note: row.note }
-  editOpen.value = true
-}
-
-async function confirmEdit() {
-  const current = requestsStore.coordinatorRequests.find((item) => item.id === activeId.value)
-  if (!current || !isPendingRequest(current)) return
-  const updated = await requestsStore.coordinatorEditPending(activeId.value, {
-    requested_date: editForm.value.requested_date,
-    note: editForm.value.note.trim(),
-  })
-  if (!updated) return
-  editOpen.value = false
-  toast.success(t('pages.coordinatorWeeklySchedule.requests.toasts.requestUpdated'))
-}
-
-function startDelete(row) {
-  if (!canDelete.value || !isPendingRequest(row)) return
-  activeId.value = row.id
-  deleteOpen.value = true
-}
-
-async function confirmDelete() {
-  const current = requestsStore.coordinatorRequests.find((item) => item.id === activeId.value)
-  if (!current || !isPendingRequest(current)) return
-  const deleted = await requestsStore.deletePending(activeId.value)
-  if (!deleted) return
-  deleteOpen.value = false
-  toast.success(t('pages.coordinatorWeeklySchedule.requests.toasts.requestDeleted'))
-}
-
-function isPendingRequest(row) {
-  return row?.status === 'pending'
-}
 </script>
 
 <style scoped>
-.actions-cell {
-  display: flex;
-  gap: 0.4rem;
-  flex-wrap: wrap;
+.lr {
+  display: grid;
+  /* An implicit auto column would size to the widest child and never shrink. */
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
 }
 
-.request-field__label {
-  font-size: 13px;
-  font-weight: 600;
-  color: #374151;
+/* ---- Hero -------------------------------------------------------------------------- */
+
+.lh {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--ot-border-soft);
+  border-radius: var(--ot-r-xl);
+  background: linear-gradient(135deg, #fff7ed, #ffedd5 55%, #fed7aa);
+  box-shadow: var(--ot-shadow-sm);
+}
+
+.lh__cover {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.lh__orb {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(8px);
+}
+
+.lh__orb--a {
+  inset-block-start: -120px;
+  inset-inline-end: -50px;
+  width: 300px;
+  height: 300px;
+  background: radial-gradient(circle at 35% 35%, rgba(217, 119, 6, 0.2), transparent 70%);
+  animation: drift 14s var(--ot-ease-in-out) infinite;
+}
+
+.lh__orb--b {
+  inset-block-end: -150px;
+  inset-inline-start: 16%;
+  width: 250px;
+  height: 250px;
+  background: radial-gradient(circle at 60% 40%, rgba(14, 165, 233, 0.12), transparent 70%);
+  animation: drift 18s var(--ot-ease-in-out) infinite reverse;
+}
+
+@keyframes drift {
+  50% {
+    transform: translate3d(-20px, 14px, 0) scale(1.07);
+  }
+}
+
+.lh__grid {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(color-mix(in srgb, #b45309 8%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in srgb, #b45309 8%, transparent) 1px, transparent 1px);
+  background-size: 28px 28px;
+  mask-image: radial-gradient(circle at 88% 4%, #000, transparent 72%);
+}
+
+.lh__body {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 22px 26px;
+}
+
+/* ---- Two requests waiting, standing in depth ---------------------------------------- */
+
+.lh__rig {
+  flex: none;
+  width: 92px;
+  height: 78px;
+  perspective: 620px;
+}
+
+.lh__rig-inner {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  transform: rotateX(48deg) rotateZ(-28deg);
+  animation: rig-in 900ms var(--ot-ease-out) backwards;
+}
+
+@keyframes rig-in {
+  from {
+    opacity: 0;
+    transform: rotateX(48deg) rotateZ(-28deg) translateZ(-36px);
+  }
+}
+
+.lh__card {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 62px;
+  height: 44px;
+  border-radius: 8px;
+  box-shadow: 0 14px 24px rgba(180, 83, 9, 0.22);
+}
+
+.lh__card--back {
+  background: linear-gradient(135deg, #fde68a, #fbbf24);
+  transform: translateZ(4px) translateX(-6px) translateY(-5px);
+}
+
+.lh__card--front {
+  background: linear-gradient(135deg, #fff7ed, #fcd34d);
+  transform: translateZ(18px) translateX(7px) translateY(6px);
+  animation: card-float 5s var(--ot-ease-in-out) infinite;
+}
+
+@keyframes card-float {
+  50% {
+    transform: translateZ(26px) translateX(7px) translateY(6px);
+  }
+}
+
+.lh__text {
+  flex: 1;
+  min-width: 0;
+}
+
+.lh__title {
+  margin: 0;
+  font-size: var(--ot-t-xl);
+  font-weight: 900;
+  color: #7c2d12;
+  letter-spacing: -0.01em;
+}
+
+.lh__subtitle {
+  margin: 5px 0 0;
+  max-width: 64ch;
+  font-size: var(--ot-t-sm);
+  color: #b45309;
+  line-height: 1.6;
+}
+
+.lh__actions {
+  flex: none;
+}
+
+/* ---- Stats, which are also the filters ------------------------------------------------ */
+
+.lh__stats {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1px;
+  margin: 0;
+  border-top: 1px solid color-mix(in srgb, #b45309 14%, transparent);
+  background: color-mix(in srgb, #b45309 14%, transparent);
+}
+
+.stat {
+  display: block;
+  padding: 13px 20px;
+  border: none;
+  background: color-mix(in srgb, #fff7ed 82%, transparent);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  animation: stat-in 520ms var(--ot-ease-out) backwards;
+  animation-delay: calc(var(--s) * 70ms + 120ms);
+  transition: background var(--ot-d-fast) var(--ot-ease);
+}
+
+.stat:hover,
+.stat.is-on {
+  background: #fff;
+}
+
+.stat.is-on {
+  box-shadow: inset 0 -2px 0 #b45309;
+}
+
+.stat:focus-visible {
+  outline: none;
+  box-shadow: var(--ot-ring);
+}
+
+@keyframes stat-in {
+  from {
+    opacity: 0;
+    transform: translateY(7px);
+  }
+}
+
+.stat__label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #b45309;
+}
+
+.stat__label i {
+  font-size: 11px;
+}
+
+.stat__value {
+  margin: 3px 0 0;
+  font-size: var(--ot-t-lg);
+  font-weight: 900;
+  color: #7c2d12;
+  font-variant-numeric: tabular-nums;
+}
+
+.stat__value--warn {
+  color: #b45309;
+}
+
+@media (max-width: 900px) {
+  .lh__body {
+    flex-wrap: wrap;
+  }
+
+  .lh__stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 560px) {
+  .lh__body {
+    padding: 18px;
+  }
+
+  .lh__rig {
+    display: none;
+  }
+
+  .lh__actions {
+    width: 100%;
+  }
+
+  .stat {
+    padding: 11px 14px;
+  }
+}
+
+/* ---- The list ------------------------------------------------------------------------- */
+
+.panel {
+  border: 1px solid var(--ot-border-soft);
+  border-radius: var(--ot-r-xl);
+  background: var(--ot-surface);
+  box-shadow: var(--ot-shadow-sm);
+  overflow: hidden;
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px 14px;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--ot-border-soft);
+  background: var(--ot-surface-2);
+}
+
+.filters__search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 1 1 220px;
+}
+
+.filters__search i {
+  position: absolute;
+  inset-inline-start: 14px;
+  font-size: 12px;
+  color: var(--ot-text-faint);
+  pointer-events: none;
+}
+
+.filters__input {
+  width: 100%;
+  height: 38px;
+  padding-inline: 38px 14px;
+  border: 1px solid var(--ot-border);
+  border-radius: var(--ot-r-pill);
+  background: var(--ot-surface);
+  font: inherit;
+  font-size: var(--ot-t-sm);
+  color: var(--ot-text);
+}
+
+.filters__input::placeholder {
+  color: var(--ot-text-faint);
+}
+
+.filters__input:focus-visible {
+  outline: none;
+  border-color: var(--ot-border-strong);
+  box-shadow: var(--ot-ring);
+}
+
+.pick {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  flex: 0 1 170px;
+  min-width: 0;
+}
+
+.pick__label {
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--ot-text-faint);
+}
+
+.pick__control {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.pick select {
+  width: 100%;
+  height: 36px;
+  padding-inline: 12px 30px;
+  border: 1px solid var(--ot-border);
+  border-radius: 10px;
+  background: var(--ot-surface);
+  font: inherit;
+  font-size: var(--ot-t-xs);
+  font-weight: 700;
+  color: var(--ot-text);
+  appearance: none;
+  cursor: pointer;
+}
+
+.pick__control i {
+  position: absolute;
+  inset-inline-end: 10px;
+  font-size: 10px;
+  color: var(--ot-text-faint);
+  pointer-events: none;
+}
+
+.pick select:focus-visible {
+  outline: none;
+  box-shadow: var(--ot-ring);
+}
+
+.clear {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 14px;
+  border: 1px dashed color-mix(in srgb, var(--ot-danger) 40%, var(--ot-border));
+  border-radius: var(--ot-r-pill);
+  background: transparent;
+  color: #be123c;
+  font: inherit;
+  font-size: var(--ot-t-xs);
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.clear:hover {
+  background: color-mix(in srgb, var(--ot-danger) 7%, transparent);
+}
+
+.clear:focus-visible {
+  outline: none;
+  box-shadow: var(--ot-ring);
+}
+
+.rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* ---- Loading, empty, error --------------------------------------------------------- */
+
+.skel-stack {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1px;
+  background: var(--ot-border-soft);
+}
+
+.skel {
+  height: 76px;
+  background: linear-gradient(
+    90deg,
+    var(--ot-surface) 25%,
+    color-mix(in srgb, var(--ot-surface-3) 60%, #fff) 37%,
+    var(--ot-surface) 63%
+  );
+  background-size: 400% 100%;
+  animation: shimmer 1.5s var(--ot-ease-in-out) infinite;
+  animation-delay: calc(var(--i) * 90ms);
+}
+
+@keyframes shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+
+.lempty {
+  display: grid;
+  justify-items: center;
+  gap: 9px;
+  padding: 54px 24px;
+  text-align: center;
+}
+
+.lr > .lempty {
+  border: 1px solid var(--ot-border-soft);
+  border-radius: var(--ot-r-xl);
+  background: var(--ot-surface);
+}
+
+.lempty__icon {
+  display: grid;
+  place-items: center;
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  background: var(--ot-surface-3);
+  color: var(--ot-text-faint);
+  font-size: 21px;
+}
+
+.lempty__title {
+  margin: 4px 0 0;
+  font-size: var(--ot-t-md);
+  font-weight: 800;
+  color: var(--ot-text);
+}
+
+.lempty__text {
+  margin: 0 0 6px;
+  max-width: 46ch;
+  font-size: var(--ot-t-sm);
+  color: var(--ot-text-muted);
+  line-height: 1.6;
+}
+
+.swap-enter-active,
+.swap-leave-active {
+  transition:
+    opacity var(--ot-d-base) var(--ot-ease),
+    transform var(--ot-d-base) var(--ot-ease);
+}
+
+.swap-enter-from,
+.swap-leave-to {
+  opacity: 0;
+  transform: translateY(6px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lh__orb,
+  .lh__rig-inner,
+  .lh__card,
+  .skel {
+    animation: none;
+  }
 }
 </style>
