@@ -183,8 +183,8 @@ final class ScheduleGenerationSettingsValidator
         if ($start >= $end) {
             $out[] = 'Day range (start time must be before end time)';
         }
-        if ($settings->slotMinutes() < 1) {
-            $out[] = 'Slot duration (slot_minutes must be >= 1)';
+        if ($settings->stepMinutes() < 1) {
+            $out[] = 'Grid step (step_minutes must be >= 1)';
         }
         if ($settings->gapMinutes() < 0) {
             $out[] = 'Gap duration (gap_minutes cannot be negative)';

@@ -16,6 +16,23 @@ final class BacktrackingScheduler
 
     private const DEFAULT_PROGRESS_PROBE_INTERVAL = 256;
 
+    /**
+     * Variable ordering only needs exact domain sizes for constrained events;
+     * past this many feasible candidates an event counts as "roomy" and the
+     * static order breaks the tie. Ordering only — the search stays complete.
+     */
+    private const MCV_COUNT_CAP = 48;
+
+    /** Soft-improvement pass limits: its own time budget and candidates per event. */
+    private const SOFT_IMPROVE_MAX_SECONDS = 6.0;
+
+    private const SOFT_IMPROVE_CANDIDATES = 60;
+
+    /** @var callable|null fn(float $fraction): void */
+    private $progressReporter = null;
+
+    private float $lastProgressAt = 0.0;
+
     private int $backtracks = 0;
 
     private int $recursiveSteps = 0;
@@ -98,6 +115,9 @@ final class BacktrackingScheduler
 
     private int $hardestUnscheduledLimit;
 
+    /** Whether the week should be spread rather than stacked at its earliest hours. */
+    private bool $spreadsOverDay = true;
+
     private int $progressProbeInterval;
 
     public function __construct(
@@ -111,7 +131,11 @@ final class BacktrackingScheduler
         private float $maxSeconds,
         private int $maxRecursiveSteps,
         private array $tuning = [],
+        private ?TimeGrid $timeGrid = null,
     ) {
+        // Where a lecture may start depends on how long it is, so the grid is
+        // asked per event rather than being one list of equal blocks.
+        $this->timeGrid ??= TimeGrid::for($settings);
         $this->hardValidator = new HardConstraintValidator;
         $this->softScorer = new SoftConstraintScorer;
         $this->dayOrder = $settings->enabledStudyDayKeys();
@@ -122,6 +146,7 @@ final class BacktrackingScheduler
         $this->dynamicMcvSampleSize = $this->tuningInt('dynamic_mcv_sample_size', self::DEFAULT_DYNAMIC_MCV_SAMPLE_SIZE, 1);
         $this->forwardCheckSampleSize = $this->tuningInt('forward_check_sample_size', self::DEFAULT_FORWARD_CHECK_SAMPLE_SIZE, 1);
         $this->hardestUnscheduledLimit = $this->tuningInt('hardest_unscheduled_limit', self::DEFAULT_HARDEST_UNSCHEDULED_LIMIT, 1);
+        $this->spreadsOverDay = $this->settings->getSoft('spread_over_day')['enabled'];
         $this->progressProbeInterval = $this->tuningInt('progress_probe_interval', self::DEFAULT_PROGRESS_PROBE_INTERVAL, 1);
 
         foreach ($this->events as $event) {
@@ -149,6 +174,25 @@ final class BacktrackingScheduler
         foreach ($slotSets as $day => $slots) {
             $this->slotCountByDay[$day] = count($slots);
         }
+    }
+
+    /** Receives progress as a fraction in [0, 1], at most every half second. */
+    public function setProgressReporter(?callable $reporter): void
+    {
+        $this->progressReporter = $reporter;
+    }
+
+    private function report(float $fraction, bool $force = false): void
+    {
+        if ($this->progressReporter === null) {
+            return;
+        }
+        $now = microtime(true);
+        if (! $force && $now - $this->lastProgressAt < 0.5) {
+            return;
+        }
+        $this->lastProgressAt = $now;
+        ($this->progressReporter)(max(0.0, min(1.0, $fraction)));
     }
 
     public function solve(): array
@@ -203,11 +247,12 @@ final class BacktrackingScheduler
             ];
         }
 
+        $this->report(0.15, true);
         $result = $this->search($state, 0);
         if ($result !== null) {
-            $improved = count($this->events) > 120
-                ? $result
-                : $this->localSoftImprove($result);
+            // Bounded by its own time budget, so it now runs for large timetables too.
+            $this->report(0.9, true);
+            $improved = $this->localSoftImprove($result);
 
             return [
                 'ok' => true,
@@ -385,7 +430,7 @@ final class BacktrackingScheduler
             }
 
             $entries = [];
-            foreach ($this->gridCells as $cell) {
+            foreach ($this->timeGrid->cellsFor($event->duration($this->settings)) as $cell) {
                 foreach ($this->rooms as $room) {
                     $probe++;
                     if ($probe % $this->progressProbeInterval === 0 && $this->limitExceeded()) {
@@ -546,7 +591,7 @@ final class BacktrackingScheduler
                 continue;
             }
 
-            $count = $this->countFeasibleCandidates($event, $state, $bestCount);
+            $count = $this->countFeasibleCandidates($event, $state, min($bestCount, self::MCV_COUNT_CAP));
             if ($count < $bestCount) {
                 $bestCount = $count;
                 $bestIndex = $idx;
@@ -591,6 +636,14 @@ final class BacktrackingScheduler
      */
     private function feasibleCandidatesForState(PlacementEvent $event, array $state): array
     {
+        // The candidates were ranked once, before anything was placed, so they
+        // all say "the earliest hour is best" — which is how a week ends up as
+        // a wall at 08:00 and an empty afternoon. When the week is to be
+        // spread, what is already placed has a say instead.
+        if ($this->spreadsOverDay) {
+            return $this->sortedByCrowd($event, $state);
+        }
+
         $out = [];
         foreach ($this->precomputedCandidates[$event->index] ?? [] as $candidate) {
             if ($this->isCandidateFeasible($event, $candidate, $state)) {
@@ -599,6 +652,30 @@ final class BacktrackingScheduler
         }
 
         return $out;
+    }
+
+    /**
+     * The places this lecture may go, emptiest hour first.
+     *
+     * @return list<Placement>
+     */
+    private function sortedByCrowd(PlacementEvent $event, array $state): array
+    {
+        $rows = [];
+        foreach ($this->precomputedCandidates[$event->index] ?? [] as $position => $candidate) {
+            if (! $this->isCandidateFeasible($event, $candidate, $state)) {
+                continue;
+            }
+            $rows[] = [
+                'crowd' => $this->crowdAt($candidate, $state),
+                'rank' => $position,
+                'placement' => $candidate,
+            ];
+        }
+
+        usort($rows, static fn (array $a, array $b): int => $a['crowd'] <=> $b['crowd'] ?: $a['rank'] <=> $b['rank']);
+
+        return array_map(static fn (array $row): Placement => $row['placement'], $rows);
     }
 
     /**
@@ -714,6 +791,40 @@ final class BacktrackingScheduler
 
         $duration = $this->durationMinutes($placement);
         $state['instructor_weekly_minutes'][$event->instructorId] = max(0, (int) ($state['instructor_weekly_minutes'][$event->instructorId] ?? 0) - $duration);
+
+        foreach ($this->bucketsOf($placement) as $bucket) {
+            $state['slot_counts'][$bucket] = max(0, (int) ($state['slot_counts'][$bucket] ?? 0) - 1);
+        }
+    }
+
+    /**
+     * The steps of the week a placement occupies, as keys.
+     *
+     * @return list<string>
+     */
+    private function bucketsOf(Placement $placement): array
+    {
+        $step = max(5, $this->settings->stepMinutes());
+        $from = intdiv($placement->startMin, $step);
+        $to = intdiv(max($placement->startMin + 1, $placement->endMin) - 1, $step);
+
+        $out = [];
+        for ($bucket = $from; $bucket <= $to; $bucket++) {
+            $out[] = $placement->day.'|'.$bucket;
+        }
+
+        return $out;
+    }
+
+    /** How many lectures already run alongside this one, at its busiest step. */
+    private function crowdAt(Placement $placement, array $state): int
+    {
+        $worst = 0;
+        foreach ($this->bucketsOf($placement) as $bucket) {
+            $worst = max($worst, (int) ($state['slot_counts'][$bucket] ?? 0));
+        }
+
+        return $worst;
     }
 
     /**
@@ -741,6 +852,10 @@ final class BacktrackingScheduler
 
         $state['instructor_day_counts'][$event->instructorId][$placement->day] = ((int) ($state['instructor_day_counts'][$event->instructorId][$placement->day] ?? 0)) + 1;
         $state['instructor_weekly_minutes'][$event->instructorId] = ((int) ($state['instructor_weekly_minutes'][$event->instructorId] ?? 0)) + $this->durationMinutes($placement);
+
+        foreach ($this->bucketsOf($placement) as $bucket) {
+            $state['slot_counts'][$bucket] = ((int) ($state['slot_counts'][$bucket] ?? 0)) + 1;
+        }
     }
 
     /**
@@ -805,6 +920,14 @@ final class BacktrackingScheduler
                     return false;
                 }
             }
+        }
+
+        // Rules written about this teacher, room, course, department or
+        // college. The search has to ask the same question the final check
+        // will: without this, it would build a week around a closed window and
+        // only be told afterwards.
+        if ($this->ctx->scoped()->forbidsCandidate($event, $candidate, $state['assignments'], $this->events)) {
+            return false;
         }
 
         return true;
@@ -883,7 +1006,8 @@ final class BacktrackingScheduler
                 $requiredMinutesByInstructor[$event->instructorId] = ($requiredMinutesByInstructor[$event->instructorId] ?? 0) + $this->durationMinutes($placement);
                 continue;
             }
-            $requiredMinutesByInstructor[$event->instructorId] = ($requiredMinutesByInstructor[$event->instructorId] ?? 0) + $this->settings->slotMinutes();
+            // Not yet placed, so it is worth however long it is.
+            $requiredMinutesByInstructor[$event->instructorId] = ($requiredMinutesByInstructor[$event->instructorId] ?? 0) + $event->duration($this->settings);
         }
 
         foreach ($requiredMinutesByInstructor as $instructorId => $requiredMinutes) {
@@ -1031,6 +1155,10 @@ final class BacktrackingScheduler
             'section_day_intervals' => [],
             'instructor_day_counts' => [],
             'instructor_weekly_minutes' => [],
+            // How many lectures already run in each step of each day. Without
+            // it the search takes the first legal slot for every lecture, and
+            // "prefer the morning" turns a week into a wall at 08:00.
+            'slot_counts' => [],
             'assigned_count' => 0,
         ];
 
@@ -1069,6 +1197,10 @@ final class BacktrackingScheduler
 
     private function limitExceeded(): bool
     {
+        if ($this->progressReporter !== null && $this->events !== []) {
+            // Search depth tracks how many events are placed; scaled into 15%–90%.
+            $this->report(0.15 + 0.75 * min(1.0, $this->maxDepth / count($this->events)));
+        }
         if ($this->deadline > 0 && microtime(true) > $this->deadline) {
             $this->setTermination('max_seconds_exceeded');
 
@@ -1176,9 +1308,10 @@ final class BacktrackingScheduler
         if ($assignments === []) {
             return $assignments;
         }
-        if (count($this->events) > 120) {
-            return $assignments;
-        }
+
+        // Its own budget: previously this pass could run until the whole solver
+        // deadline (minutes of CPU) re-scoring the full timetable for every try.
+        $softDeadline = microtime(true) + self::SOFT_IMPROVE_MAX_SECONDS;
 
         $best = $assignments;
         $bestSoft = $this->softScorer->penalty($best, $this->events, $this->settings, $this->roomById, $this->gridCells, $this->ctx);
@@ -1204,8 +1337,13 @@ final class BacktrackingScheduler
                 $this->removeCandidate($event, $state);
                 $accepted = false;
 
+                // Candidates are pre-sorted best-first, so the head of the list is where gains are.
+                $tried = 0;
                 foreach ($this->precomputedCandidates[$event->index] ?? [] as $candidate) {
-                    if ($this->limitExceeded()) {
+                    if (++$tried > self::SOFT_IMPROVE_CANDIDATES) {
+                        break;
+                    }
+                    if (microtime(true) > $softDeadline || $this->limitExceeded()) {
                         $this->storePlacementInState($event, $orig, $state);
 
                         return $best;

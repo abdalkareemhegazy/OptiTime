@@ -42,7 +42,8 @@ final class ScheduleSessionStudentAssignmentService
             ->delete();
 
         $allStudents = Student::query()
-            ->whereHas('user', fn ($q) => $q->whereNotNull('department_id'))
+            ->where('study_status', 'regular')
+            ->whereHas('user', fn ($q) => $q->whereNotNull('department_id')->where('is_active', true))
             ->pluck('user_id')
             ->all();
         if ($allStudents === []) {
@@ -56,12 +57,26 @@ final class ScheduleSessionStudentAssignmentService
         $existingBySessionStudent = [];
         $existingCountsBySession = [];
 
+        // A course is taught in several sections and a student takes one of
+        // them, so the section somebody is already in has to be remembered as
+        // the sessions are walked. Without it nothing stopped the same student
+        // being seated in lecture group 1 and lecture group 2 of one course,
+        // and 177 student-course pairs in a single week were exactly that:
+        // somebody down to attend the same course twice.
+        $sectionByStudentCourse = [];
+
         $existingRows = ScheduleSessionStudent::query()
             ->whereIn('schedule_session_id', $sessionIds)
-            ->get(['schedule_session_id', 'student_id']);
+            ->with('session.sectionInstructor.section')
+            ->get();
         foreach ($existingRows as $existingRow) {
             $sessionId = (string) $existingRow->schedule_session_id;
             $studentId = (string) $existingRow->student_id;
+            $existingSection = $existingRow->session?->sectionInstructor?->section;
+            if ($existingSection !== null && $studentId !== '') {
+                $sectionByStudentCourse[$studentId][(string) $existingSection->course_id]
+                    = (string) $existingSection->id;
+            }
             if ($sessionId === '' || $studentId === '') {
                 continue;
             }
@@ -84,8 +99,12 @@ final class ScheduleSessionStudentAssignmentService
             }
 
             if (! array_key_exists((string) $deptId, $studentsByDepartment)) {
+                // Only a regular student with a live account takes a seat: a
+                // graduated, suspended or switched-off one would otherwise fill
+                // the room and push an enrolled student out of the session.
                 $studentsByDepartment[(string) $deptId] = Student::query()
-                    ->whereHas('user', fn ($q) => $q->where('department_id', $deptId))
+                    ->where('study_status', 'regular')
+                    ->whereHas('user', fn ($q) => $q->where('department_id', $deptId)->where('is_active', true))
                     ->get(['user_id', 'year_level']);
             }
 
@@ -123,6 +142,12 @@ final class ScheduleSessionStudentAssignmentService
                 if (! $this->studentSatisfiesYearLevel((int) $student->year_level, $minYear, $maxYear)) {
                     continue;
                 }
+                // One section of a course each; a different section of the same
+                // course is the same teaching over again.
+                $seatedIn = $sectionByStudentCourse[$sid][(string) $courseId] ?? null;
+                if ($seatedIn !== null && $seatedIn !== (string) $section->id) {
+                    continue;
+                }
                 if ($this->hasTimeConflictForStudent((string) $sid, $session, $plannedByStudent)) {
                     continue;
                 }
@@ -141,6 +166,7 @@ final class ScheduleSessionStudentAssignmentService
                     'created_at' => $now,
                 ];
                 $plannedByStudent[(string) $sid][] = $this->sessionWindow($session);
+                $sectionByStudentCourse[$sid][(string) $courseId] = (string) $section->id;
                 $existingBySessionStudent[$sessionId][$sid] = true;
                 $existingCountsBySession[$sessionId] = ($existingCountsBySession[$sessionId] ?? 0) + 1;
                 $remainingSlots--;
@@ -188,12 +214,17 @@ final class ScheduleSessionStudentAssignmentService
         foreach ($byStudentDay as $studentId => $byDay) {
             foreach ($byDay as $day => $intervals) {
                 usort($intervals, fn ($a, $b) => $a['startMin'] <=> $b['startMin']);
-                $count = count($intervals);
-                for ($i = 1; $i < $count; $i++) {
-                    if ($intervals[$i]['startMin'] < $intervals[$i - 1]['endMin']) {
+                // Measured against the latest end so far, not the lecture just
+                // before: eight to twelve, then nine to ten, then eleven to
+                // twelve is a clash between the first and the third even though
+                // the third starts after the second ends.
+                $reach = PHP_INT_MIN;
+                foreach ($intervals as $interval) {
+                    if ($interval['startMin'] < $reach) {
                         $errors[] = "student {$studentId} has overlapping sessions on {$day}";
                         break;
                     }
+                    $reach = max($reach, $interval['endMin']);
                 }
             }
         }

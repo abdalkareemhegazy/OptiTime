@@ -34,14 +34,46 @@ final class ScheduleSettings
         return $this->data;
     }
 
-    public function slotMinutes(): int
+    /**
+     * The length a lecture is given when nothing else says otherwise. It is a
+     * default, not a mould: a section with its own meeting length keeps it,
+     * and the next lecture starts when the one before it ends.
+     */
+    /**
+     * How close two lectures must be to count as one stretch of teaching.
+     *
+     * A ten-minute breather between lectures is not a rest, so the rules about
+     * back-to-back teaching treat them as touching.
+     */
+    public const TOUCHING_GAP_MINUTES = 15;
+
+    /** Kept for callers that still say "slot"; the same default length. */
+    /**
+     * How finely the day is divided: a lecture may start every this many
+     * minutes, and its length is a whole number of them. 30 lets an hour and
+     * a half sit between two whole hours.
+     */
+    public function stepMinutes(): int
     {
-        return (int) ($this->data['slot_minutes'] ?? 50);
+        $step = (int) ($this->data['step_minutes'] ?? 30);
+
+        return $step > 0 ? $step : 30;
     }
 
+    /**
+     * Minutes a room needs between two lectures (cleaning, moving between
+     * buildings). Zero — the usual — lets one lecture begin the minute the
+     * one before it ends.
+     */
+    public function roomTurnaroundMinutes(): int
+    {
+        return max(0, (int) ($this->data['gap_minutes'] ?? 0));
+    }
+
+    /** Kept for callers that still say "gap". */
     public function gapMinutes(): int
     {
-        return (int) ($this->data['gap_minutes'] ?? 10);
+        return $this->roomTurnaroundMinutes();
     }
 
     public function dayStart(): string
@@ -55,6 +87,41 @@ final class ScheduleSettings
     }
 
     
+    /**
+     * The open stretches of one day, in order.
+     *
+     * A day with none is open from the first hour to the last, which is what
+     * every installation meant before days could be shaped at all.
+     *
+     * @return list<array{start:int,end:int,kind:string}>
+     */
+    public function dayWindows(string $day): array
+    {
+        $all = $this->data['day_windows'] ?? [];
+        if (! is_array($all)) {
+            return [];
+        }
+
+        $out = [];
+        foreach ($all as $row) {
+            if (! is_array($row) || DayMapping::toLong((string) ($row['day'] ?? '')) !== $day) {
+                continue;
+            }
+            $start = TimeUtil::toMinutes((string) ($row['start'] ?? ''));
+            $end = TimeUtil::toMinutes((string) ($row['end'] ?? ''));
+            if ($end > $start) {
+                $out[] = [
+                    'start' => $start,
+                    'end' => $end,
+                    'kind' => (string) ($row['kind'] ?? 'standard'),
+                ];
+            }
+        }
+        usort($out, static fn (array $a, array $b): int => $a['start'] <=> $b['start']);
+
+        return $out;
+    }
+
     public function enabledStudyDayKeys(): array
     {
         $study = $this->data['study_days'] ?? [];
@@ -67,6 +134,9 @@ final class ScheduleSettings
                 $out[] = strtolower((string) $day);
             }
         }
+        // Calendar order, not the order the settings happened to list them in:
+        // the first day given is the one ties are broken in favour of.
+        usort($out, static fn (string $a, string $b): int => DayMapping::position($a) <=> DayMapping::position($b));
 
         return $out;
     }
@@ -93,11 +163,17 @@ final class ScheduleSettings
         return $out;
     }
 
+    /**
+     * A rule with no stored row falls back to the catalogue. Returning false
+     * for anything missing meant a settings row that predates a rule quietly
+     * stopped enforcing it: adding "no room overlap" to the code would have
+     * left every existing install placing two lectures in one room.
+     */
     public function isHardEnabled(string $key): bool
     {
         $hc = $this->data['hard_constraints'] ?? [];
         if (! is_array($hc) || ! isset($hc[$key]) || ! is_array($hc[$key])) {
-            return false;
+            return ConstraintCatalogue::hardDefault($key);
         }
 
         return ! empty($hc[$key]['enabled']);

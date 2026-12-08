@@ -2,25 +2,28 @@
 
 namespace App\Services;
 
-use App\Models\CourseOffering;
 use App\Models\Course;
+use App\Models\CourseOffering;
 use App\Models\CourseSection;
 use App\Models\CourseSectionInstructor;
+use App\Models\Department;
 use App\Models\Instructor;
 use App\Models\InstructorAvailabilityProfile;
 use App\Models\Room;
 use App\Models\ScheduleSessionStudent;
 use App\Models\ScheduleSetting;
 use App\Scheduling\BacktrackingScheduler;
+use App\Scheduling\GridCell;
 use App\Scheduling\DayMapping;
 use App\Scheduling\GeneticScheduler;
-use App\Scheduling\GridBuilder;
+use App\Scheduling\TimeGrid;
 use App\Scheduling\HardConstraintValidator;
 use App\Scheduling\Placement;
 use App\Scheduling\PlacementEvent;
 use App\Scheduling\RoomRef;
 use App\Scheduling\ScheduleSettings;
 use App\Scheduling\SchedulingContext;
+use App\Services\Scheduling\ScopedConstraintStore;
 use App\Scheduling\SoftConstraintScorer;
 use App\Scheduling\TimeUtil;
 
@@ -36,6 +39,9 @@ final class ScheduleGenerateService
         $this->softScorer = new SoftConstraintScorer;
     }
 
+    /**
+     * @param  callable|null  $onProgress  fn(float $fraction): void, fraction in [0, 1]
+     */
     public function generate(
         string $algorithm,
         string $semesterId,
@@ -45,6 +51,8 @@ final class ScheduleGenerateService
         ?array $roomsOverride,
         ?int $seed,
         ?array $instructorAvailabilitiesPayload = null,
+        ?callable $onProgress = null,
+        ?array $scope = null,
     ): array {
         $bundle = $this->resolveSettingsBundle($scheduleSettingsPayload, $settingsId);
         $settings = $bundle['settings'];
@@ -54,8 +62,10 @@ final class ScheduleGenerateService
             return $settingsGate;
         }
 
-        $gridBuilder = new GridBuilder;
-        $gridCells = $gridBuilder->build($settings);
+        // The ruler the day is measured with: a start every step, and a
+        // lecture as long as it needs to be.
+        $timeGrid = TimeGrid::for($settings);
+        $gridCells = $timeGrid->steps();
         if (count($gridCells) === 0) {
             return [
                 'success' => false,
@@ -65,11 +75,13 @@ final class ScheduleGenerateService
             ];
         }
 
-        $rooms = $this->resolveRooms($roomsOverride);
+        $rooms = $this->resolveRooms($roomsOverride, $scope);
         if (count($rooms) === 0) {
             return [
                 'success' => false,
-                'reason' => 'no rooms available',
+                'reason' => $this->isScoped($scope)
+                    ? 'no rooms available for the selected faculty'
+                    : 'no rooms available',
                 'sessions' => [],
                 'meta' => [],
             ];
@@ -80,7 +92,7 @@ final class ScheduleGenerateService
             $roomById[$room->id] = $room;
         }
 
-        $eventBundle = $this->buildPlacementEvents($semesterId, $baseDraft, $settings, $roomById);
+        $eventBundle = $this->buildPlacementEvents($semesterId, $baseDraft, $settings, $roomById, $scope, $timeGrid);
         if ($eventBundle['errors'] !== []) {
             return [
                 'success' => false,
@@ -96,13 +108,26 @@ final class ScheduleGenerateService
         if (count($events) === 0) {
             return [
                 'success' => false,
-                'reason' => 'no sessions to place for this semester',
+                'reason' => $this->isScoped($scope)
+                    ? 'no sessions to place for the selected faculty in this semester'
+                    : 'no sessions to place for this semester',
                 'sessions' => [],
                 'meta' => [],
             ];
         }
 
-        $ctx = $this->buildSchedulingContext($gridCells, $events, $instructorAvailabilitiesPayload);
+        $ctx = $this->buildSchedulingContext($gridCells, $events, $instructorAvailabilitiesPayload, $timeGrid);
+
+        // A lecture longer than the day can hold would never be placed.
+        $tooLong = $this->meetingsThatCannotFit($events, $settings, $timeGrid);
+        if ($tooLong !== null) {
+            return [
+                'success' => false,
+                'reason' => $tooLong,
+                'sessions' => [],
+                'meta' => [],
+            ];
+        }
 
         $capacityError = $this->capacityFeasibilityMessage($settings, $events, $rooms);
         if ($capacityError !== null) {
@@ -116,6 +141,9 @@ final class ScheduleGenerateService
 
         $btCfg = config('optitime.backtracking');
         $gaCfg = config('optitime.genetic');
+        // The time limits an administrator set on the settings screen.
+        $btCfg['max_seconds'] = (float) \App\Services\System\SettingsService::value('scheduling.backtracking_max_seconds');
+        $gaCfg['max_seconds'] = (float) \App\Services\System\SettingsService::value('scheduling.genetic_max_seconds');
 
         if ($algorithm === 'backtracking') {
             $btTuning = [
@@ -137,7 +165,9 @@ final class ScheduleGenerateService
                 (float) $btCfg['max_seconds'],
                 (int) $btCfg['max_recursive_steps'],
                 $btTuning,
+                $timeGrid,
             );
+            $solver->setProgressReporter($onProgress);
             $result = $solver->solve();
             $diagnostics = (array) ($result['diagnostics'] ?? $solver->getDiagnostics());
             if (! $result['ok']) {
@@ -200,7 +230,9 @@ final class ScheduleGenerateService
             (float) $gaCfg['mutation_rate'],
             (int) $gaCfg['elitism'],
             $seed,
+            $timeGrid,
         );
+        $ga->setProgressReporter($onProgress);
         $gaResult = $ga->solve();
 
         return $this->buildGenerationResponse(
@@ -216,6 +248,7 @@ final class ScheduleGenerateService
                 'fitness' => $gaResult['fitness'],
                 'generations' => $gaResult['generations'],
                 'ga_termination_reason' => $gaResult['termination_reason'] ?? null,
+                'ga_unoptimised' => (bool) ($gaResult['unoptimised'] ?? false),
                 'ga_effective_population' => $gaResult['effective_population'] ?? null,
                 'ga_effective_generations' => $gaResult['effective_generations'] ?? null,
                 'ga_stagnation_generations' => $gaResult['stagnation_generations'] ?? null,
@@ -238,6 +271,7 @@ final class ScheduleGenerateService
         ?string $settingsId,
         ?array $instructorAvailabilitiesPayload = null,
         bool $enforceRequiredSessions = true,
+        ?array $scope = null,
     ): array {
         $bundle = $this->resolveSettingsBundle($scheduleSettingsPayload, $settingsId);
         $settings = $bundle['settings'];
@@ -252,7 +286,8 @@ final class ScheduleGenerateService
             ];
         }
 
-        $gridCells = (new GridBuilder)->build($settings);
+        $timeGrid = TimeGrid::for($settings);
+        $gridCells = $timeGrid->steps();
         if ($gridCells === []) {
             return [
                 'ok' => false,
@@ -268,7 +303,7 @@ final class ScheduleGenerateService
             $roomById[$room->id] = $room;
         }
 
-        $eventBundle = $this->buildPlacementEvents($semesterId, ['sessions' => $sessions], $settings, $roomById);
+        $eventBundle = $this->buildPlacementEvents($semesterId, ['sessions' => $sessions], $settings, $roomById, null, $timeGrid);
         if ($eventBundle['errors'] !== []) {
             return [
                 'ok' => false,
@@ -292,12 +327,15 @@ final class ScheduleGenerateService
             $assignments[$event->index] = $event->fixed;
         }
 
-        $ctx = $this->buildSchedulingContext($gridCells, $events, $instructorAvailabilitiesPayload);
+        $ctx = $this->buildSchedulingContext($gridCells, $events, $instructorAvailabilitiesPayload, $timeGrid);
         $hardEval = $this->hardValidator->evaluate($assignments, $events, $settings, $roomById, $ctx);
 
         $completenessErrors = [];
         if ($enforceRequiredSessions) {
-            $expectedCounts = $this->expectedSessionCountsForSemester($semesterId);
+            // A plan built for one college is complete when that college's
+            // sessions are placed. Measuring it against the whole university
+            // would refuse to publish a perfectly good faculty timetable.
+            $expectedCounts = $this->expectedSessionCountsForSemester($semesterId, $scope, $settings);
             $completenessErrors = $this->requiredSessionCompletenessErrors(
                 $events,
                 $this->assignmentsToSessions($assignments, $events),
@@ -329,6 +367,7 @@ final class ScheduleGenerateService
         array $gridCells,
         array $events,
         ?array $payload,
+        ?TimeGrid $timeGrid = null,
     ): SchedulingContext {
         $legalCellKeys = [];
         foreach ($gridCells as $cell) {
@@ -358,6 +397,7 @@ final class ScheduleGenerateService
                 $status = strtolower(trim((string) $cell->status));
                 if ($status === 'unavailable') {
                     $unavailableMap[$profile->instructor_id][] = $window;
+
                     continue;
                 }
                 if ($status === 'preferred') {
@@ -400,13 +440,198 @@ final class ScheduleGenerateService
             }
         }
 
+        // A teacher marks their week cell by cell, so nine to twelve arrives as
+        // three separate hours. A lecture has to sit inside one window, and a
+        // two-hour lecture fits none of them until the touching ones are joined
+        // back into the stretch the teacher actually meant.
+        foreach ($preferredMap as $instructorId => $windows) {
+            $preferredMap[$instructorId] = self::mergeWindows($windows);
+        }
+        foreach ($unavailableMap as $instructorId => $windows) {
+            $unavailableMap[$instructorId] = self::mergeWindows($windows);
+        }
+
         return new SchedulingContext(
             $legalCellKeys,
             $preferredMap,
             $unavailableMap,
             $this->buildSharedStudentSectionPairs(),
-            $weeklyLimits
+            $weeklyLimits,
+            $timeGrid,
+            ScopedConstraintStore::active(),
         );
+    }
+
+    /**
+     * What every teacher has declared about their own week, merged.
+     *
+     * Read once per run: the plan asks it for every section, and the answer
+     * does not change while a timetable is being built.
+     *
+     * @var array{preferred: array<string, list<array{day: string, startMin: int, endMin: int}>>, unavailable: array<string, list<array{day: string, startMin: int, endMin: int}>>}|null
+     */
+    private ?array $declaredWeeks = null;
+
+    /**
+     * @return array{preferred: array<string, list<array{day: string, startMin: int, endMin: int}>>, unavailable: array<string, list<array{day: string, startMin: int, endMin: int}>>}
+     */
+    private function declaredWeeks(): array
+    {
+        if ($this->declaredWeeks !== null) {
+            return $this->declaredWeeks;
+        }
+
+        $preferred = [];
+        $unavailable = [];
+        foreach (InstructorAvailabilityProfile::query()->with('cells')->get() as $profile) {
+            foreach ($profile->cells as $cell) {
+                $window = [
+                    'day' => DayMapping::toLong((string) $cell->day_value),
+                    'startMin' => TimeUtil::toMinutes(substr((string) $cell->start_time, 0, 5)),
+                    'endMin' => TimeUtil::toMinutes(substr((string) $cell->end_time, 0, 5)),
+                ];
+                $status = strtolower(trim((string) $cell->status));
+                if ($status === 'unavailable') {
+                    $unavailable[(string) $profile->instructor_id][] = $window;
+                } elseif ($status === 'preferred') {
+                    $preferred[(string) $profile->instructor_id][] = $window;
+                }
+            }
+        }
+
+        foreach ($preferred as $id => $windows) {
+            $preferred[$id] = self::mergeWindows($windows);
+        }
+        foreach ($unavailable as $id => $windows) {
+            $unavailable[$id] = self::mergeWindows($windows);
+        }
+
+        return $this->declaredWeeks = ['preferred' => $preferred, 'unavailable' => $unavailable];
+    }
+
+    /**
+     * Whether a lecture of this length can be placed at all, given who teaches
+     * it and what they have said about their week.
+     *
+     * The day having room for a three-hour lecture is not enough: if every
+     * teacher of the section is only ever free in two-hour stretches, a
+     * three-hour lecture has nowhere to go and the whole run fails on it.
+     *
+     * @param  list<string>  $instructorIds
+     */
+    private function lectureCanBePlaced(int $minutes, array $instructorIds, TimeGrid $timeGrid): bool
+    {
+        $declared = $this->declaredWeeks();
+
+        foreach ($timeGrid->cellsFor($minutes) as $cell) {
+            foreach ($instructorIds as $instructorId) {
+                if (! self::insideDeclaredWeek($cell, $declared, $instructorId)) {
+                    continue 2;
+                }
+            }
+
+            return true;
+        }
+
+        return false;
+    }
+
+    /**
+     * @param  array{preferred: array<string, list<array{day: string, startMin: int, endMin: int}>>, unavailable: array<string, list<array{day: string, startMin: int, endMin: int}>>}  $declared
+     */
+    private static function insideDeclaredWeek(GridCell $cell, array $declared, string $instructorId): bool
+    {
+        foreach ($declared['unavailable'][$instructorId] ?? [] as $window) {
+            if ($window['day'] === $cell->day
+                && TimeUtil::intervalsOverlap($cell->startMin, $cell->endMin, $window['startMin'], $window['endMin'])) {
+                return false;
+            }
+        }
+
+        $preferred = $declared['preferred'][$instructorId] ?? [];
+        if ($preferred === []) {
+            // Said nothing, so nothing is ruled out.
+            return true;
+        }
+
+        foreach ($preferred as $window) {
+            if ($window['day'] === $cell->day
+                && $window['startMin'] <= $cell->startMin
+                && $window['endMin'] >= $cell->endMin) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Touching or overlapping windows of one day joined into single stretches.
+     *
+     * @param  list<array{day: string, startMin: int, endMin: int}>  $windows
+     * @return list<array{day: string, startMin: int, endMin: int}>
+     */
+    private static function mergeWindows(array $windows): array
+    {
+        $byDay = [];
+        foreach ($windows as $window) {
+            if ($window['endMin'] <= $window['startMin']) {
+                continue;
+            }
+            $byDay[$window['day']][] = $window;
+        }
+
+        $merged = [];
+        foreach ($byDay as $day => $rows) {
+            usort($rows, static fn (array $a, array $b): int => $a['startMin'] <=> $b['startMin']);
+            $current = null;
+            foreach ($rows as $row) {
+                if ($current === null) {
+                    $current = $row;
+
+                    continue;
+                }
+                // Touching counts as joined: an hour ending at ten and one
+                // starting at ten are one stretch of two hours.
+                if ($row['startMin'] <= $current['endMin']) {
+                    $current['endMin'] = max($current['endMin'], $row['endMin']);
+
+                    continue;
+                }
+                $merged[] = $current;
+                $current = $row;
+            }
+            if ($current !== null) {
+                $merged[] = $current;
+            }
+        }
+
+        return $merged;
+    }
+
+    /**
+     * The college a department belongs to.
+     *
+     * Rules may be written about a whole college, and an event only knows its
+     * department, so the two are joined here once rather than per event.
+     *
+     * @var array<string, string>|null
+     */
+    private ?array $facultyByDepartment = null;
+
+    private function facultyOfDepartment(string $departmentId): ?string
+    {
+        if ($departmentId === '') {
+            return null;
+        }
+        $this->facultyByDepartment ??= Department::query()
+            ->pluck('faculty_id', 'id')
+            ->map(fn ($id) => $id === null ? '' : (string) $id)
+            ->all();
+
+        $faculty = $this->facultyByDepartment[$departmentId] ?? '';
+
+        return $faculty === '' ? null : $faculty;
     }
 
     private function buildSharedStudentSectionPairs(): array
@@ -475,7 +700,7 @@ final class ScheduleGenerateService
     /**
      * @return array<int, RoomRef>
      */
-    private function resolveRooms(?array $override): array
+    private function resolveRooms(?array $override, ?array $scope = null): array
     {
         if ($override !== null && $override !== []) {
             $list = [];
@@ -492,8 +717,18 @@ final class ScheduleGenerateService
             return $list;
         }
 
+        // A room belonging to one college is not available to another, but a
+        // room belonging to none is shared and stays on the table for everyone.
+        $query = Room::query()->orderBy('name_en');
+        $facultyId = $scope['faculty_id'] ?? null;
+        if ($facultyId) {
+            $query->where(function ($inner) use ($facultyId) {
+                $inner->whereNull('faculty_id')->orWhere('faculty_id', $facultyId);
+            });
+        }
+
         $list = [];
-        foreach (Room::query()->orderBy('name_en')->get() as $room) {
+        foreach ($query->get() as $room) {
             $list[] = new RoomRef(
                 (string) $room->id,
                 (int) $room->capacity,
@@ -514,13 +749,65 @@ final class ScheduleGenerateService
         ?array $baseDraft,
         ScheduleSettings $settings,
         array $roomById,
+        ?array $scope = null,
+        ?TimeGrid $timeGrid = null,
     ): array {
+        $timeGrid ??= TimeGrid::for($settings);
         $sessions = $baseDraft['sessions'] ?? null;
         if (is_array($sessions) && $sessions !== []) {
-            return $this->eventsFromDraft($sessions, $settings, $semesterId, $roomById);
+            return $this->eventsFromDraft($sessions, $settings, $semesterId, $roomById, $timeGrid);
         }
 
-        return $this->eventsFromDatabase($semesterId);
+        return $this->eventsFromDatabase($semesterId, $scope, $settings, $timeGrid);
+    }
+
+    /**
+     * A lecture nobody could ever place: longer than what is left of a day
+     * once the breaks are taken out.
+     *
+     * @param  array<int, PlacementEvent>  $events
+     */
+    private function meetingsThatCannotFit(array $events, ScheduleSettings $settings, TimeGrid $grid): ?string
+    {
+        $longest = $grid->longestFit();
+        foreach ($events as $event) {
+            $duration = $event->duration($settings);
+            if ($grid->hasRoomFor($duration)) {
+                continue;
+            }
+
+            return sprintf(
+                'a %d-minute lecture of course %s does not fit in a study day (the longest that fits is %d minutes)',
+                $duration,
+                $event->courseCode ?? $event->courseId,
+                $longest,
+            );
+        }
+
+        return null;
+    }
+
+    /** Whether a scope actually narrows anything. */
+    private function isScoped(?array $scope): bool
+    {
+        return ! empty($scope['faculty_id'])
+            || ! empty($scope['department_id'])
+            || self::departmentIdsOf($scope) !== [];
+    }
+
+    /**
+     * The departments a scope lists, when it lists several.
+     *
+     * @return list<string>
+     */
+    private static function departmentIdsOf(?array $scope): array
+    {
+        $ids = $scope['department_ids'] ?? [];
+        if (! is_array($ids)) {
+            return [];
+        }
+
+        return array_values(array_unique(array_filter(array_map('strval', $ids))));
     }
 
     /**
@@ -528,9 +815,10 @@ final class ScheduleGenerateService
      * @param  array<string, RoomRef>  $roomById
      * @return array{events:array<int, PlacementEvent>,errors:list<string>,expected_counts:array<string,int>}
      */
-    private function eventsFromDraft(array $rows, ScheduleSettings $settings, ?string $semesterId, array $roomById): array
+    private function eventsFromDraft(array $rows, ScheduleSettings $settings, ?string $semesterId, array $roomById, ?TimeGrid $timeGrid = null): array
     {
-        $slotLen = $settings->slotMinutes();
+        $timeGrid ??= TimeGrid::for($settings);
+        $plannedBySection = [];
         $events = [];
         $errors = [];
         $expectedCounts = [];
@@ -544,6 +832,7 @@ final class ScheduleGenerateService
             $courseOfferingId = (string) ($row['course_offering_id'] ?? '');
             if ($sectionInstructorId === '' || $courseOfferingId === '') {
                 $errors[] = "sessions.{$rowIndex}: section_instructor_id and course_offering_id are required";
+
                 continue;
             }
 
@@ -560,22 +849,26 @@ final class ScheduleGenerateService
             $offering = $offeringCache[$courseOfferingId];
             if ($csi === null || $csi->section === null || $offering === null || $offering->course === null) {
                 $errors[] = "sessions.{$rowIndex}: invalid section/instructor/offering relation";
+
                 continue;
             }
 
             if ($semesterId !== null && $semesterId !== '' && (string) $offering->semester_id !== (string) $semesterId) {
                 $errors[] = "sessions.{$rowIndex}: course offering semester mismatch";
+
                 continue;
             }
 
             if ((string) $csi->section->course_id !== (string) $offering->course_id) {
                 $errors[] = "sessions.{$rowIndex}: section instructor does not match offering course";
+
                 continue;
             }
 
             $providedInstructorId = (string) ($row['instructor_id'] ?? '');
             if ($providedInstructorId !== '' && $providedInstructorId !== (string) $csi->instructor_id) {
                 $errors[] = "sessions.{$rowIndex}: instructor_id does not match section instructor relation";
+
                 continue;
             }
 
@@ -586,12 +879,14 @@ final class ScheduleGenerateService
 
             if ($instructorUser !== null && ! (bool) $instructorUser->is_active) {
                 $errors[] = "sessions.{$rowIndex}: instructor user is inactive";
+
                 continue;
             }
 
             $roomId = isset($row['room_id']) ? (string) $row['room_id'] : '';
             if ($roomId !== '' && ! isset($roomById[$roomId])) {
                 $errors[] = "sessions.{$rowIndex}: room_id is invalid";
+
                 continue;
             }
 
@@ -600,11 +895,22 @@ final class ScheduleGenerateService
             $departmentId = (string) ($row['department_id'] ?? $course->department_id);
             if ($courseId !== (string) $course->id || $sectionId !== (string) $section->id) {
                 $errors[] = "sessions.{$rowIndex}: provided course/section identifiers do not match DB relations";
+
                 continue;
             }
 
             $enrollment = max(1, (int) ($row['enrollment'] ?? $row['capacity'] ?? $section->capacity));
             $requiresLab = (bool) ($row['is_lab'] ?? $row['requires_lab'] ?? ($section->section_type === 'lab'));
+
+            // How long this meeting is: what the row says, else what the
+            // section's plan says, else the default length.
+            $sectionKey = (string) $section->id;
+            if (! isset($plannedBySection[$sectionKey])) {
+                $plannedBySection[$sectionKey] = SectionMeetingPlanner::meetings($course, $section, $settings, $timeGrid);
+            }
+            // The section's own first meeting; a row that says nothing takes
+            // one step of the grid rather than a length nobody chose.
+            $plannedMinutes = $plannedBySection[$sectionKey][0] ?? $settings->stepMinutes();
 
             $fixed = null;
             $day = $row['day'] ?? null;
@@ -613,13 +919,15 @@ final class ScheduleGenerateService
             if ($day !== null || $start !== null || $roomId !== '') {
                 if (! $day || ! $start || $roomId === '') {
                     $errors[] = "sessions.{$rowIndex}: day/start/room_id must be provided together for fixed sessions";
+
                     continue;
                 }
                 $dayStr = DayMapping::toLong(strtolower((string) $day));
                 $startMin = TimeUtil::toMinutes((string) $start);
-                $endMin = $end ? TimeUtil::toMinutes((string) $end) : ($startMin + $slotLen);
+                $endMin = $end ? TimeUtil::toMinutes((string) $end) : ($startMin + $plannedMinutes);
                 if ($startMin >= $endMin) {
                     $errors[] = "sessions.{$rowIndex}: start must be before end";
+
                     continue;
                 }
                 $fixed = new Placement($dayStr, $startMin, $endMin, $roomId);
@@ -639,6 +947,8 @@ final class ScheduleGenerateService
                 $course->name_en,
                 $fixed,
                 $departmentId !== '' ? $departmentId : null,
+                $fixed !== null ? ($fixed->endMin - $fixed->startMin) : $plannedMinutes,
+                $this->facultyOfDepartment($departmentId),
             );
             $expectedCounts[(string) $csi->id] = ($expectedCounts[(string) $csi->id] ?? 0) + 1;
             $index++;
@@ -654,14 +964,39 @@ final class ScheduleGenerateService
     /**
      * @return array{events:array<int, PlacementEvent>,errors:list<string>,expected_counts:array<string,int>}
      */
-    private function eventsFromDatabase(string $semesterId): array
+    private function eventsFromDatabase(string $semesterId, ?array $scope = null, ?ScheduleSettings $settings = null, ?TimeGrid $timeGrid = null): array
     {
+        $settings ??= ScheduleSettings::fromArray([]);
+        $timeGrid ??= TimeGrid::for($settings);
         $offerings = CourseOffering::query()
             ->where('semester_id', $semesterId)
             ->where('is_active', true)
-            ->with(['course.department', 'course.sections.sectionInstructors.instructor.user'])
+            ->with(['course.department.faculty', 'course.sections.sectionInstructors.instructor.user'])
             ->orderBy('id')
             ->get();
+
+        // One college's week, or one department's, rather than the whole
+        // institution's. A course reaches its faculty through its department,
+        // so both narrow the same way.
+        $departmentId = $scope['department_id'] ?? null;
+        $departmentIds = self::departmentIdsOf($scope);
+        $facultyId = $scope['faculty_id'] ?? null;
+        if ($departmentId) {
+            $offerings = $offerings->filter(
+                fn ($offering) => (string) ($offering->course?->department_id ?? '') === (string) $departmentId
+            );
+        } elseif ($departmentIds !== []) {
+            // A week put together department by department: what it has to
+            // cover is those departments, all of their sections.
+            $wanted = array_flip($departmentIds);
+            $offerings = $offerings->filter(
+                fn ($offering) => isset($wanted[(string) ($offering->course?->department_id ?? '')])
+            );
+        } elseif ($facultyId) {
+            $offerings = $offerings->filter(
+                fn ($offering) => (string) ($offering->course?->department?->faculty_id ?? '') === (string) $facultyId
+            );
+        }
 
         $events = [];
         $expectedCounts = [];
@@ -672,12 +1007,38 @@ final class ScheduleGenerateService
             if ($course === null) {
                 continue;
             }
-            if ($course->department !== null && isset($course->department->is_active) && ! (bool) $course->department->is_active) {
+            // Courses of a department, or of a whole faculty, that is switched
+            // off are left out of generated timetables.
+            $department = $course->department;
+            if ($department !== null && ! (bool) $department->is_active) {
+                continue;
+            }
+            if ($department?->faculty !== null && ! (bool) $department->faculty->is_active) {
                 continue;
             }
 
             foreach ($course->sections as $section) {
-                $requiredUnits = $this->requiredSessionUnitsForSection($course, $section);
+                // Who will teach it decides what shape it can take, so they are
+                // gathered before the plan is made rather than after.
+                $teacherIds = [];
+                foreach ($section->sectionInstructors as $csi) {
+                    $instructorUser = $csi->instructor?->user;
+                    if ($instructorUser !== null && ! (bool) $instructorUser->is_active) {
+                        continue;
+                    }
+                    $teacherIds[] = (string) $csi->instructor_id;
+                }
+
+                // The section's week: how many meetings, and how long each is.
+                // A three-hour theory session and an hour and a half of lab
+                // can belong to the same course.
+                $meetings = SectionMeetingPlanner::meetings(
+                    $course,
+                    $section,
+                    $settings,
+                    $timeGrid,
+                    fn (int $minutes): bool => $this->lectureCanBePlaced($minutes, $teacherIds, $timeGrid),
+                );
                 foreach ($section->sectionInstructors as $csi) {
                     $instructorUser = $csi->instructor?->user;
                     if ($instructorUser !== null && ! (bool) $instructorUser->is_active) {
@@ -686,7 +1047,7 @@ final class ScheduleGenerateService
 
                     $requiresLab = $section->section_type === 'lab';
                     $enrollment = max(1, (int) $section->capacity);
-                    for ($unit = 0; $unit < $requiredUnits; $unit++) {
+                    foreach ($meetings as $meetingMinutes) {
                         $events[] = new PlacementEvent(
                             $index,
                             null,
@@ -701,6 +1062,8 @@ final class ScheduleGenerateService
                             $course->name_en,
                             null,
                             $course->department_id !== null ? (string) $course->department_id : null,
+                            $meetingMinutes,
+                            $department?->faculty_id !== null ? (string) $department->faculty_id : null,
                         );
                         $expectedCounts[(string) $csi->id] = ($expectedCounts[(string) $csi->id] ?? 0) + 1;
                         $index++;
@@ -716,17 +1079,6 @@ final class ScheduleGenerateService
         ];
     }
 
-    private function requiredSessionUnitsForSection(Course $course, CourseSection $section): int
-    {
-        $isLab = $section->section_type === 'lab';
-        if ($isLab) {
-            $raw = $course->lab_consumed_hours ?? $course->required_hours;
-        } else {
-            $raw = $course->room_consumed_hours ?? $course->required_hours;
-        }
-
-        return max(1, (int) $raw);
-    }
 
     /**
      * When room capacity is a hard constraint, ensure at least one eligible room can fit section enrollment.
@@ -881,9 +1233,11 @@ final class ScheduleGenerateService
     /**
      * @return array<string, int>
      */
-    private function expectedSessionCountsForSemester(string $semesterId): array
+    private function expectedSessionCountsForSemester(string $semesterId, ?array $scope = null, ?ScheduleSettings $settings = null): array
     {
-        $bundle = $this->eventsFromDatabase($semesterId);
+        // The same plan the generator works from, so "how many sessions should
+        // exist" and "how many were placed" can never drift apart.
+        $bundle = $this->eventsFromDatabase($semesterId, $scope, $settings);
 
         return $bundle['expected_counts'];
     }

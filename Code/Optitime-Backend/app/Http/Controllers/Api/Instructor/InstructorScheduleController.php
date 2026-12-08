@@ -29,8 +29,14 @@ class InstructorScheduleController extends Controller
             'board' => $board,
         ];
 
+        // An empty week has three quite different reasons behind it — no term is
+        // running, nobody has published a timetable for it yet, or one exists
+        // and this teacher is on none of it. They all used to arrive as the same
+        // empty list, so the screen could only ever draw a blank grid and leave
+        // the teacher to guess which had happened.
         if ($semesterId === null) {
             return response()->json(array_merge($base, [
+                'state' => 'no_semester',
                 'schedule' => null,
                 'items' => [],
             ]));
@@ -43,6 +49,7 @@ class InstructorScheduleController extends Controller
             ->first();
         if (! $plan) {
             return response()->json(array_merge($base, [
+                'state' => 'not_published',
                 'schedule' => null,
                 'items' => [],
             ]));
@@ -64,10 +71,15 @@ class InstructorScheduleController extends Controller
 
         $items = $sessions->map(function ($s) {
             $insUser = $s->sectionInstructor->instructor->user ?? null;
+            $course = $s->courseOffering->course;
+            $section = $s->sectionInstructor->section;
 
             return [
                 'id' => $s->id,
                 'day_of_week' => DayMapping::toLong($s->day_value),
+                // The short form the boards and grids are keyed on, so no screen
+                // has to translate it back.
+                'day_value' => DayMapping::toShort((string) $s->day_value),
                 'start_time' => substr((string) $s->start_time, 0, 5),
                 'end_time' => substr((string) $s->end_time, 0, 5),
                 'course_id' => $s->courseOffering->course_id,
@@ -78,17 +90,32 @@ class InstructorScheduleController extends Controller
                 'section_instructor_id' => $s->section_instructor_id,
                 'room_id' => $s->room_id,
                 'section' => [
-                    'id' => $s->sectionInstructor->section->id,
-                    'section_name' => $s->sectionInstructor->section->section_name,
-                    'section_number' => $s->sectionInstructor->section->section_name,
+                    'id' => $section->id,
+                    'section_name' => $section->section_name,
+                    // Older callers read section_number; it has always carried
+                    // the same value as the name.
+                    'section_number' => $section->section_name,
+                    'section_type' => $section->section_type,
+                    'capacity' => $section->capacity,
                     'course' => [
-                        'id' => $s->courseOffering->course->id,
-                        'code' => $s->courseOffering->course->code,
-                        'name' => $s->courseOffering->course->name,
+                        'id' => $course->id,
+                        'code' => $course->code,
+                        // Both names travel. The `name` accessor prefers English,
+                        // so an Arabic-first screen was being handed the English
+                        // title of every course and had nothing else to show.
+                        'name' => $course->name,
+                        'name_ar' => $course->name_ar,
+                        'name_en' => $course->name_en,
                     ],
                 ],
                 'room' => [
+                    'id' => $s->room_id,
+                    // As with the course, `name` resolves to English and the
+                    // accessor never reaches the wire on its own, so both names
+                    // travel and the screens choose.
                     'name' => $s->room->name,
+                    'name_ar' => $s->room->name_ar,
+                    'name_en' => $s->room->name_en,
                 ],
                 'students' => $s->sessionStudents->map(function ($ss) {
                     $st = $ss->student;
@@ -106,7 +133,15 @@ class InstructorScheduleController extends Controller
         })->values()->all();
 
         return response()->json(array_merge($base, [
-            'schedule' => $plan,
+            'state' => 'published',
+            // Only what the screens read. The plan row also carries working
+            // notes and the coordinator's choice of algorithm, which are not a
+            // teacher's business.
+            'schedule' => [
+                'id' => (string) $plan->id,
+                'status' => (string) $plan->status,
+                'generated_at' => $plan->generated_at?->toIso8601String(),
+            ],
             'items' => $items,
         ]));
     }

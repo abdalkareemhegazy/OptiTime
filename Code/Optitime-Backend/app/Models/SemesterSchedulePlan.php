@@ -19,6 +19,7 @@ class SemesterSchedulePlan extends Model
 
     protected $fillable = [
         'semester_id',
+        'faculty_id',
         'status',
         'selected_algorithm',
         'generated_at',

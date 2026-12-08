@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\GenerateScheduleRequest;
 use App\Models\ScheduleGenerationJob;
+use App\Services\AuditLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -21,6 +22,17 @@ class ScheduleGenerationController extends Controller
             'progress' => 0,
             'queued_at' => now(),
         ]);
+
+        // Asking for a timetable is one of the heaviest things anybody does
+        // here, and until now it left no trace of who asked or for which term.
+        AuditLogger::record(
+            action: 'schedule.queued',
+            user: $request->user(),
+            entity: ScheduleGenerationJob::class,
+            entityId: $job->id,
+            payload: ['algorithm' => (string) $job->algorithm, 'semester_id' => (string) $job->semester_id],
+            request: $request,
+        );
 
         return response()->json([
             'job_id' => $job->id,
@@ -50,6 +62,19 @@ class ScheduleGenerationController extends Controller
 
         if ($job->status === 'completed') {
             $response['result'] = $job->result_payload;
+        } elseif ($job->status === 'failed' && is_array($job->result_payload)) {
+            // The reason and diagnostics let the UI explain the failure; the
+            // (unusable) session list is left out to keep the response small.
+            $result = $job->result_payload;
+            unset($result['sessions']);
+            $response['result'] = $result;
+        }
+
+        if ($job->status === 'queued') {
+            $response['queue_position'] = ScheduleGenerationJob::query()
+                ->where('status', 'queued')
+                ->where('queued_at', '<', $job->queued_at)
+                ->count() + 1;
         }
 
         return response()->json($response);

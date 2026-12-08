@@ -30,25 +30,55 @@ export function normalizeLectureRequestRow(raw) {
   const instUser = inst.user && typeof inst.user === 'object' ? inst.user : {}
 
   const code = `${course.code || ''}`.trim()
-  const cname = `${course.name_en || course.name || course.name_ar || ''}`.trim()
-  const courseLabel =
-    [code, cname].filter(Boolean).join(' — ') || `${raw.schedule_session_id || ''}`.trim()
+  // The course was always labelled with its English name, so an Arabic screen
+  // showed "CS101 — Programming 1". Both names are carried, and the label
+  // leads with Arabic because that is the language the app opens in.
+  const nameAr = `${course.name_ar || course.name || ''}`.trim()
+  const nameEn = `${course.name_en || course.name || ''}`.trim()
+  const label = (name) =>
+    [code, name].filter(Boolean).join(' — ') || `${raw.schedule_session_id || ''}`.trim()
 
   const id = `${raw.id || ''}`.trim()
   if (!id) return null
 
+  // The lecture the request is about. All of this already travels with the
+  // session and was being dropped, so the screens could name the course but
+  // never which sitting of it — nor check that an apology falls on its weekday.
+  const room = sess.room && typeof sess.room === 'object' ? sess.room : {}
+  const rawRequestedRoom = raw.requested_room ?? raw.requestedRoom
+  const requestedRoom =
+    rawRequestedRoom && typeof rawRequestedRoom === 'object' ? rawRequestedRoom : {}
+  const clock = (value) => `${value ?? ''}`.slice(0, 5)
+
   return {
     id,
+    lecture_day: `${sess.day_value || ''}`.trim().toLowerCase(),
+    lecture_start: clock(sess.start_time),
+    lecture_end: clock(sess.end_time),
+    // Arabic first: `name` is an accessor that resolves to English, and it is
+    // not serialised at all when the room arrives as a plain model.
+    room_name: `${room.name_ar || room.name_en || room.name || ''}`.trim(),
     schedule_session_id: `${raw.schedule_session_id || ''}`.trim(),
     instructor_id: `${raw.instructor_id || ''}`.trim(),
     instructor_name: `${instUser.full_name || instUser.name || inst.name || ''}`.trim(),
     request_type: raw.request_type === 'makeup' ? 'makeup' : 'apology',
     requested_date: toYmd(raw.requested_date),
+    // What a make-up proposes: its hours, and a room when it asks for one.
+    requested_start: clock(raw.requested_start),
+    requested_end: clock(raw.requested_end),
+    requested_room_id: `${raw.requested_room_id || ''}`.trim(),
+    requested_room_name:
+      `${requestedRoom.name_ar || requestedRoom.name_en || requestedRoom.name || ''}`.trim(),
+    reason_code: `${raw.reason_code || ''}`.trim(),
     note: raw.note != null ? String(raw.note) : '',
     status: `${raw.status || 'pending'}`.trim(),
     review_note: raw.review_note != null ? String(raw.review_note) : '',
     reviewed_at: raw.reviewed_at ?? null,
-    course_label: courseLabel,
+    course_code: code,
+    course_name_ar: nameAr,
+    course_name_en: nameEn,
+    course_label: label(nameAr || nameEn),
+    course_label_en: label(nameEn || nameAr),
     section_label: `${section.section_name || section.id || ''}`.trim(),
   }
 }
@@ -167,6 +197,14 @@ export const lectureRequestsService = {
         schedule_session_id: scheduleSessionId,
         request_type: requestType,
         requested_date: requestedDate,
+        ...(requestType === 'makeup'
+          ? {
+              requested_start: payload?.requested_start || null,
+              requested_end: payload?.requested_end || null,
+              requested_room_id: payload?.requested_room_id || null,
+            }
+          : {}),
+        reason_code: payload?.reason_code || null,
         note: payload?.note ? String(payload.note).trim() : null,
       },
     })

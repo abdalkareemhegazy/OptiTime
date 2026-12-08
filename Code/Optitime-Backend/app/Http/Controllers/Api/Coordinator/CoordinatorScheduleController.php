@@ -35,6 +35,9 @@ class CoordinatorScheduleController extends Controller
     {
         $data = $request->validate([
             'semester_id' => 'required|uuid|exists:semesters,id',
+            // Which college this plan covers. Null is the whole institution,
+            // and is what a plan made before this existed means.
+            'faculty_id' => 'nullable|uuid|exists:faculties,id',
             'status' => 'nullable|string|max:32',
             'notes' => 'nullable|string',
         ]);
@@ -64,8 +67,7 @@ class CoordinatorScheduleController extends Controller
         string $id,
         ScheduleSessionStudentAssignmentService $sessionStudentAssignment,
         ScheduleGenerateService $generator
-    ): JsonResponse
-    {
+    ): JsonResponse {
         $plan = SemesterSchedulePlan::query()->findOrFail($id);
         if ($plan->status === 'published') {
             return response()->json([
@@ -161,7 +163,6 @@ class CoordinatorScheduleController extends Controller
                 $postErrors = $this->postAssignmentValidationErrors(
                     (string) $plan->id,
                     $sessionStudentAssignment,
-                    false
                 );
                 if ($postErrors !== []) {
                     throw ValidationException::withMessages($postErrors);
@@ -171,15 +172,21 @@ class CoordinatorScheduleController extends Controller
             return response()->json([
                 'message' => 'Final validation failed after student assignment.',
                 'errors' => $this->flattenValidationErrors($e),
+                'meta' => ['problems' => $this->problemCounts($e)],
             ], 422);
         }
 
-        $this->notifyPlanStakeholders(
-            (string) $plan->id,
-            'Schedule updated',
-            'Your weekly schedule has been updated. Tap to open it.',
-            'schedule_updated'
-        );
+        $shouldNotify = $request->has('notify')
+            ? $request->boolean('notify')
+            : strtolower(trim((string) $plan->status)) === 'published';
+        if ($shouldNotify) {
+            $this->notifyPlanStakeholders(
+                (string) $plan->id,
+                'Schedule updated',
+                'Your weekly schedule has been updated. Tap to open it.',
+                'schedule_updated'
+            );
+        }
 
         AuditLogger::log($request->user(), 'schedules.update', SemesterSchedulePlan::class, $plan->id, ['sessions_synced' => count($normalized)], $request);
 
@@ -195,17 +202,36 @@ class CoordinatorScheduleController extends Controller
         );
     }
 
+    /**
+     * The departments whose courses have lectures in this plan.
+     *
+     * @return list<string>
+     */
+    private function departmentsInPlan(string $planId): array
+    {
+        return ScheduleSession::query()
+            ->where('schedule_plan_id', $planId)
+            ->join('course_offerings as co', 'co.id', '=', 'schedule_sessions.course_offering_id')
+            ->join('courses as c', 'c.id', '=', 'co.course_id')
+            ->whereNotNull('c.department_id')
+            ->distinct()
+            ->pluck('c.department_id')
+            ->map(fn ($id) => (string) $id)
+            ->values()
+            ->all();
+    }
+
     public function update(
         Request $request,
         string $id,
         ScheduleGenerateService $generator,
         ScheduleSessionStudentAssignmentService $sessionStudentAssignment
-    ): JsonResponse
-    {
+    ): JsonResponse {
         $row = SemesterSchedulePlan::query()->findOrFail($id);
         $data = $request->validate([
             'status' => 'sometimes|string|max:32',
             'notes' => 'sometimes|nullable|string',
+            'faculty_id' => 'sometimes|nullable|uuid|exists:faculties,id',
         ]);
 
         $nextStatus = array_key_exists('status', $data)
@@ -228,13 +254,31 @@ class CoordinatorScheduleController extends Controller
                 ->values()
                 ->all();
 
+            // A scope arriving with this request is the one to judge by:
+            // the plan row is only updated further down.
+            $scopeFacultyId = array_key_exists('faculty_id', $data)
+                ? $data['faculty_id']
+                : $row->faculty_id;
+
+            // What the week has to be complete for. A plan built for one
+            // college is judged against that college. Otherwise it is judged
+            // against the departments it actually contains: a week is put
+            // together department by department, and publishing Informatics
+            // must not wait until every other department has been generated.
+            // Every section of a department that is in the week still has to
+            // be in it — half a department is not published.
+            $scope = $scopeFacultyId
+                ? ['faculty_id' => $scopeFacultyId]
+                : ['department_ids' => $this->departmentsInPlan((string) $row->id)];
+
             $prePublishValidation = $generator->validateSessionsBeforePublish(
                 (string) $row->semester_id,
                 $sessions,
                 null,
                 null,
                 null,
-                true
+                true,
+                $scope,
             );
             if (! $prePublishValidation['ok']) {
                 return response()->json([
@@ -260,7 +304,6 @@ class CoordinatorScheduleController extends Controller
                 $postErrors = $this->postAssignmentValidationErrors(
                     (string) $row->id,
                     $sessionStudentAssignment,
-                    true
                 );
                 if ($postErrors !== []) {
                     throw ValidationException::withMessages($postErrors);
@@ -272,16 +315,19 @@ class CoordinatorScheduleController extends Controller
                 'reason' => 'final validation failed after student assignment',
                 'meta' => [
                     'validation_errors' => $this->flattenValidationErrors($e),
+                    'problems' => $this->problemCounts($e),
                 ],
             ], 422);
         }
 
-        $this->notifyPlanStakeholders(
-            (string) $row->id,
-            'Schedule updated',
-            'A schedule plan related to your classes was updated.',
-            'schedule_updated'
-        );
+        if ($publishingNow) {
+            $this->notifyPlanStakeholders(
+                (string) $row->id,
+                'Schedule updated',
+                'A schedule plan related to your classes was updated.',
+                'schedule_updated'
+            );
+        }
         AuditLogger::log($request->user(), 'schedules.update', SemesterSchedulePlan::class, $id, $data, $request);
 
         return response()->json($row->fresh());
@@ -301,8 +347,7 @@ class CoordinatorScheduleController extends Controller
         ScheduleGenerateService $generator,
         ScheduleSessionStudentAssignmentService $sessionStudentAssignment,
         NotificationDispatchService $notificationDispatch
-    ): JsonResponse
-    {
+    ): JsonResponse {
         $request->validate([
             'algorithm' => 'required|in:genetic,backtracking',
             'semester_id' => 'required|uuid|exists:semesters,id',
@@ -379,7 +424,6 @@ class CoordinatorScheduleController extends Controller
                 $postErrors = $this->postAssignmentValidationErrors(
                     (string) $plan->id,
                     $sessionStudentAssignment,
-                    true
                 );
                 if ($postErrors !== []) {
                     throw ValidationException::withMessages($postErrors);
@@ -394,6 +438,7 @@ class CoordinatorScheduleController extends Controller
                 'sessions' => [],
                 'meta' => [
                     'validation_errors' => $this->flattenValidationErrors($e),
+                    'problems' => $this->problemCounts($e),
                 ],
             ], 422);
         }
@@ -432,10 +477,20 @@ class CoordinatorScheduleController extends Controller
     /**
      * @return array<string, list<string>>
      */
+    /**
+     * What stops a week once its students are in it.
+     *
+     * A teacher below their contracted minimum is not one of these. The hours a
+     * teacher has come from the sections they are assigned, not from where the
+     * lectures are put, so no timetable can raise them; and a week published
+     * department by department leaves anybody who also teaches elsewhere short
+     * until the rest is in. Refusing the week for it kept every student without
+     * a timetable over a staffing matter. It is reported instead — the publish
+     * dialog names them — while a teacher over their maximum still stops it.
+     */
     private function postAssignmentValidationErrors(
         string $planId,
         ScheduleSessionStudentAssignmentService $sessionStudentAssignment,
-        bool $enforceMinInstructorLoad
     ): array {
         $errorsByKey = [];
 
@@ -454,12 +509,24 @@ class CoordinatorScheduleController extends Controller
             $errorsByKey['student_eligibility'] = $studentEligibilityErrors;
         }
 
-        $instructorLoadErrors = $sessionStudentAssignment->detectInstructorWeeklyLoadErrorsForPlan($planId, $enforceMinInstructorLoad);
+        $instructorLoadErrors = $sessionStudentAssignment->detectInstructorWeeklyLoadErrorsForPlan($planId, false);
         if ($instructorLoadErrors !== []) {
             $errorsByKey['instructor_workload'] = $instructorLoadErrors;
         }
 
         return $errorsByKey;
+    }
+
+    /**
+     * How many problems of each kind stopped the week — student_schedule,
+     * room_capacity, student_eligibility, instructor_workload — so a screen
+     * can say which check refused it instead of guessing from English text.
+     *
+     * @return array<string, int>
+     */
+    private function problemCounts(ValidationException $e): array
+    {
+        return array_map(fn (array $messages): int => count($messages), $e->errors());
     }
 
     /**

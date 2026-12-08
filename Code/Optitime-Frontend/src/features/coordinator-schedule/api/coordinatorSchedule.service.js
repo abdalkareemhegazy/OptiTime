@@ -9,7 +9,7 @@ import {
  */
 export async function listPlans(semesterId) {
   const q = semesterId ? `?semester_id=${encodeURIComponent(semesterId)}` : ''
-  const { data } = await apiJson(`/coordinator/schedules${q}`)
+  const { data } = await apiJson(`/coordinator/schedules${q}`, { skipLoading: true })
   return Array.isArray(data) ? data : []
 }
 
@@ -19,6 +19,7 @@ export async function listPlans(semesterId) {
 export async function createPlan(payload) {
   const { data } = await apiJson('/coordinator/schedules', {
     method: 'POST',
+    skipLoading: true,
     json: payload,
   })
   return data
@@ -28,7 +29,7 @@ export async function createPlan(payload) {
  * @param {string} planId
  */
 export async function getPlan(planId) {
-  const { data } = await apiJson(`/coordinator/schedules/${planId}`)
+  const { data } = await apiJson(`/coordinator/schedules/${planId}`, { skipLoading: true })
   return data
 }
 
@@ -39,6 +40,7 @@ export async function getPlan(planId) {
 export async function updatePlanMetadata(planId, payload) {
   const { data } = await apiJson(`/coordinator/schedules/${planId}`, {
     method: 'PUT',
+    skipLoading: true,
     json: payload,
   })
   return data
@@ -51,6 +53,7 @@ export async function updatePlanMetadata(planId, payload) {
 export async function syncPlanSessions(planId, sessions) {
   const { data } = await apiJson(`/coordinator/schedules/${planId}/sessions`, {
     method: 'PUT',
+    skipLoading: true,
     json: { sessions: boardSessionsToSyncPayload(sessions) },
   })
   return data
@@ -63,6 +66,7 @@ export async function syncPlanSessions(planId, sessions) {
 export async function generateSchedule(body) {
   const response = await apiFetch('/schedule/generate', {
     method: 'POST',
+    skipLoading: true,
     json: body,
   })
   const text = await response.text()
@@ -82,7 +86,9 @@ export async function generateSchedule(body) {
  * @returns {Promise<{ ok: boolean, status: number, data: Record<string, unknown>|null }>}
  */
 export async function getScheduleGenerationJob(jobId) {
-  const response = await apiFetch(`/schedule/generate/${encodeURIComponent(jobId)}`)
+  const response = await apiFetch(`/schedule/generate/${encodeURIComponent(jobId)}`, {
+    skipLoading: true,
+  })
   const text = await response.text()
   let data = null
   if (text) {
@@ -101,6 +107,7 @@ export async function getScheduleGenerationJob(jobId) {
 export async function publishFromGeneration(body) {
   const { data } = await apiJson('/coordinator/schedules/publish-from-generation', {
     method: 'POST',
+    skipLoading: true,
     json: body,
   })
   return data

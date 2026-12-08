@@ -21,12 +21,17 @@ const LONG_DAY_TO_SHORT = {
  */
 export function mapWeeklyApiItemToBoardSession(item) {
   const section = item.section && typeof item.section === 'object' ? item.section : {}
-  const course =
-    section.course && typeof section.course === 'object' ? section.course : {}
+  const course = section.course && typeof section.course === 'object' ? section.course : {}
   const room = item.room && typeof item.room === 'object' ? item.room : {}
   const longDay = `${item.day_of_week || ''}`.trim().toLowerCase()
   const shortDay = LONG_DAY_TO_SHORT[longDay] || longDay
   const rawStudents = Array.isArray(item.students) ? item.students : []
+
+  // Both names are carried and the one shown leads with Arabic, because that is
+  // the language the app opens in; `name` alone resolves to English server-side,
+  // so an Arabic screen had nothing else to show.
+  const nameAr = `${course.name_ar || course.name || ''}`.trim()
+  const nameEn = `${course.name_en || course.name || ''}`.trim()
 
   return {
     id: item.id,
@@ -40,8 +45,18 @@ export function mapWeeklyApiItemToBoardSession(item) {
     section_instructor_id: `${item.section_instructor_id || ''}`.trim(),
     room_id: `${item.room_id || ''}`.trim(),
     course_code: `${course.code || ''}`.trim(),
-    course_name: `${course.name || course.name_en || course.name_ar || ''}`.trim(),
-    room_name: `${room.name || room.name_en || room.name_ar || ''}`.trim(),
+    course_name: nameAr || nameEn,
+    course_name_ar: nameAr,
+    course_name_en: nameEn,
+    // The section has a name; screens were falling back to printing its id.
+    section_name: `${section.section_name || section.section_number || ''}`.trim(),
+    section_type: `${section.section_type || ''}`.trim(),
+    // Arabic first, for the same reason as the course: `name` is an accessor
+    // that resolves to English, so leading with it shows an Arabic screen the
+    // English room whenever a room has both.
+    room_name: `${room.name_ar || room.name_en || room.name || ''}`.trim(),
+    room_name_ar: `${room.name_ar || room.name || ''}`.trim(),
+    room_name_en: `${room.name_en || room.name || ''}`.trim(),
     instructor_name: `${item.instructor_name || ''}`.trim(),
     students: rawStudents.map((s) => ({
       id: `${s?.id || ''}`.trim(),
@@ -79,8 +94,7 @@ export function mapCoordinatorApiSessionToBoard(session) {
   const courseFromOffering =
     co.course && typeof co.course === 'object' ? co.course : courseFromSection
   const room = session.room && typeof session.room === 'object' ? session.room : {}
-  const instructor =
-    si.instructor && typeof si.instructor === 'object' ? si.instructor : {}
+  const instructor = si.instructor && typeof si.instructor === 'object' ? si.instructor : {}
   const rawSessionStudents = Array.isArray(session.session_students)
     ? session.session_students
     : Array.isArray(session.sessionStudents)
@@ -110,7 +124,8 @@ export function mapCoordinatorApiSessionToBoard(session) {
     section_id: `${si.section_id || sec.id || ''}`.trim(),
     instructor_id: `${si.instructor_id || ''}`.trim(),
     course_code: `${courseFromOffering.code || ''}`.trim(),
-    course_name: `${courseFromOffering.name_en || courseFromOffering.name_ar || courseFromOffering.name || ''}`.trim(),
+    course_name:
+      `${courseFromOffering.name_en || courseFromOffering.name_ar || courseFromOffering.name || ''}`.trim(),
     room_name: `${room.name_en || room.name_ar || room.name || ''}`.trim(),
     instructor_name: `${instructor.full_name || instructor.name || ''}`.trim(),
     students,
@@ -179,6 +194,7 @@ export function boardSessionsToGenerateBaseSessions(sessions) {
 }
 
 const BOARD_VALID_DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat']
+const WEEK_ORDER = ['sat', 'sun', 'mon', 'tue', 'wed', 'thu', 'fri']
 
 function boardToMinutes(time) {
   if (typeof time !== 'string' || !/^\d{2}:\d{2}$/.test(time)) return NaN
@@ -214,30 +230,77 @@ export function deriveWeeklyBoardGrid(board) {
   if (enabledStudyDayValues.length === 0) {
     enabledStudyDayValues = ['sun', 'mon', 'tue', 'wed', 'thu']
   }
+  // Calendar order, Saturday first: the columns of a week are the week.
+  enabledStudyDayValues = [...enabledStudyDayValues].sort(
+    (a, b) => WEEK_ORDER.indexOf(a) - WEEK_ORDER.indexOf(b),
+  )
 
   const dayStartMinutes = boardToMinutes(`${settings.day_start || '08:00'}`.slice(0, 5))
   const dayEndMinutes = boardToMinutes(`${settings.day_end || '16:00'}`.slice(0, 5))
-  const slotMinutes = Math.max(1, Number(settings.slot_minutes) || 60)
-  const gapMinutes = Math.max(0, Number(settings.gap_minutes) || 0)
-  const breaks = (Array.isArray(settings.break_times) ? settings.break_times : []).filter((item) => item?.enabled)
+  // The day is measured in steps: a lecture may start on any of them and lasts
+  // as long as it lasts, so the one after it starts the moment it ends.
+  const stepMinutes = Math.max(5, Number(settings.step_minutes) || 30)
+  // What a lecture added by hand starts out as, before its own length is set.
+  // Nothing in the rules fixes a lecture's length any more, so this is only
+  // the dialog's opening number, not a shape the week is cut into.
+  const defaultMeetingMinutes = 60
+  const breaks = (Array.isArray(settings.break_times) ? settings.break_times : []).filter(
+    (item) => item?.enabled,
+  )
 
   const timeSlots = []
-  if (Number.isFinite(dayStartMinutes) && Number.isFinite(dayEndMinutes) && dayEndMinutes > dayStartMinutes) {
-    const cycle = slotMinutes + gapMinutes
-    for (let start = dayStartMinutes; start + slotMinutes <= dayEndMinutes; start += cycle) {
-      const end = start + slotMinutes
+  if (
+    Number.isFinite(dayStartMinutes) &&
+    Number.isFinite(dayEndMinutes) &&
+    dayEndMinutes > dayStartMinutes
+  ) {
+    for (let start = dayStartMinutes; start + stepMinutes <= dayEndMinutes; start += stepMinutes) {
+      const end = start + stepMinutes
       const blocked = breaks.some((item) =>
-        boardOverlaps(start, end, boardToMinutes(`${item.start}`.slice(0, 5)), boardToMinutes(`${item.end}`.slice(0, 5))),
+        boardOverlaps(
+          start,
+          end,
+          boardToMinutes(`${item.start}`.slice(0, 5)),
+          boardToMinutes(`${item.end}`.slice(0, 5)),
+        ),
       )
       timeSlots.push({
         start: boardToTime(start),
         end: boardToTime(end),
         blocked,
+        startMinutes: start,
+        endMinutes: end,
+        // A step that begins a whole hour carries the hour's label.
+        onTheHour: start % 60 === 0,
       })
     }
   }
 
   const blockedSlotStarts = timeSlots.filter((item) => item.blocked).map((item) => item.start)
 
-  return { enabledStudyDayValues, timeSlots, blockedSlotStarts }
+  // When each day is open. A day with no stretches is open throughout, which
+  // is what a week without shapes has always meant.
+  const dayWindows = {}
+  for (const row of Array.isArray(settings.day_windows) ? settings.day_windows : []) {
+    const day = `${row?.day ?? ''}`.slice(0, 3)
+    const from = boardToMinutes(`${row?.start ?? ''}`.slice(0, 5))
+    const to = boardToMinutes(`${row?.end ?? ''}`.slice(0, 5))
+    if (!day || !Number.isFinite(from) || !Number.isFinite(to) || to <= from) continue
+    dayWindows[day] = [
+      ...(dayWindows[day] ?? []),
+      { start: from, end: to, kind: `${row.kind ?? ''}` },
+    ]
+  }
+  for (const list of Object.values(dayWindows)) list.sort((a, b) => a.start - b.start)
+
+  return {
+    enabledStudyDayValues,
+    timeSlots,
+    blockedSlotStarts,
+    stepMinutes,
+    defaultMeetingMinutes,
+    dayStartMinutes,
+    dayEndMinutes,
+    dayWindows,
+  }
 }
