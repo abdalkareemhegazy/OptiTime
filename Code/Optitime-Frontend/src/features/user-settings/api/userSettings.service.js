@@ -93,6 +93,10 @@ function notificationsToApiBody(notifications) {
 }
 
 function mapPasswordApiError(err) {
+  const status = err?.status
+  if (status === 401) return { ok: false, code: 'UNAUTHORIZED' }
+  if (status === 403) return { ok: false, code: 'FORBIDDEN' }
+
   const errors = err?.data?.errors
   if (errors && typeof errors === 'object') {
     if (Array.isArray(errors.current_password) && errors.current_password.length) {
@@ -102,7 +106,7 @@ function mapPasswordApiError(err) {
       return { ok: false, code: 'WEAK_PASSWORD' }
     }
   }
-  return { ok: false, code: 'PASSWORD_UPDATE_FAILED' }
+  return { ok: false, code: 'PASSWORD_UPDATE_FAILED', status }
 }
 
 async function getSettingsDemo(userId) {
@@ -123,7 +127,7 @@ export const userSettingsService = {
       return getSettingsDemo(userId)
     }
     try {
-      const { data } = await apiJson('/profile/settings', { method: 'GET' })
+      const { data } = await apiJson('/profile/settings', { method: 'GET', skipLoading: true })
       return mergeSettings({
         notifications: mapApiRowToNotifications(data && typeof data === 'object' ? data : {}),
       })
@@ -133,24 +137,28 @@ export const userSettingsService = {
   },
 
   /**
-   * Persist notification toggles. Returns `{ ok: true }` or `{ ok: false, code }` so the UI can explain failures.
-   * @returns {Promise<{ ok: true } | { ok: false, code: string, status?: number }>}
+   * Persist notification toggles. Returns `{ ok: true, settings }` or `{ ok: false, code }` so the UI can explain failures.
+   * @returns {Promise<{ ok: true, settings: ReturnType<typeof mergeSettings> } | { ok: false, code: string, status?: number }>}
    */
   async saveSettings(userId, payload) {
     if (authService.isDemoMode()) {
-      return saveSettingsDemo(userId, payload)
+      const result = await saveSettingsDemo(userId, payload)
+      if (!result.ok) return result
+      return { ok: true, settings: mergeSettings(payload) }
     }
     if (!userId) return { ok: false, code: 'NO_USER' }
-    if (!getStoredToken()) {
-      return { ok: false, code: 'NO_TOKEN' }
-    }
+    if (!getStoredToken()) return { ok: false, code: 'NO_TOKEN' }
     const normalized = mergeSettings(payload)
     try {
-      await apiJson('/profile/settings', {
+      const { data } = await apiJson('/profile/settings', {
         method: 'PUT',
+        skipLoading: true,
         json: notificationsToApiBody(normalized.notifications),
       })
-      return { ok: true }
+      const mapped = mergeSettings({
+        notifications: mapApiRowToNotifications(data && typeof data === 'object' ? data : {}),
+      })
+      return { ok: true, settings: mapped }
     } catch (err) {
       const status = err?.status
       if (status === 401) return { ok: false, code: 'UNAUTHORIZED', status }
@@ -161,7 +169,9 @@ export const userSettingsService = {
 
   async updateProfile(currentUser, profile) {
     const nextName = String(profile?.name ?? '').trim()
-    const nextEmail = String(profile?.email ?? '').trim().toLowerCase()
+    const nextEmail = String(profile?.email ?? '')
+      .trim()
+      .toLowerCase()
     const nextAvatar = String(profile?.avatar_url ?? '').trim()
     if (!nextName || !nextEmail) return null
 
@@ -178,6 +188,7 @@ export const userSettingsService = {
     try {
       const { data } = await apiJson('/profile', {
         method: 'PUT',
+        skipLoading: true,
         json: {
           full_name: nextName,
           email: nextEmail,
@@ -218,6 +229,7 @@ export const userSettingsService = {
     try {
       await apiJson('/auth/change-password', {
         method: 'POST',
+        skipLoading: true,
         json: {
           current_password: currentPassword,
           password: nextPassword,
@@ -227,20 +239,6 @@ export const userSettingsService = {
       return { ok: true }
     } catch (err) {
       return mapPasswordApiError(err)
-    }
-  },
-
-  async createSystemBackup(user, settings) {
-    const now = new Date()
-    return {
-      generatedAtIso: now.toISOString(),
-      generatedBy: {
-        id: user?.id ?? null,
-        name: user?.name ?? null,
-        email: user?.email ?? null,
-        role: user?.role?.key ?? null,
-      },
-      userSettings: settings ?? defaultSettings(),
     }
   },
 }

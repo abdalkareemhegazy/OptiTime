@@ -1,52 +1,95 @@
 import { apiJson } from '@/api/client'
+import { DEFAULT_PER_PAGE, decorateRow } from '@/features/audit-logs/lib/auditCatalogue'
 
-const DEFAULT_PER_PAGE = 100
-
-function stripModelNamespace(description) {
-  if (typeof description !== 'string' || !description) return description
-  return description.replace(/^App\\Models\\/, '')
-}
+export { DEFAULT_PER_PAGE }
 
 /**
- * Map Laravel audit log JSON (with nested actor) to the row shape used by the UI.
+ * One page of the audit trail.
+ *
+ * Searching, filtering and counting all happen on the server: the trail grows
+ * without end, so the totals shown have to cover the whole history rather than
+ * the rows in hand.
  */
-export function mapApiAuditLogToRow(log) {
-  const actor = log?.actor
-  const actorName =
-    actor && typeof actor.full_name === 'string' && actor.full_name.trim()
-      ? actor.full_name.trim()
-      : log?.actor_user_id
-        ? ''
-        : 'System'
-
-  return {
-    id: log.id,
-    actor_user_id: log.actor_user_id ?? null,
-    actor_name: actorName,
-    event_type: log.event_type ?? 'info',
-    module: log.module ?? '',
-    action: log.action ?? '',
-    description: stripModelNamespace(log.description) ?? '',
-    target_table: log.target_table ?? null,
-    target_id: log.target_id ?? null,
-    request_id: log.request_id ?? null,
-    ip_address: log.ip_address ?? null,
-    user_agent: log.user_agent ?? null,
-    metadata: log.metadata ?? null,
-    before_data: log.before_data ?? null,
-    after_data: log.after_data ?? null,
-    created_at: log.created_at ?? '',
-  }
-}
-
 export const auditLogsService = {
   /**
-   * Fetches one page of audit logs (see Laravel paginator). Stats on the page reflect this batch only.
+   * How much has arrived since the mark the caller keeps.
+   *
+   * With no mark the server answers zero rather than the size of the whole
+   * trail, so a first look settles quietly instead of showing a count of
+   * everything that ever happened.
+   *
+   * @param {string} since ISO timestamp of the last entry already seen
    */
-  async getAuditLogs({ perPage = DEFAULT_PER_PAGE } = {}) {
-    const qs = new URLSearchParams({ per_page: String(perPage) })
-    const { data } = await apiJson(`/admin/audit-logs?${qs}`)
-    const items = Array.isArray(data?.data) ? data.data : []
-    return items.map(mapApiAuditLogToRow)
+  async getNewCount(since = '') {
+    const params = new URLSearchParams()
+    if (since) params.set('since', since)
+    const query = params.toString()
+
+    const { data } = await apiJson(`/admin/audit-logs/new-count${query ? `?${query}` : ''}`, {
+      skipLoading: true,
+    })
+
+    return {
+      count: Number(data?.count) || 0,
+      warning: Number(data?.warning) || 0,
+      error: Number(data?.error) || 0,
+      latestAt: data?.latest_at ? String(data.latest_at) : '',
+    }
+  },
+
+  /**
+   * @param {{
+   *   page?: number, perPage?: number, eventType?: string, module?: string,
+   *   actorId?: string, from?: string, to?: string, search?: string
+   * }} query
+   */
+  async getAuditLogs({
+    page = 1,
+    perPage = DEFAULT_PER_PAGE,
+    eventType = 'all',
+    module = 'all',
+    actorId = 'all',
+    from = '',
+    to = '',
+    search = '',
+  } = {}) {
+    const params = new URLSearchParams({ page: String(page), per_page: String(perPage) })
+    if (eventType && eventType !== 'all') params.set('event_type', eventType)
+    if (module && module !== 'all') params.set('module', module)
+    if (actorId && actorId !== 'all') params.set('actor_id', actorId)
+    if (from) params.set('from', from)
+    if (to) params.set('to', to)
+    if (search.trim()) params.set('q', search.trim())
+
+    const { data } = await apiJson(`/admin/audit-logs?${params}`)
+
+    return {
+      rows: Array.isArray(data?.data) ? data.data.map(decorateRow) : [],
+      meta: {
+        page: Number(data?.meta?.current_page) || 1,
+        pages: Number(data?.meta?.last_page) || 1,
+        perPage: Number(data?.meta?.per_page) || perPage,
+        total: Number(data?.meta?.total) || 0,
+      },
+      summary: {
+        total: Number(data?.summary?.total) || 0,
+        success: Number(data?.summary?.success) || 0,
+        info: Number(data?.summary?.info) || 0,
+        warning: Number(data?.summary?.warning) || 0,
+        error: Number(data?.summary?.error) || 0,
+        today: Number(data?.summary?.today) || 0,
+        actors: Number(data?.summary?.actors) || 0,
+      },
+      modules: Array.isArray(data?.modules) ? data.modules.filter(Boolean) : [],
+      actors: Array.isArray(data?.actors)
+        ? data.actors
+            .filter((actor) => actor?.id)
+            .map((actor) => ({
+              id: String(actor.id),
+              name: String(actor.name ?? '').trim() || String(actor.email ?? ''),
+              email: String(actor.email ?? ''),
+            }))
+        : [],
+    }
   },
 }
