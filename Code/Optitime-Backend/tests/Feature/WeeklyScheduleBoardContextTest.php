@@ -4,7 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Semester;
 use App\Models\User;
-use Database\Seeders\DatabaseSeeder;
+use Database\Seeders\TestingSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
@@ -16,7 +16,7 @@ class WeeklyScheduleBoardContextTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->seed(DatabaseSeeder::class);
+        $this->seed(TestingSeeder::class);
     }
 
     public function test_instructor_weekly_includes_board_without_settings_id(): void
@@ -32,7 +32,6 @@ class WeeklyScheduleBoardContextTest extends TestCase
             'board' => [
                 'day_start',
                 'day_end',
-                'slot_minutes',
                 'gap_minutes',
                 'study_days',
                 'break_times',

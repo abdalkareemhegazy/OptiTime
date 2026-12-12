@@ -11,7 +11,7 @@ use App\Models\ScheduleSetting;
 use App\Models\Semester;
 use App\Models\User;
 use App\Services\ScheduleGenerateService;
-use Database\Seeders\DatabaseSeeder;
+use Database\Seeders\TestingSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
@@ -23,7 +23,7 @@ class ScheduleGenerateTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->seed(DatabaseSeeder::class);
+        $this->seed(TestingSeeder::class);
     }
 
     private function actingAsCoordinator(): User

@@ -2,7 +2,7 @@
 
 namespace Tests\Feature;
 
-use Database\Seeders\DatabaseSeeder;
+use Database\Seeders\TestingSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -13,14 +13,16 @@ class AdminAuditLogsTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->seed(DatabaseSeeder::class);
+        $this->seed(TestingSeeder::class);
     }
 
     protected function adminToken(): string
     {
         $response = $this->postJson('/api/auth/login', [
             'email' => 'admin@optitime.local',
-            'password' => 'password',
+            // The founding administrator is seeded from the environment, not
+            // with the demo world's shared password.
+            'password' => env('ADMIN_PASSWORD'),
         ]);
         $response->assertOk();
 
@@ -34,11 +36,12 @@ class AdminAuditLogsTest extends TestCase
             'Authorization' => 'Bearer '.$token,
         ]);
         $response->assertOk();
+        // One page of rows, the totals for the whole trail, and the modules to filter by.
         $response->assertJsonStructure([
-            'current_page',
             'data',
-            'per_page',
-            'total',
+            'meta' => ['current_page', 'last_page', 'per_page', 'total'],
+            'summary' => ['total', 'success', 'info', 'warning', 'error'],
+            'modules',
         ]);
         $this->assertIsArray($response->json('data'));
     }
