@@ -5,7 +5,7 @@ namespace Tests\Feature;
 use App\Models\Course;
 use App\Models\CoursePrerequisite;
 use App\Models\Department;
-use Database\Seeders\DatabaseSeeder;
+use Database\Seeders\TestingSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -16,14 +16,16 @@ class AdminCourseExtrasTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->seed(DatabaseSeeder::class);
+        $this->seed(TestingSeeder::class);
     }
 
     protected function adminToken(): string
     {
         $response = $this->postJson('/api/auth/login', [
             'email' => 'admin@optitime.local',
-            'password' => 'password',
+            // The founding administrator is seeded from the environment, not
+            // with the demo world's shared password.
+            'password' => env('ADMIN_PASSWORD'),
         ]);
         $response->assertOk();
 

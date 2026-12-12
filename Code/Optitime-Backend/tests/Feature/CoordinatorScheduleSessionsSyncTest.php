@@ -12,7 +12,7 @@ use App\Models\Semester;
 use App\Models\SemesterSchedulePlan;
 use App\Models\Student;
 use App\Models\User;
-use Database\Seeders\DatabaseSeeder;
+use Database\Seeders\TestingSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
@@ -24,7 +24,7 @@ class CoordinatorScheduleSessionsSyncTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->seed(DatabaseSeeder::class);
+        $this->seed(TestingSeeder::class);
     }
 
     public function test_sync_sessions_on_draft_plan(): void

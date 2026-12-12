@@ -16,7 +16,7 @@ use App\Scheduling\ScheduleSettings;
 use App\Scheduling\SchedulingContext;
 use App\Scheduling\SoftConstraintScorer;
 use App\Services\ScheduleGenerateService;
-use Database\Seeders\DatabaseSeeder;
+use Database\Seeders\TestingSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
@@ -28,7 +28,7 @@ class ScheduleGaConstraintsTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->seed(DatabaseSeeder::class);
+        $this->seed(TestingSeeder::class);
     }
 
     private function actingAsCoordinator(): void
@@ -98,7 +98,6 @@ class ScheduleGaConstraintsTest extends TestCase
             ],
             'day_start' => '08:00',
             'day_end' => '18:00',
-            'slot_minutes' => 50,
             'gap_minutes' => 10,
             'break_times' => [],
             'hard_constraints' => collect($hard)->map(fn (bool $enabled) => ['enabled' => $enabled])->all(),
@@ -466,7 +465,6 @@ class ScheduleGaConstraintsTest extends TestCase
             'hard_constraints' => [],
             'capacity_threshold' => 0.9,
             'max_daily_lectures' => 5,
-            'slot_minutes' => 50,
             'gap_minutes' => 10,
         ]);
 

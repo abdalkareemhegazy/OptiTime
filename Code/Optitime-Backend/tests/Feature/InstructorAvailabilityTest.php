@@ -4,7 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\InstructorAvailabilityCell;
 use App\Models\User;
-use Database\Seeders\DatabaseSeeder;
+use Database\Seeders\TestingSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
@@ -16,7 +16,7 @@ class InstructorAvailabilityTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->seed(DatabaseSeeder::class);
+        $this->seed(TestingSeeder::class);
     }
 
     protected function instructorToken(string $email): string
@@ -133,7 +133,6 @@ class InstructorAvailabilityTest extends TestCase
         $response->assertJsonStructure([
             'day_start',
             'day_end',
-            'slot_minutes',
             'gap_minutes',
             'max_daily_lectures',
             'study_days' => [
