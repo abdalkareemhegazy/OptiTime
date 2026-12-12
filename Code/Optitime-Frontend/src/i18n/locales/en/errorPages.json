@@ -1,0 +1,49 @@
+{
+  "errorPages": {
+    "support": "If this keeps happening, write to",
+    "actions": {
+      "back": "Go back",
+      "dashboard": "Dashboard",
+      "signIn": "Sign in",
+      "retry": "Try again",
+      "retryNow": "Check now",
+      "reload": "Reload the page"
+    },
+    "notFound": {
+      "eyebrow": "Page not found",
+      "title": "We could not find this page",
+      "message": "The address may be mistyped, or the page may have moved or been removed. Go back, or start from the dashboard.",
+      "asked": "Address asked for"
+    },
+    "forbidden": {
+      "eyebrow": "No access",
+      "title": "This page is not yours to open",
+      "message": "Your account does not open this page. If you need it, ask an administrator to add it to your role.",
+      "messageRole": "You are working as {role}, and this page is not part of it. If you need it, ask an administrator to add it to your role.",
+      "asked": "Page asked for",
+      "switchLead": "Another of your roles opens this page:",
+      "switchTo": "Switch to {role}"
+    },
+    "serverError": {
+      "eyebrow": "Unexpected error",
+      "title": "Something went wrong",
+      "message": "This screen stopped working. The error was recorded with a reference, and you can try again.",
+      "reference": "Reference",
+      "copy": "Copy",
+      "copied": "Copied",
+      "updateEyebrow": "New version",
+      "updateTitle": "A newer version of the system is ready",
+      "updateMessage": "The system was updated while this page was open, so part of it can no longer load. Reload the page to carry on."
+    },
+    "connection": {
+      "eyebrowOffline": "No connection",
+      "titleOffline": "Your device is offline",
+      "messageOffline": "Check your connection; we will take you back as soon as it returns.",
+      "eyebrowServer": "Server not answering",
+      "titleServer": "We cannot reach the server",
+      "messageServer": "The server is not answering. It may be restarting, or the network may be at fault; we keep trying by ourselves.",
+      "checking": "Checking…",
+      "nextCheck": "Trying again in {seconds}s"
+    }
+  }
+}

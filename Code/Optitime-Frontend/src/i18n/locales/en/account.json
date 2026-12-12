@@ -1,0 +1,141 @@
+{
+  "account": {
+    "stepUp": {
+      "title": "Confirm it is you",
+      "bodyPassword": "This is a sensitive action. Enter your password to continue.",
+      "bodyTwoFactor": "This is a sensitive action. Enter the code from your authenticator app to continue.",
+      "password": "Password",
+      "code": "Verification code",
+      "recoveryCode": "Recovery code",
+      "useRecovery": "Use a recovery code",
+      "useApp": "Use the authenticator app",
+      "confirm": "Confirm and continue",
+      "cancel": "Cancel",
+      "validFor": "The confirmation lasts ten minutes on this device."
+    },
+    "password": {
+      "badge": "Account security",
+      "forcedTitle": "Choose a new password",
+      "forcedSubtitle": "You need to change your password before you continue. Pick one you have not used before.",
+      "title": "Password",
+      "subtitle": "Change your password. Your other devices will be signed out.",
+      "current": "Current password",
+      "next": "New password",
+      "confirm": "Confirm the new password",
+      "submit": "Save password",
+      "saving": "Saving...",
+      "success": "Password changed. Your other devices were signed out.",
+      "lastChanged": "Last changed {date}",
+      "neverChanged": "Not changed since the account was created",
+      "signOut": "Sign out",
+      "rules": {
+        "length": "At least {count} characters",
+        "letters": "At least one letter",
+        "numbers": "At least one digit",
+        "different": "Not one of your last five"
+      },
+      "errors": {
+        "currentRequired": "Enter your current password",
+        "tooShort": "A password is at least 8 characters",
+        "needsLetter": "Add at least one letter",
+        "needsNumber": "Add at least one digit",
+        "mismatch": "The passwords do not match",
+        "sameAsCurrent": "Choose one different from the current password"
+      }
+    },
+    "twoFactor": {
+      "title": "Two-factor sign-in",
+      "subtitle": "A code from your phone after the password, so knowing your password is not enough to get in.",
+      "setupTitle": "Turn on two-factor sign-in",
+      "setupSubtitle": "Your role requires two-factor sign-in. Turn it on now to continue.",
+      "statusOn": "On",
+      "statusOff": "Off",
+      "required": "Required for your role",
+      "enabledOn": "On since {date}",
+      "codesLeft": "Recovery codes left: {count}",
+      "enable": "Turn on two-factor sign-in",
+      "disable": "Turn off two-factor sign-in",
+      "disableTitle": "Turn off two-factor sign-in?",
+      "disableBody": "Your password alone will then be enough to sign in.",
+      "regenerate": "Create new recovery codes",
+      "regenerateTitle": "Create new recovery codes?",
+      "regenerateBody": "The old codes stop working at once.",
+      "disabled": "Two-factor sign-in is off.",
+      "enabled": "Two-factor sign-in is on.",
+      "steps": {
+        "scan": "Scan the code",
+        "verify": "Enter the code",
+        "save": "Save recovery codes"
+      },
+      "scanTitle": "Scan this code with your authenticator app",
+      "scanHint": "Use Google Authenticator, Microsoft Authenticator or any app that supports time-based codes.",
+      "manualKey": "Or enter this key by hand",
+      "copy": "Copy",
+      "copied": "Copied",
+      "next": "Next",
+      "back": "Back",
+      "verifyTitle": "Enter the code the app shows",
+      "verifyHint": "The code changes every 30 seconds.",
+      "codeLabel": "Six-digit code",
+      "verify": "Verify and turn on",
+      "recoveryTitle": "Save your recovery codes",
+      "recoveryHint": "Use one if you lose your phone. Each works once, and these codes will not be shown again.",
+      "download": "Download",
+      "copyAll": "Copy all",
+      "savedConfirm": "I have saved my recovery codes somewhere safe",
+      "done": "Done",
+      "fileTitle": "OptiTime recovery codes",
+      "fileAccount": "Account: {email}",
+      "expired": "The setup timed out. Start again.",
+      "restart": "Start again",
+      "errors": {
+        "codeFormat": "The code is six digits"
+      }
+    },
+    "sessions": {
+      "title": "Signed-in devices",
+      "subtitle": "Every device you are signed in on. End any session you do not recognise.",
+      "current": "This device",
+      "lastUsed": "Active {time}",
+      "signedIn": "Signed in {time}",
+      "unknownDevice": "Unknown device",
+      "end": "End",
+      "endOthers": "Sign out of other devices",
+      "endOthersTitle": "Sign out of your other devices?",
+      "endOthersBody": "You will stay signed in on this device only.",
+      "endAll": "Sign out everywhere",
+      "ended": "Session ended.",
+      "endedMany": "{count} session(s) ended.",
+      "empty": "No other sessions.",
+      "impersonatedBy": "Opened as you by {name}",
+      "justNow": "just now"
+    },
+    "security": {
+      "title": "Security",
+      "subtitle": "Your password, two-factor sign-in and the devices signed in to your account."
+    },
+    "roleSwitcher": {
+      "title": "Your roles",
+      "hint": "The interface works as one role at a time.",
+      "active": "Current role",
+      "switched": "You are now working as {role}",
+      "until": "until {date}",
+      "from": "from {date}",
+      "scope": {
+        "global": "Whole university",
+        "faculty": "Faculty: {name}",
+        "department": "Department: {name}",
+        "self": "Personal"
+      }
+    },
+    "impersonation": {
+      "banner": "You are viewing the system as {name}",
+      "by": "Started by {name}",
+      "stop": "Back to my account",
+      "stopping": "Returning...",
+      "started": "You are now signed in as {name}",
+      "stopped": "You are back in your own account",
+      "action": "Sign in as this person"
+    }
+  }
+}

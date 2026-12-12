@@ -2,7 +2,11 @@
   "nav": {
     "sidebar": {
       "collapse": "Collapse menu",
-      "open": "Open menu"
+      "open": "Open menu",
+      "expand": "Expand menu",
+      "close": "Close menu",
+      "shortcut": "Ctrl + B",
+      "newCount": "{count} new"
     },
     "topbar": {
       "quickSearch": "Quick search...",
@@ -10,7 +14,33 @@
       "notifications": "Notifications",
       "markAllRead": "Mark all read",
       "viewAllNotifications": "View all notifications",
-      "userMenu": "User menu"
+      "userMenu": "User menu",
+      "searchShortcut": "Ctrl + K",
+      "signedInAs": "Signed in as",
+      "profile": "My profile"
+    },
+    "search": {
+      "title": "Search results",
+      "tooShort": "Type at least {count} letters to search.",
+      "searching": "Searching…",
+      "failed": "The search could not run just now. Try again in a moment.",
+      "none": "Nothing matches “{term}”.",
+      "more": "and more",
+      "clear": "Clear the search",
+      "walk": "to move",
+      "open": "to open",
+      "close": "to close",
+      "groups": {
+        "course": "Courses",
+        "room": "Rooms",
+        "instructor": "Instructors",
+        "student": "Students",
+        "user": "Users",
+        "department": "Departments",
+        "faculty": "Faculties",
+        "specialization": "Specialisations",
+        "semester": "Semesters"
+      }
     },
     "sections": {
       "home": "Home",
@@ -21,6 +51,12 @@
       "resources": "Resources",
       "rooms": "Rooms",
       "laboratories": "Laboratories"
+    },
+    "generation": {
+      "running": "Generating schedule",
+      "queued": "Waiting to start",
+      "ready": "Schedule ready to review",
+      "open": "Review"
     }
   }
 }
