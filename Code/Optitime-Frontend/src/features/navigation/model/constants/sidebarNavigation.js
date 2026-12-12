@@ -1,4 +1,5 @@
 import { MANAGEMENT_REPORT_PERMISSIONS } from '@/features/management-reports/model/constants/reportPermissions'
+import { EXPORT_PERMISSIONS } from '@/app/router/routes/public.routes'
 
 export const BASE_SIDEBAR_SECTIONS = Object.freeze([
   {
@@ -25,6 +26,36 @@ export const BASE_SIDEBAR_SECTIONS = Object.freeze([
         icon: 'bi bi-gear-fill',
         labelKey: 'routes.userSettings',
         permissions: ['profile.view'],
+        // Sections of the settings page; each links to #<id> on that route.
+        children: [
+          { id: 'profile', icon: 'bi bi-person-vcard', labelKey: 'pages.userSettings.nav.profile' },
+          {
+            id: 'security',
+            icon: 'bi bi-shield-lock',
+            labelKey: 'pages.userSettings.nav.security',
+          },
+          {
+            id: 'twoFactor',
+            icon: 'bi bi-phone-vibrate',
+            labelKey: 'pages.userSettings.nav.twoFactor',
+          },
+          {
+            id: 'sessions',
+            icon: 'bi bi-laptop',
+            labelKey: 'pages.userSettings.nav.sessions',
+          },
+          {
+            id: 'notifications',
+            icon: 'bi bi-bell',
+            labelKey: 'pages.userSettings.nav.notifications',
+          },
+          {
+            id: 'appearance',
+            icon: 'bi bi-palette2',
+            labelKey: 'pages.userSettings.nav.appearance',
+          },
+          { id: 'advanced', icon: 'bi bi-sliders2', labelKey: 'pages.userSettings.nav.advanced' },
+        ],
       },
       {
         id: 'notifications',
@@ -190,6 +221,78 @@ export const BASE_SIDEBAR_SECTIONS = Object.freeze([
         icon: 'bi bi-journal-text',
         labelKey: 'routes.auditLogs',
         permissions: ['audit_logs.view'],
+      },
+      {
+        id: 'system-settings',
+        routeName: 'system-settings',
+        icon: 'bi bi-sliders2',
+        labelKey: 'routes.systemSettings',
+        permissions: ['settings.view'],
+        // Sections of the settings page; each links to #<id> on that route.
+        children: [
+          {
+            id: 'maintenance',
+            icon: 'bi bi-cone-striped',
+            labelKey: 'system.settings.maintenance.title',
+          },
+          { id: 'app', icon: 'bi bi-bank', labelKey: 'system.settings.groups.app.title' },
+          {
+            id: 'security',
+            icon: 'bi bi-shield-lock',
+            labelKey: 'system.settings.groups.security.title',
+          },
+          {
+            id: 'scheduling',
+            icon: 'bi bi-cpu',
+            labelKey: 'system.settings.groups.scheduling.title',
+          },
+          { id: 'files', icon: 'bi bi-paperclip', labelKey: 'system.settings.groups.files.title' },
+          {
+            id: 'backups',
+            icon: 'bi bi-cloud-arrow-up',
+            labelKey: 'system.settings.groups.backups.title',
+          },
+          {
+            id: 'exports',
+            icon: 'bi bi-box-arrow-up-right',
+            labelKey: 'system.settings.groups.exports.title',
+          },
+        ],
+      },
+      {
+        id: 'system-health',
+        routeName: 'system-health',
+        icon: 'bi bi-heart-pulse',
+        labelKey: 'routes.systemHealth',
+        permissions: ['system.health'],
+      },
+      {
+        id: 'system-backups',
+        routeName: 'system-backups',
+        icon: 'bi bi-cloud-arrow-up',
+        labelKey: 'routes.systemBackups',
+        permissions: ['system_backups.view'],
+      },
+      {
+        id: 'integrations',
+        routeName: 'integrations',
+        icon: 'bi bi-plug',
+        labelKey: 'routes.integrations',
+        permissions: ['integrations.manage'],
+      },
+      {
+        id: 'import-center',
+        routeName: 'import-center',
+        icon: 'bi bi-file-earmark-arrow-up',
+        labelKey: 'routes.importCenter',
+        permissions: ['imports.manage'],
+      },
+      {
+        id: 'export-center',
+        routeName: 'export-center',
+        icon: 'bi bi-box-arrow-up-right',
+        labelKey: 'routes.exportCenter',
+        permissions: [...EXPORT_PERMISSIONS],
       },
     ],
   },

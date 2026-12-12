@@ -1,4 +1,5 @@
 import { MANAGEMENT_REPORT_PERMISSIONS } from '@/features/management-reports/model/constants/reportPermissions'
+import ConnectionErrorPage from '@/features/errors/ui/pages/ConnectionErrorPage.vue'
 
 export const loginRoute = {
   path: '/login',
@@ -29,6 +30,25 @@ export const forgotPasswordResetRoute = {
   component: () => import('@/features/auth/ui/pages/ForgotPasswordPage.vue'),
   props: { step: 'reset' },
   meta: { guestOnly: true, titleKey: 'routes.forgotPasswordReset' },
+}
+
+/**
+ * The two steps an account can be held at after signing in. Both are open to
+ * a signed-in account whether or not it is held, so a person can also change
+ * their password or turn on two-factor sign-in here of their own accord.
+ */
+export const changePasswordRoute = {
+  path: '/change-password',
+  name: 'change-password',
+  component: () => import('@/features/account/ui/pages/ChangePasswordPage.vue'),
+  meta: { requiresAuth: true, securityStep: true, titleKey: 'routes.changePassword' },
+}
+
+export const twoFactorSetupRoute = {
+  path: '/two-factor/setup',
+  name: 'two-factor-setup',
+  component: () => import('@/features/account/ui/pages/TwoFactorSetupPage.vue'),
+  meta: { requiresAuth: true, securityStep: true, titleKey: 'routes.twoFactorSetup' },
 }
 
 export const dashboardRoute = {
@@ -120,8 +140,7 @@ export const instructorWeeklyScheduleRoute = {
 export const instructorLectureRequestsRoute = {
   path: '/instructor/lecture-requests',
   name: 'instructor-lecture-requests',
-  component: () =>
-    import('@/features/lecture-requests/ui/pages/InstructorLectureRequestsPage.vue'),
+  component: () => import('@/features/lecture-requests/ui/pages/InstructorLectureRequestsPage.vue'),
   meta: {
     requiresAuth: true,
     requiredPermissions: [
@@ -170,10 +189,12 @@ export const examsDashboardRoute = {
 export const examsSessionGradesRoute = {
   path: '/exams/session-grades',
   name: 'exams-session-grades',
-  component: () => import('@/features/session-grades/ui/pages/ExamsSessionGradesPage.vue'),
+  component: () => import('@/features/exams/ui/pages/ExamGradesPage.vue'),
   meta: {
     requiresAuth: true,
-    requiredPermissions: ['exam_grades.update'],
+    // Reading a closed sheet needs only the viewing right; entering marks is
+    // gated inside the page.
+    requiredPermissions: ['exam_grades.view', 'exam_grades.update'],
     titleKey: 'routes.examsSessionGrades',
   },
 }
@@ -312,7 +333,126 @@ export const auditLogsRoute = {
   },
 }
 
+/** Shown when the server turns requests away for maintenance; open to anyone. */
+export const maintenanceRoute = {
+  path: '/maintenance',
+  name: 'maintenance',
+  component: () => import('@/features/system/ui/pages/MaintenancePage.vue'),
+  meta: { titleKey: 'routes.maintenance' },
+}
+
+export const systemSettingsRoute = {
+  path: '/admin/system/settings',
+  name: 'system-settings',
+  component: () => import('@/features/system/ui/pages/SystemSettingsPage.vue'),
+  meta: {
+    requiresAuth: true,
+    requiredPermissions: ['settings.view'],
+    titleKey: 'routes.systemSettings',
+  },
+}
+
+export const systemHealthRoute = {
+  path: '/admin/system/health',
+  name: 'system-health',
+  component: () => import('@/features/system/ui/pages/SystemHealthPage.vue'),
+  meta: {
+    requiresAuth: true,
+    requiredPermissions: ['system.health'],
+    titleKey: 'routes.systemHealth',
+  },
+}
+
+export const systemBackupsRoute = {
+  path: '/admin/system/backups',
+  name: 'system-backups',
+  component: () => import('@/features/system/ui/pages/BackupsPage.vue'),
+  meta: {
+    requiresAuth: true,
+    requiredPermissions: ['system_backups.view'],
+    titleKey: 'routes.systemBackups',
+  },
+}
+
+export const integrationsRoute = {
+  path: '/admin/system/integrations',
+  name: 'integrations',
+  component: () => import('@/features/system/ui/pages/IntegrationsPage.vue'),
+  meta: {
+    requiresAuth: true,
+    requiredPermissions: ['integrations.manage'],
+    titleKey: 'routes.integrations',
+  },
+}
+
+export const importCenterRoute = {
+  path: '/admin/imports',
+  name: 'import-center',
+  component: () => import('@/features/system/ui/pages/ImportCenterPage.vue'),
+  meta: {
+    requiresAuth: true,
+    requiredPermissions: ['imports.manage'],
+    titleKey: 'routes.importCenter',
+  },
+}
+
+/** Anyone who can see one of the lists the centre exports. */
+export const EXPORT_PERMISSIONS = [
+  'users.view',
+  'instructors.view',
+  'courses.view',
+  'rooms.view',
+  'audit_logs.view',
+]
+
+export const exportCenterRoute = {
+  path: '/exports',
+  name: 'export-center',
+  component: () => import('@/features/system/ui/pages/ExportCenterPage.vue'),
+  meta: {
+    requiresAuth: true,
+    requiredPermissions: EXPORT_PERMISSIONS,
+    titleKey: 'routes.exportCenter',
+  },
+}
+
+/** The error pages. Open to anyone; each offers the way back that fits. */
+export const forbiddenRoute = {
+  path: '/403',
+  name: 'forbidden',
+  component: () => import('@/features/errors/ui/pages/ForbiddenPage.vue'),
+  meta: { titleKey: 'routes.forbidden', errorPage: true },
+}
+
+export const notFoundRoute = {
+  path: '/404',
+  name: 'not-found',
+  component: () => import('@/features/errors/ui/pages/NotFoundPage.vue'),
+  meta: { titleKey: 'routes.notFound', errorPage: true },
+}
+
+export const serverErrorRoute = {
+  path: '/500',
+  name: 'server-error',
+  component: () => import('@/features/errors/ui/pages/ServerErrorPage.vue'),
+  meta: { titleKey: 'routes.serverError', errorPage: true },
+}
+
+export const connectionErrorRoute = {
+  path: '/offline',
+  name: 'connection-error',
+  component: ConnectionErrorPage,
+  meta: { titleKey: 'routes.connectionError', errorPage: true },
+}
+
 export const fallbackRoutes = [
-  { path: '/', redirect: '/login' },
-  { path: '/:pathMatch(.*)*', redirect: '/login' },
+  // The dashboard sends anyone not signed in on to the sign-in page.
+  { path: '/', redirect: '/dashboard' },
+  // An address that leads nowhere says so, and keeps the address in the bar.
+  {
+    path: '/:pathMatch(.*)*',
+    name: 'unknown-path',
+    component: () => import('@/features/errors/ui/pages/NotFoundPage.vue'),
+    meta: { titleKey: 'routes.notFound', errorPage: true },
+  },
 ]
