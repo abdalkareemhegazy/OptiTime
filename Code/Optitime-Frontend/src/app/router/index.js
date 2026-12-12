@@ -1,7 +1,11 @@
 import { createRouter, createWebHistory } from 'vue-router'
+import i18n from '@/i18n'
 import { useAuthStore } from '@/store/auth.store'
+import { landingAfterSignIn } from '@/lib/authLanding'
 import { useLoadingStore } from '@/store/loading.store'
 import {
+  changePasswordRoute,
+  twoFactorSetupRoute,
   coursesManagementRoute,
   coordinatorLectureRequestsRoute,
   constraintsManagementRoute,
@@ -17,6 +21,11 @@ import {
   instructorWeeklyScheduleRoute,
   instructorsManagementRoute,
   loginRoute,
+  maintenanceRoute,
+  forbiddenRoute,
+  notFoundRoute,
+  serverErrorRoute,
+  connectionErrorRoute,
   managementReportsRoute,
   notificationsRoute,
   organizationManagementRoute,
@@ -32,6 +41,12 @@ import {
   examsSessionGradesRoute,
   userSettingsRoute,
   usersManagementRoute,
+  systemSettingsRoute,
+  systemHealthRoute,
+  systemBackupsRoute,
+  integrationsRoute,
+  importCenterRoute,
+  exportCenterRoute,
 } from './routes/public.routes'
 
 const router = createRouter({
@@ -41,6 +56,8 @@ const router = createRouter({
     forgotPasswordEmailRoute,
     forgotPasswordCodeRoute,
     forgotPasswordResetRoute,
+    changePasswordRoute,
+    twoFactorSetupRoute,
     dashboardRoute,
     managementReportsRoute,
     rolesManagementRoute,
@@ -64,6 +81,17 @@ const router = createRouter({
     semestersManagementRoute,
     constraintsManagementRoute,
     auditLogsRoute,
+    systemSettingsRoute,
+    systemHealthRoute,
+    systemBackupsRoute,
+    integrationsRoute,
+    importCenterRoute,
+    exportCenterRoute,
+    maintenanceRoute,
+    forbiddenRoute,
+    notFoundRoute,
+    serverErrorRoute,
+    connectionErrorRoute,
     userSettingsRoute,
     notificationsRoute,
     ...fallbackRoutes,
@@ -78,7 +106,7 @@ router.beforeEach((to, from) => {
     typeof window !== 'undefined'
   ) {
     const confirmed = window.confirm(
-      'Schedule generation is still running. Leaving this page may interrupt your tracking view. Do you want to leave anyway?',
+      i18n.global.t('pages.coordinatorWeeklySchedule.generation.leaveConfirm'),
     )
     if (!confirmed) return false
   }
@@ -95,14 +123,33 @@ router.beforeEach((to, from) => {
         ? to.query.redirect
         : '/dashboard'
 
-    return { path: redirect === '/login' ? '/dashboard' : redirect }
+    const landing = landingAfterSignIn(authStore, redirect === '/login' ? '/dashboard' : redirect)
+    return typeof landing === 'string' ? { path: landing } : landing
   }
 
+  // An account told to change its password, or to turn on two-factor
+  // sign-in, is held at that step: the server refuses everything else anyway.
+  // An administrator viewing it as that person is not held.
+  if (to.meta?.requiresAuth && authStore.user && !authStore.isImpersonating) {
+    if (authStore.mustChangePassword && to.name !== 'change-password') {
+      return { name: 'change-password', query: { redirect: to.fullPath } }
+    }
+    if (
+      !authStore.mustChangePassword &&
+      authStore.twoFactorSetupRequired &&
+      to.name !== 'two-factor-setup'
+    ) {
+      return { name: 'two-factor-setup', query: { redirect: to.fullPath } }
+    }
+  }
+
+  // A page the active role cannot open says so, rather than quietly landing
+  // somewhere else; the page offers another role that can, if there is one.
   if (
     to.meta?.requiredPermissions?.length &&
     !authStore.hasAnyPermission(to.meta.requiredPermissions)
   ) {
-    return { name: 'dashboard' }
+    return { name: 'forbidden', query: { from: to.fullPath } }
   }
 
   return true

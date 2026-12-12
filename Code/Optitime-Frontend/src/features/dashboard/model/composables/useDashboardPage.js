@@ -3,15 +3,18 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useSidebarNavigation } from '@/features/navigation/model/composables/useSidebarNavigation'
 import { useAuthStore } from '@/store/auth.store'
+import { useUiStore } from '@/store/ui.store'
 
 export function useDashboardPage() {
   const router = useRouter()
   const authStore = useAuthStore()
+  const uiStore = useUiStore()
 
   const { user, permissions, roleColor } = storeToRefs(authStore)
   const { roleKey, visibleSections } = useSidebarNavigation()
 
-  const isCollapsed = ref(false)
+  // Persisted in the UI store so it survives navigation and reloads.
+  const isCollapsed = computed(() => uiStore.isSidebarCollapsed)
   const isMobile = ref(false)
   const isMobileSidebarOpen = ref(false)
   const userInitial = computed(() => user.value?.name?.trim()?.charAt(0) || '?')
@@ -36,7 +39,7 @@ export function useDashboardPage() {
   })
 
   function toggleSidebarCollapse() {
-    isCollapsed.value = !isCollapsed.value
+    uiStore.toggleSidebar()
   }
 
   function openMobileSidebar() {

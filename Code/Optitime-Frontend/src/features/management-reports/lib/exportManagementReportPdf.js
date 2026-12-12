@@ -7,7 +7,10 @@ import { jsPDF } from 'jspdf'
  */
 export function sanitizeReportFilenamePart(raw) {
   const s = String(raw ?? 'report').trim() || 'report'
-  return s.replace(/[<>:"/\\|?*\u0000-\u001F]+/g, '-').replace(/\s+/g, '-').slice(0, 96)
+  return s
+    .replace(/[<>:"/\\|?*\p{Cc}]+/gu, '-')
+    .replace(/\s+/g, '-')
+    .slice(0, 96)
 }
 
 /**
