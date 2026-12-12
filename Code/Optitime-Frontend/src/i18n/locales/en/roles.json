@@ -1,10 +1,20 @@
 {
   "roles": {
     "admin": "System admin",
+    "executive": "Executive management",
+    "dean": "Dean",
+    "department_head": "Head of department",
     "coordinator": "Resource coordinator",
+    "academics_officer": "Academic affairs officer",
+    "exam_officer": "Exams office",
+    "admission_officer": "Admissions officer",
+    "advisor": "Academic advisor",
     "instructor": "Instructor",
     "student": "Student",
-    "management": "Management",
-    "exams": "Exams office"
+    "applicant": "Applicant",
+    "finance_officer": "Finance officer",
+    "hr_officer": "HR officer",
+    "librarian": "Librarian",
+    "employee": "Employee"
   }
 }

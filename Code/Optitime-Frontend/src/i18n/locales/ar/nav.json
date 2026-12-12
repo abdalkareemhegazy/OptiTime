@@ -2,7 +2,11 @@
   "nav": {
     "sidebar": {
       "collapse": "طي القائمة",
-      "open": "فتح القائمة"
+      "open": "فتح القائمة",
+      "expand": "توسيع القائمة",
+      "close": "إغلاق القائمة",
+      "shortcut": "Ctrl + B",
+      "newCount": "جديد: {count}"
     },
     "topbar": {
       "quickSearch": "بحث سريع...",
@@ -10,7 +14,33 @@
       "notifications": "الإشعارات",
       "markAllRead": "تعيين الكل كمقروء",
       "viewAllNotifications": "عرض جميع الإشعارات",
-      "userMenu": "قائمة المستخدم"
+      "userMenu": "قائمة المستخدم",
+      "searchShortcut": "Ctrl + K",
+      "signedInAs": "مسجّل الدخول باسم",
+      "profile": "ملفي الشخصي"
+    },
+    "search": {
+      "title": "نتائج البحث",
+      "tooShort": "اكتب {count} حرفين على الأقل للبحث.",
+      "searching": "نبحث…",
+      "failed": "تعذّر البحث الآن. حاول مرة أخرى بعد قليل.",
+      "none": "لا شيء يطابق «{term}».",
+      "more": "ونتائج أخرى",
+      "clear": "مسح البحث",
+      "walk": "للتنقل",
+      "open": "للفتح",
+      "close": "للإغلاق",
+      "groups": {
+        "course": "المقررات",
+        "room": "القاعات",
+        "instructor": "أعضاء الهيئة التدريسية",
+        "student": "الطلاب",
+        "user": "المستخدمون",
+        "department": "الأقسام",
+        "faculty": "الكليات",
+        "specialization": "الاختصاصات",
+        "semester": "الفصول الدراسية"
+      }
     },
     "sections": {
       "home": "الرئيسية",
@@ -21,6 +51,12 @@
       "resources": "الموارد",
       "rooms": "القاعات",
       "laboratories": "المختبرات"
+    },
+    "generation": {
+      "running": "جارٍ توليد الجدول",
+      "queued": "بانتظار البدء",
+      "ready": "الجدول جاهز للمراجعة",
+      "open": "مراجعة"
     }
   }
 }

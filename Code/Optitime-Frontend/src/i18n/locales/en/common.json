@@ -9,6 +9,74 @@
       "logout": "Logout",
       "close": "Close",
       "cancel": "Cancel"
+    },
+    "showPassword": "Show password",
+    "hidePassword": "Hide password",
+    "errors": {
+      "network": "Cannot reach the server. Check your connection and try again.",
+      "server": "Something went wrong on our side. Please try again shortly.",
+      "tooManyAttempts": "Too many attempts. Please wait a moment and try again.",
+      "unauthorized": "Your session has expired. Please sign in again.",
+      "validation": "Please review the highlighted fields.",
+      "unexpected": "Something went wrong. Please try again."
+    },
+    "overlay": {
+      "title": "Working on it",
+      "subtitle": "Just a moment…",
+      "requests": "{count} requests in progress",
+      "generation": {
+        "title": "Generating schedule",
+        "hint": "Keep this page open while the solver runs.",
+        "algorithm": "Algorithm",
+        "jobId": "Job",
+        "status": "Status",
+        "algorithms": {
+          "genetic": "Genetic",
+          "backtracking": "Backtracking"
+        },
+        "statuses": {
+          "queued": "Queued — waiting for the worker to pick it up",
+          "running": "Running — distributing sessions",
+          "completed": "Completed",
+          "failed": "Failed",
+          "processing": "Processing"
+        },
+        "statusLabels": {
+          "queued": "Queued",
+          "running": "Running",
+          "completed": "Done",
+          "failed": "Failed",
+          "processing": "Working"
+        }
+      }
+    },
+    "pagination": {
+      "label": "Pages",
+      "of": "of {total}",
+      "previous": "Previous page",
+      "next": "Next page",
+      "goTo": "Go to page {page}",
+      "perPage": "Per page"
+    },
+    "days": {
+      "sun": "Sunday",
+      "mon": "Monday",
+      "tue": "Tuesday",
+      "wed": "Wednesday",
+      "thu": "Thursday",
+      "fri": "Friday",
+      "sat": "Saturday"
+    },
+    "faculty": {
+      "pickTitle": "Choose a faculty",
+      "shared": "Shared across faculties",
+      "sharedPeople": "Not attached to a faculty",
+      "all": "Show all",
+      "back": "All faculties",
+      "none": "Nothing here yet",
+      "inFaculty": "In {name}",
+      "label": "Faculty",
+      "sharedOption": "Shared (no faculty)"
     }
   }
 }

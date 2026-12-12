@@ -18,7 +18,7 @@
     "studentWeeklySchedule": "جدولي الأسبوعي",
     "studentGrades": "درجاتي",
     "examsDashboard": "لوحة الامتحانات",
-    "examsSessionGrades": "درجات الطلاب للجلسات",
+    "examsSessionGrades": "كشف علامات الجلسة",
     "studentsManagement": "إدارة الطلاب",
     "resourcesManagement": "إدارة الموارد",
     "roomsManagement": "إدارة القاعات",
@@ -28,6 +28,19 @@
     "constraintsManagement": "إدارة القيود",
     "auditLogs": "سجل التدقيق",
     "userSettings": "إعدادات المستخدم",
-    "notifications": "الإشعارات"
+    "notifications": "الإشعارات",
+    "changePassword": "تغيير كلمة المرور",
+    "twoFactorSetup": "تفعيل التحقق الثنائي",
+    "systemSettings": "إعدادات النظام",
+    "systemHealth": "صحة النظام",
+    "systemBackups": "النسخ الاحتياطي",
+    "integrations": "التكاملات",
+    "importCenter": "مركز الاستيراد",
+    "exportCenter": "مركز التصدير",
+    "maintenance": "صيانة",
+    "forbidden": "لا صلاحية",
+    "notFound": "صفحة غير موجودة",
+    "serverError": "خطأ غير متوقع",
+    "connectionError": "تعذّر الاتصال"
   }
 }

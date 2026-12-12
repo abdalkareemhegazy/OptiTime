@@ -18,7 +18,7 @@
     "studentWeeklySchedule": "My weekly schedule",
     "studentGrades": "My grades",
     "examsDashboard": "Exams dashboard",
-    "examsSessionGrades": "Session student grades",
+    "examsSessionGrades": "Session mark sheet",
     "studentsManagement": "Students management",
     "resourcesManagement": "Resources management",
     "roomsManagement": "Rooms management",
@@ -28,6 +28,19 @@
     "constraintsManagement": "Constraints management",
     "auditLogs": "Audit logs",
     "userSettings": "User settings",
-    "notifications": "Notifications"
+    "notifications": "Notifications",
+    "changePassword": "Change password",
+    "twoFactorSetup": "Two-factor setup",
+    "systemSettings": "System settings",
+    "systemHealth": "System health",
+    "systemBackups": "Backups",
+    "integrations": "Integrations",
+    "importCenter": "Import centre",
+    "exportCenter": "Export centre",
+    "maintenance": "Maintenance",
+    "forbidden": "No access",
+    "notFound": "Page not found",
+    "serverError": "Unexpected error",
+    "connectionError": "Connection problem"
   }
 }

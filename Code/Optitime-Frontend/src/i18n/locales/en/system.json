@@ -1,0 +1,827 @@
+{
+  "system": {
+    "settings": {
+      "title": "System settings",
+      "subtitle": "How the system behaves for everyone: security, files, backups, scheduling and maintenance mode.",
+      "navLabel": "Settings sections",
+      "readOnly": "You can see the settings but not change them.",
+      "stepUpNote": "Saving here asks you to confirm who you are.",
+      "actions": {
+        "refresh": "Refresh",
+        "retry": "Try again"
+      },
+      "stats": {
+        "groups": "Groups",
+        "custom": "Changed settings",
+        "maintenance": "Maintenance",
+        "lastChange": "Last change",
+        "never": "Nothing yet"
+      },
+      "groups": {
+        "app": {
+          "title": "Institution and language",
+          "subtitle": "The name the institution goes by, its default language and where to ask for help.",
+          "note": "Some of these show before anyone signs in."
+        },
+        "security": {
+          "title": "Security and sign-in",
+          "subtitle": "Account locking, passwords, session length and identity confirmation.",
+          "note": "Applies to every account at once."
+        },
+        "scheduling": {
+          "title": "Scheduling engines",
+          "subtitle": "Generation time limits and when a run counts as stuck.",
+          "note": "The timetable rules themselves are on the constraints screen."
+        },
+        "files": {
+          "title": "Files",
+          "subtitle": "What may be uploaded, and how large.",
+          "note": "Every file is checked before it is accepted."
+        },
+        "backups": {
+          "title": "Backups",
+          "subtitle": "Automatic backups, how many are kept, and encryption.",
+          "note": "The backups themselves are on the backups screen."
+        },
+        "exports": {
+          "title": "Export files",
+          "subtitle": "How long exported files stay on the server.",
+          "note": "Their owner can download them for this long."
+        }
+      },
+      "keys": {
+        "app_institution_name_ar": {
+          "label": "Institution name in Arabic",
+          "hint": "Shown on the sign-in page and printed reports.",
+          "placeholder": "e.g. جامعة …"
+        },
+        "app_institution_name_en": {
+          "label": "Institution name in English",
+          "hint": "Used when the interface is in English.",
+          "placeholder": "e.g. University of …"
+        },
+        "app_default_locale": {
+          "label": "Default language",
+          "hint": "The language used when neither the request nor the account names one.",
+          "options": {
+            "ar": "Arabic",
+            "en": "English"
+          }
+        },
+        "app_support_email": {
+          "label": "Support e-mail",
+          "hint": "Shown to people who cannot sign in and on the maintenance page.",
+          "placeholder": "support{'@'}university.edu"
+        },
+        "security_max_login_attempts": {
+          "label": "Wrong attempts before locking",
+          "hint": "Wrong passwords in a row before the account is locked for a while.",
+          "unit": "attempts"
+        },
+        "security_lockout_minutes": {
+          "label": "Lock duration",
+          "hint": "How long an account stays locked after too many attempts.",
+          "unit": "minutes"
+        },
+        "security_session_idle_days": {
+          "label": "Idle session expiry",
+          "hint": "A device left unused this long is signed out.",
+          "unit": "days"
+        },
+        "security_password_min_length": {
+          "label": "Shortest password",
+          "hint": "Always with a letter and a digit. Applies to every new password.",
+          "unit": "characters"
+        },
+        "security_password_history": {
+          "label": "Passwords that cannot be reused",
+          "hint": "Zero refuses only the current one.",
+          "unit": "passwords"
+        },
+        "security_step_up_minutes": {
+          "label": "Identity confirmation lasts",
+          "hint": "After confirming who they are, sensitive actions go through for this long.",
+          "unit": "minutes"
+        },
+        "security_two_factor_challenge_minutes": {
+          "label": "Sign-in code window",
+          "hint": "How long the authenticator code step stays open after the password.",
+          "unit": "minutes"
+        },
+        "scheduling_generation_stale_minutes": {
+          "label": "Treat a generation as crashed after",
+          "hint": "A generation still \"running\" after this long is marked failed.",
+          "unit": "minutes"
+        },
+        "scheduling_genetic_max_seconds": {
+          "label": "Genetic algorithm time limit",
+          "hint": "A ceiling, not a target: small problems finish long before it.",
+          "unit": "seconds"
+        },
+        "scheduling_backtracking_max_seconds": {
+          "label": "Backtracking time limit",
+          "hint": "After this the best result found is returned.",
+          "unit": "seconds"
+        },
+        "files_max_upload_mb": {
+          "label": "Largest upload",
+          "hint": "Applies to attachments and import files.",
+          "unit": "MB"
+        },
+        "files_allowed_extensions": {
+          "label": "Allowed file types",
+          "hint": "The file's content is checked, not just its name."
+        },
+        "backups_schedule": {
+          "label": "Automatic backups",
+          "hint": "A full backup taken by the scheduler.",
+          "options": {
+            "off": "Off",
+            "daily": "Daily",
+            "weekly": "Weekly"
+          }
+        },
+        "backups_keep_last": {
+          "label": "Backups kept",
+          "hint": "Older ones are removed after each successful backup.",
+          "unit": "backups"
+        },
+        "backups_encrypt": {
+          "label": "Encrypt backups on the server",
+          "hint": "With the application key. Downloads are plain zip files."
+        },
+        "exports_keep_hours": {
+          "label": "Keep export files for",
+          "hint": "After this the file is removed and must be exported again.",
+          "unit": "hours"
+        }
+      },
+      "row": {
+        "custom": "Changed",
+        "changed": "Not saved",
+        "reset": "Back to default ({value})",
+        "range": "From {min} to {max}.",
+        "on": "On",
+        "off": "Off",
+        "empty": "empty"
+      },
+      "errors": {
+        "integer": "Enter a whole number.",
+        "min": "At least {min}.",
+        "max": "At most {max}.",
+        "email": "Not a valid e-mail address.",
+        "listEmpty": "Choose at least one.",
+        "invalid": "This value is not valid."
+      },
+      "toasts": {
+        "saved": "\"{group}\" settings saved.",
+        "reset": "The setting is back on its default."
+      },
+      "maintenance": {
+        "title": "Maintenance mode",
+        "subtitle": "Close the system now or in an announced window, with a message for everyone who tries to get in.",
+        "note": "People who manage settings can keep working during maintenance.",
+        "mode": "State",
+        "modeHint": "An announced window shows everyone a banner before it starts, and closes and reopens the system by itself.",
+        "modes": {
+          "off": "Open",
+          "on": "Closed now",
+          "window": "Announced window"
+        },
+        "start": "Starts",
+        "startHint": "In your device’s time zone.",
+        "end": "Expected back",
+        "endHint": "Optional. Shown to people, and ends an announced window.",
+        "messageAr": "Message in Arabic",
+        "messageEn": "Message in English",
+        "messageHint": "Shown on the maintenance page in the reader’s language.",
+        "state": {
+          "open": "The system is open",
+          "scheduled": "Maintenance announced",
+          "active": "Closed for maintenance",
+          "openText": "Everyone can work.",
+          "scheduledAt": "Starts {at}.",
+          "until": "Until {at}.",
+          "untilOff": "Until it is reopened.",
+          "loading": "Checking the current state…"
+        },
+        "errors": {
+          "startRequired": "Choose when it starts.",
+          "endPast": "The expected return must be in the future.",
+          "endBeforeStart": "The return must come after the start."
+        },
+        "toasts": {
+          "off": "The system is open again.",
+          "on": "The system is closed for maintenance.",
+          "window": "The maintenance window is announced."
+        }
+      }
+    },
+    "health": {
+      "title": "System health",
+      "subtitle": "Checks that run every five minutes, and the background work with what failed.",
+      "actions": {
+        "run": "Check now"
+      },
+      "checksTitle": "Checks",
+      "checkedAt": "Last checked {at}",
+      "status": {
+        "ok": "Healthy",
+        "warning": "Warning",
+        "failed": "Failed"
+      },
+      "overall": {
+        "ok": "All healthy",
+        "warning": "Needs attention",
+        "failed": "Something is down"
+      },
+      "stats": {
+        "overall": "Overall",
+        "ok": "Healthy checks",
+        "warning": "Warnings",
+        "failedJobs": "Failed jobs"
+      },
+      "checks": {
+        "database": {
+          "title": "Database",
+          "codes": {
+            "ok": "Answering in {latency_ms} ms.",
+            "slow": "Slow: {latency_ms} ms for a trivial query.",
+            "error": "The database could not be reached."
+          }
+        },
+        "cache": {
+          "title": "Cache",
+          "codes": {
+            "ok": "Writing and reading work.",
+            "unreadable": "What is written cannot be read back.",
+            "error": "The cache could not be reached."
+          }
+        },
+        "storage": {
+          "title": "Storage",
+          "codes": {
+            "ok": "Writable, with {free} free.",
+            "not_writable": "The storage folder is not writable: uploads and backups will fail.",
+            "disk_full": "The disk is almost full ({free_percent}% free).",
+            "disk_low": "Space is running low ({free_percent}% free).",
+            "error": "Storage could not be checked."
+          }
+        },
+        "queue": {
+          "title": "Background work",
+          "codes": {
+            "ok": "No backlog and no failures.",
+            "inline": "Jobs run inline, inside the request that starts them.",
+            "backlog": "Jobs have waited {oldest_minutes} minutes: is the worker running?",
+            "failures": "{failed_24h} jobs failed in the last 24 hours.",
+            "error": "Background work could not be checked."
+          }
+        },
+        "scheduler": {
+          "title": "Scheduler",
+          "codes": {
+            "ok": "Last ran {last}.",
+            "never": "The scheduler has never run: generation, automatic backups and health checks rely on it.",
+            "stopped": "The scheduler stopped {minutes_ago} minutes ago.",
+            "error": "The scheduler could not be checked."
+          }
+        },
+        "generation": {
+          "title": "Timetable generation",
+          "codes": {
+            "ok": "No generation is stuck.",
+            "stuck": "{stuck} generation(s) running for over {stale_minutes} minutes.",
+            "waiting": "{waiting} generation(s) waiting over 5 minutes: is the scheduler running?",
+            "error": "Generation could not be checked."
+          }
+        },
+        "mail": {
+          "title": "Mail",
+          "codes": {
+            "ok": "Mail is set up to send.",
+            "not_sending": "Messages are written to the log, not sent: sign-up and password codes will not arrive.",
+            "no_host": "No mail server is set.",
+            "no_sender": "No sender address is set.",
+            "error": "Mail could not be checked."
+          }
+        },
+        "app": {
+          "title": "Application",
+          "codes": {
+            "ok": "The basic configuration is sound.",
+            "no_key": "There is no application key: encryption and sessions will not work.",
+            "debug_in_production": "Debug mode is on in production and exposes internal details.",
+            "error": "The application could not be checked."
+          }
+        },
+        "backups": {
+          "title": "Backups",
+          "codes": {
+            "ok": "Last successful backup {last}.",
+            "never": "No backup has been taken yet.",
+            "old": "The last successful backup is {days_ago} days old.",
+            "error": "Backups could not be checked."
+          }
+        }
+      },
+      "facts": {
+        "driver": "Driver",
+        "latency": "Latency",
+        "free": "Free",
+        "freePercent": "Free share",
+        "failed24h": "Failed (24 h)",
+        "pending": "Waiting",
+        "lastRun": "Last run",
+        "stuck": "Stuck",
+        "waiting": "Waiting",
+        "mailer": "Mailer",
+        "environment": "Environment",
+        "php": "PHP",
+        "laravel": "Laravel",
+        "schedule": "Schedule",
+        "lastBackup": "Last backup"
+      },
+      "units": {
+        "ms": "{n} ms"
+      },
+      "history": {
+        "label": "Results over the last 24 hours",
+        "none": "No history yet"
+      },
+      "took": "{ms} ms",
+      "unknownCode": "Unknown result.",
+      "queues": {
+        "title": "Background work",
+        "driverNote": {
+          "sync": "Jobs run inline, inside the request that starts them. To run them in the background set QUEUE_CONNECTION=database and start a worker.",
+          "worker": "Jobs run in the background through the queue worker."
+        },
+        "generation": {
+          "queued": "Generations waiting",
+          "running": "Running",
+          "completed": "Completed",
+          "failed": "Failed"
+        },
+        "generationNote": "Timetable generations over the last 7 days.",
+        "waiting": "{n} jobs waiting",
+        "failedTitle": "Failed jobs",
+        "noFailures": "No failed jobs.",
+        "retry": "Retry",
+        "retryAll": "Retry all",
+        "forget": "Forget",
+        "forgetAll": "Forget all",
+        "forgetConfirm": "{n} failed jobs will be removed from the list and never retried.",
+        "attempts": "{n} attempts",
+        "technical": "Technical details"
+      },
+      "toasts": {
+        "ran": "The checks have run.",
+        "retried": "{n} jobs sent to run again.",
+        "forgotten": "{n} jobs removed from the list."
+      }
+    },
+    "backups": {
+      "title": "Backups",
+      "subtitle": "Backups kept on the server, encrypted and checksummed, with a safe restore that takes a safety copy first.",
+      "actions": {
+        "refresh": "Refresh",
+        "download": "Download",
+        "restore": "Restore",
+        "delete": "Delete backup"
+      },
+      "stats": {
+        "kept": "Backups kept",
+        "size": "Total size",
+        "last": "Last backup",
+        "never": "None yet",
+        "restores": "Restores"
+      },
+      "take": {
+        "title": "New backup",
+        "action": "Back up now",
+        "working": "Backing up…",
+        "typeNames": {
+          "full": "Full",
+          "database": "Data",
+          "files": "Files"
+        },
+        "types": {
+          "full": "Every table and every uploaded file. What you need to bring the whole system back.",
+          "database": "Every table without the uploaded files, with an SQL file MySQL can load by hand.",
+          "files": "The uploaded files only."
+        }
+      },
+      "triggers": {
+        "manual": "Manual",
+        "scheduled": "Scheduled",
+        "pre_restore": "Safety copy",
+        "legacy": "From v1"
+      },
+      "status": {
+        "running": "Running",
+        "completed": "Completed",
+        "failed": "Failed",
+        "pending": "Pending"
+      },
+      "encrypted": "Encrypted on the server",
+      "list": {
+        "title": "Backups",
+        "schedule": "Automatic backups",
+        "empty": "No backups yet.",
+        "tables": "{n} tables",
+        "rows": "{n} rows",
+        "files": "{n} files",
+        "byScheduler": "Scheduler",
+        "notKept": "Downloaded when it was made; not kept on the server."
+      },
+      "restores": {
+        "title": "Restores",
+        "removed": "A backup since removed"
+      },
+      "restore": {
+        "title": "Restore a backup",
+        "lead": "The system goes back to how it was on {at}. Everything changed since is lost, except what is listed below.",
+        "maintenanceOn": "The system is closed for maintenance; you can go ahead.",
+        "maintenanceOff": "Close the system for maintenance first, so nobody works during the restore.",
+        "openMaintenance": "Open maintenance mode",
+        "facts": {
+          "safety": "A safety copy of the present state is taken first.",
+          "trail": "The audit trail stays as it is.",
+          "sessions": "Signed-in devices stay, except for accounts the backup does not have.",
+          "stays": "The system stays closed after the restore until you reopen it."
+        },
+        "notes": "Note (optional)",
+        "understand": "I understand the changes made after this backup will be lost.",
+        "confirm": "Restore"
+      },
+      "deleteConfirm": "The backup of {at} will be removed from the server for good.",
+      "toasts": {
+        "created": "Backup complete.",
+        "deleted": "Backup deleted.",
+        "restored": "Restore complete. Check the system, then reopen it."
+      }
+    },
+    "imports": {
+      "title": "Import centre",
+      "subtitle": "Add or update many records from an Excel or CSV file, with every row checked before anything is saved.",
+      "stepsLabel": "Import steps",
+      "steps": {
+        "choose": "Kind",
+        "upload": "File",
+        "map": "Columns",
+        "checked": "Check",
+        "done": "Result"
+      },
+      "stats": {
+        "kinds": "Kinds available",
+        "imports": "Imports done",
+        "rows": "Records added or updated",
+        "open": "Unfinished"
+      },
+      "types": {
+        "students": "Students",
+        "instructors": "Instructors",
+        "users": "Staff accounts",
+        "courses": "Courses",
+        "rooms": "Rooms"
+      },
+      "fields": {
+        "university_number": "University number",
+        "full_name": "Full name (Arabic)",
+        "name_en": "Name in English",
+        "email": "E-mail",
+        "phone": "Phone",
+        "username": "Username",
+        "password": "Password",
+        "department_code": "Department code",
+        "faculty_code": "Faculty code",
+        "specialization_code": "Specialization code",
+        "role_code": "Role code",
+        "status": "Status",
+        "is_active": "Active",
+        "year_level": "Year level",
+        "completed_hours": "Completed hours",
+        "study_status": "Study status",
+        "min_work_hours_per_week": "Minimum weekly hours",
+        "max_work_hours_per_week": "Maximum weekly hours",
+        "code": "Course code",
+        "name_ar": "Name in Arabic",
+        "required_hours": "Credit hours",
+        "room_consumed_hours": "Theory hours per week",
+        "lab_consumed_hours": "Lab hours per week",
+        "min_student_year_level": "From year",
+        "max_student_year_level": "To year",
+        "theory_sections": "Theory sections",
+        "lab_sections": "Lab sections",
+        "section_capacity": "Seats per section",
+        "type": "Type",
+        "capacity": "Capacity",
+        "location_ar": "Location (Arabic)",
+        "location_en": "Location (English)",
+        "notes_ar": "Notes (Arabic)",
+        "notes_en": "Notes (English)"
+      },
+      "problems": {
+        "required": "This column is required.",
+        "integer": "Must be a whole number.",
+        "min": "Must be at least {value}.",
+        "max": "Must be at most {value}.",
+        "too_long": "Must be at most {value} characters.",
+        "email": "Not a valid e-mail address.",
+        "not_found": "Nothing with this code or name exists.",
+        "not_allowed": "Not one of the allowed values.",
+        "already_exists": "Already used by another record.",
+        "duplicate_in_file": "Repeats row {value} of the file.",
+        "password_weak": "The password does not meet the rule.",
+        "required_for_regular": "A regular student needs a department.",
+        "inactive": "This one is switched off.",
+        "below_minimum": "Must not be less than the minimum.",
+        "role_not_importable": "Accounts with this role are not created from a file.",
+        "role_differs": "This account has another role; change it on the accounts screen.",
+        "username_format": "Only English letters, digits, dot and dashes.",
+        "write_failed": "This row could not be saved.",
+        "unknown": "Not a valid value."
+      },
+      "status": {
+        "uploaded": "Awaiting columns",
+        "validated": "Checked",
+        "importing": "Importing",
+        "completed": "Completed",
+        "failed": "Not completed",
+        "cancelled": "Cancelled"
+      },
+      "choose": {
+        "title": "What do you want to import?",
+        "lead": "Download the template to see the columns and allowed values, or use your own file: its columns are matched for you.",
+        "none": "Your role cannot import any kind of record.",
+        "columns": "{n} columns, {required} required",
+        "start": "Start",
+        "template": "Download template"
+      },
+      "upload": {
+        "title": "{type} file",
+        "drop": "Drop the file here or choose it",
+        "reading": "Reading the file…",
+        "hint": "Excel (xlsx) or CSV, up to {max} MB, with the headings in the first row.",
+        "rejected": {
+          "extension": "This kind of file is not accepted. Use xlsx or csv.",
+          "content": "The file's content does not match its extension.",
+          "size": "The file is larger than {max} MB."
+        }
+      },
+      "map": {
+        "title": "Which column is which?",
+        "lead": "{file} — {rows} rows. What we recognised is matched; check the rest.",
+        "required": "Required",
+        "skip": "— not imported —",
+        "column": "Column {n}",
+        "sample": "Value in the first row",
+        "missing": "Match the required fields: {fields}.",
+        "duplicate": "One column is matched to more than one field.",
+        "preview": "First {n} rows of the file"
+      },
+      "options": {
+        "existing": "Existing records",
+        "skip": "Skip them",
+        "update": "Update them",
+        "mode": "Rows with problems",
+        "validOnly": "Import the valid ones",
+        "allOrNothing": "All or nothing"
+      },
+      "result": {
+        "checkedTitle": "What the check found",
+        "doneTitle": {
+          "completed": "Import complete",
+          "failed": "Nothing was imported",
+          "cancelled": "Import cancelled",
+          "importing": "Importing",
+          "uploaded": "Awaiting columns",
+          "validated": "Checked"
+        },
+        "total": "Rows",
+        "valid": "Valid",
+        "created": "Added",
+        "updated": "Updated",
+        "skipped": "Already there",
+        "failed": "With problems",
+        "allOrNothing": "You chose \"all or nothing\": nothing will be imported while the file has a problem.",
+        "problems": "Problems ({n})",
+        "report": "Download the problem report",
+        "row": "Row",
+        "field": "Field",
+        "problem": "Problem",
+        "value": "Value",
+        "open": "Open {type}"
+      },
+      "actions": {
+        "back": "Other kinds",
+        "cancel": "Cancel",
+        "check": "Check the file",
+        "backToMap": "Change the columns",
+        "commit": "Import {n} rows",
+        "another": "Another import"
+      },
+      "history": {
+        "title": "Earlier imports",
+        "counts": "{created} added, {updated} updated, {failed} with problems",
+        "resume": "Resume",
+        "view": "View"
+      },
+      "toasts": {
+        "done": "{n} records imported.",
+        "failed": "The import did not complete, and nothing from it was saved."
+      }
+    },
+    "exports": {
+      "title": "Export centre",
+      "subtitle": "Export any list you can see to Excel or CSV. Files are kept for {hours} hours, then removed.",
+      "stats": {
+        "lists": "Lists available",
+        "files": "My files",
+        "ready": "Ready to download",
+        "rows": "Rows exported"
+      },
+      "types": {
+        "users": "Accounts",
+        "students": "Students",
+        "instructors": "Instructors",
+        "courses": "Courses",
+        "rooms": "Rooms",
+        "audit_logs": "Audit trail"
+      },
+      "new": {
+        "title": "New file",
+        "none": "Your role cannot export any list.",
+        "format": "Format",
+        "action": "Export and download"
+      },
+      "filters": {
+        "any": "All",
+        "department_id": "Department",
+        "faculty_id": "Faculty",
+        "status": "Status",
+        "study_status": "Study status",
+        "year_level": "Year",
+        "role_id": "Role",
+        "specialization_id": "Specialization",
+        "type": "Type",
+        "from": "From",
+        "to": "To"
+      },
+      "values": {
+        "status": {
+          "active": "Active",
+          "inactive": "Inactive",
+          "locked": "Locked",
+          "suspended": "Suspended"
+        },
+        "study_status": {
+          "regular": "Regular",
+          "suspended": "Suspended",
+          "graduated": "Graduated"
+        },
+        "room_type": {
+          "class": "Classroom",
+          "lab": "Lab",
+          "hall": "Hall"
+        },
+        "room_status": {
+          "available": "Available",
+          "maintenance": "Under maintenance",
+          "unavailable": "Unavailable"
+        }
+      },
+      "status": {
+        "queued": "Queued",
+        "processing": "Preparing",
+        "ready": "Ready",
+        "failed": "Failed",
+        "expired": "Expired"
+      },
+      "list": {
+        "title": "My files",
+        "refresh": "Refresh",
+        "empty": "You have not exported anything yet.",
+        "rows": "{n} rows",
+        "filtered": "{n} filters",
+        "expires": "Removed {at}",
+        "download": "Download",
+        "delete": "Delete"
+      },
+      "toasts": {
+        "ready": "The file is ready: {n} rows."
+      }
+    },
+    "maintenancePage": {
+      "title": "Down for maintenance",
+      "defaultMessage": "We're improving the system and will be back shortly. Thank you for your patience.",
+      "backAt": "Expected back {at}",
+      "remainingMinutes": "in {m} min",
+      "remainingHours": "in {h} h {m} min",
+      "autoCheck": "We check every 30 seconds and take you back automatically.",
+      "checking": "Checking…",
+      "retry": "Check now"
+    },
+    "banner": {
+      "scheduled": "Maintenance scheduled for {at}",
+      "active": "Maintenance mode is on",
+      "activeDetail": "Only people who manage settings can use the system now",
+      "until": "until {at}",
+      "manage": "Manage",
+      "dismiss": "Dismiss"
+    },
+    "integrations": {
+      "title": "Integrations",
+      "subtitle": "The keys other systems call in with, and the servers this one calls out to.",
+      "refresh": "Refresh",
+      "forbidden": "You do not have permission to manage integrations.",
+      "loadFailed": "Integrations could not be loaded just now.",
+      "saved": "The integration was saved.",
+      "saveFailed": "It could not be saved. Fill in the required fields and try again.",
+      "save": "Save",
+      "driver": "How it connects",
+      "enabled": "In use",
+      "secretKept": "stored — leave empty to keep it",
+      "stats": {
+        "keys": "Usable keys",
+        "connected": "Integrations in use",
+        "failing": "Failing tests"
+      },
+      "drivers": {
+        "smtp": "SMTP",
+        "log": "Write to the log",
+        "http": "HTTP",
+        "push": "Pushed by the device"
+      },
+      "scopes": {
+        "attendancePush": "Push attendance",
+        "scheduleRead": "Read the timetable",
+        "lookupsRead": "Read reference data"
+      },
+      "fields": {
+        "host": "Host",
+        "port": "Port",
+        "username": "Username",
+        "password": "Password",
+        "encryption": "Encryption",
+        "from_address": "From address",
+        "from_name": "From name",
+        "endpoint": "Endpoint",
+        "sender": "Sender",
+        "token": "Token",
+        "device_ids": "Device ids",
+        "shared_secret": "Shared secret"
+      },
+      "kinds": {
+        "mail": {
+          "title": "Mail",
+          "lead": "The server the system sends its e-mail through."
+        },
+        "sms": {
+          "title": "Text messages",
+          "lead": "The gateway text messages are sent through."
+        },
+        "biometric": {
+          "title": "Fingerprint readers",
+          "lead": "The devices that push attendance in."
+        }
+      },
+      "results": {
+        "ok": "It answered",
+        "failed": "It did not answer",
+        "unverified": "The settings are complete"
+      },
+      "test": {
+        "action": "Test the connection",
+        "failed": "The test could not be run."
+      },
+      "keys": {
+        "title": "Keys",
+        "lead": "One key per outside system, with only the scopes it needs. A key is shown once, when it is made.",
+        "name": "Name",
+        "namePlaceholder": "Door readers, say",
+        "scopes": "Scopes",
+        "expires": "Expires on (optional)",
+        "addresses": "Allowed addresses (optional)",
+        "addressesPlaceholder": "203.0.113.7, 198.51.100.4",
+        "make": "Make a key",
+        "made": "The key was made.",
+        "makeFailed": "The key could not be made.",
+        "empty": "No keys yet.",
+        "onceTitle": "Key “{name}” — copy it now",
+        "onceText": "This is the only time it is shown. It cannot be recovered later; it can only be revoked and replaced.",
+        "copy": "Copy",
+        "copied": "Copied",
+        "dismiss": "Hide it",
+        "revoke": "Revoke",
+        "revoked": "The key was revoked.",
+        "revokeFailed": "The key could not be revoked.",
+        "lastUsed": "last used {when}",
+        "neverUsed": "never used",
+        "expiresOn": "expires {when}",
+        "revokedOn": "revoked {when}"
+      }
+    }
+  }
+}
