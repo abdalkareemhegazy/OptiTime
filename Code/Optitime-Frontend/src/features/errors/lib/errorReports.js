@@ -7,7 +7,7 @@
 const KEY = 'optitime.lastError'
 
 /** A short reference such as "E-7K3Q-92XD", easy to read over the phone. */
-export function newReference() {
+function newReference() {
   const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
   const pick = (n) =>
     Array.from({ length: n }, () => alphabet[Math.floor(Math.random() * alphabet.length)]).join('')
