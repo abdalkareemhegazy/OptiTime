@@ -2,7 +2,10 @@ import { getApiBaseUrl } from '@/api/config'
 import i18n from '@/i18n'
 import { deviceLabel } from '@/lib/deviceLabel'
 import { getStoredToken } from '@/lib/authSession'
-import { useLoadingStore } from '@/store/loading.store'
+import { ref } from 'vue'
+
+/** How many requests a person is waiting for (`skipLoading` ones are not among them). */
+export const requestsRunning = ref(0)
 
 /**
  * What the app does when the server says the session cannot go on as it is.
@@ -29,6 +32,13 @@ export function registerSecurityHandlers(handlers) {
   Object.assign(securityHandlers, handlers)
 }
 
+const savedListeners = []
+
+/** Calls back with the address after anything the server has accepted a change to. */
+export function onSaved(listener) {
+  savedListeners.push(listener)
+}
+
 function currentLocale() {
   const locale = i18n.global.locale
   const value = typeof locale === 'string' ? locale : locale?.value
@@ -41,11 +51,6 @@ function currentLocale() {
  * @returns {Promise<Response>}
  */
 export async function apiFetch(path, options = {}) {
-  const loadingStore = useLoadingStore()
-  const shouldTrackLoading = options.skipLoading !== true
-  if (shouldTrackLoading) {
-    loadingStore.beginRequest()
-  }
   const base = getApiBaseUrl().replace(/\/+$/, '')
   let normalizedPath = path.startsWith('/') ? path : `/${path}`
   // Base already ends with /api; strip a duplicate /api prefix from the path (avoids /api/api/... → 404).
@@ -69,9 +74,8 @@ export async function apiFetch(path, options = {}) {
     headers.set('X-Device-Name', deviceLabel())
   }
 
-  const { json: jsonBody, ...rest } = options
+  const { json: jsonBody, skipLoading = false, ...rest } = options
   // Client-only options; fetch must not receive them.
-  delete rest.skipLoading
   delete rest.skipAuthRedirect
   delete rest.skipStepUp
   delete rest.skipMaintenance
@@ -88,16 +92,12 @@ export async function apiFetch(path, options = {}) {
     headers.set('Authorization', `Bearer ${token}`)
   }
 
+  if (!skipLoading) requestsRunning.value += 1
   try {
-    return await fetch(url, {
-      ...rest,
-      headers,
-      body,
-    })
+    // What is worth keeping is kept by `api/fresh.js`, in this tab: never on the disk.
+    return await fetch(url, { cache: 'no-store', ...rest, headers, body })
   } finally {
-    if (shouldTrackLoading) {
-      loadingStore.endRequest()
-    }
+    if (!skipLoading) requestsRunning.value -= 1
   }
 }
 
@@ -138,14 +138,35 @@ async function handleSecurityRefusal(status, data, options, hadToken) {
   return false
 }
 
+/** The changes on their way, by what each asks for. */
+const changing = new Map()
+
 /**
+ * Asks, and reads the answer as JSON. A change still on its way is not sent a
+ * second time (a double click): whoever asks again shares its answer.
+ *
  * @param {string} path
  * @param {RequestInit & { json?: unknown, skipLoading?: boolean, skipAuthRedirect?: boolean, skipStepUp?: boolean }} options
- * @returns {Promise<{ data: unknown, response: Response }>}
+ * @returns {Promise<{ data: unknown, response: Response, size?: number }>}
  */
-export async function apiJson(path, options = {}) {
+export function apiJson(path, options = {}) {
+  if (!options.method || options.method === 'GET' || options.body) return askJson(path, options)
+
+  const what = `${options.method} ${path} ${JSON.stringify(options.json)}`
+  if (!changing.has(what)) {
+    changing.set(
+      what,
+      askJson(path, options).finally(() => changing.delete(what)),
+    )
+  }
+  return changing.get(what)
+}
+
+async function askJson(path, options) {
   const hadToken = Boolean(options.token ?? getStoredToken())
   const response = await apiFetch(path, options)
+  // Asked with the mark of what it already has (`If-None-Match`): nothing changed.
+  if (response.status === 304) return { data: null, response }
 
   const text = await response.text()
   let data = null
@@ -161,12 +182,15 @@ export async function apiJson(path, options = {}) {
     const retry = await handleSecurityRefusal(response.status, data, options, hadToken)
     if (retry) {
       // Once only: a second refusal is reported rather than asked again.
-      return apiJson(path, { ...options, skipStepUp: true })
+      return askJson(path, { ...options, skipStepUp: true })
     }
     throw requestError(response, data)
   }
 
-  return { data, response }
+  if (options.method && options.method !== 'GET') {
+    for (const listener of savedListeners) listener(path)
+  }
+  return { data, response, size: text.length }
 }
 
 function requestError(response, data) {
