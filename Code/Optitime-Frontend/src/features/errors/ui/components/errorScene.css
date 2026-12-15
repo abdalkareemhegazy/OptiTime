@@ -1,0 +1,222 @@
+/* A page that cannot be shown: a sheet on the desk, and the small parts its pages add. */
+
+.scene {
+  --tone: var(--ot-brand-700);
+  --tone-wash: var(--ot-brand-50);
+
+  display: grid;
+  place-items: center;
+  min-block-size: 100vh;
+  min-block-size: 100svh;
+  padding: var(--ot-s-4);
+}
+
+.scene.is-warning {
+  --tone: var(--ot-warning);
+  --tone-wash: var(--ot-warning-wash);
+}
+
+.scene.is-danger {
+  --tone: var(--ot-danger);
+  --tone-wash: var(--ot-danger-wash);
+}
+
+.scene.is-info {
+  --tone: var(--ot-info);
+  --tone-wash: var(--ot-info-wash);
+}
+
+.scene__sheet {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  gap: var(--ot-s-5);
+  inline-size: min(100%, 560px);
+  padding: var(--ot-s-5) var(--ot-s-8) var(--ot-s-8);
+  border: 1px solid var(--ot-border);
+  border-radius: var(--ot-r-xl);
+  background: var(--ot-surface);
+  box-shadow: var(--ot-shadow-lg);
+  text-align: center;
+  animation: ot-rise var(--ot-d-stage) var(--ot-ease-out) both;
+}
+
+.scene__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ot-s-3);
+  inline-size: 100%;
+}
+
+.scene__home {
+  color: inherit;
+  text-decoration: none;
+}
+
+.scene__cells {
+  display: flex;
+  justify-content: center;
+  gap: var(--ot-s-2);
+  margin-block: var(--ot-s-4) var(--ot-s-1);
+}
+
+.scene__cell {
+  display: grid;
+  place-items: center;
+  inline-size: 84px;
+  block-size: 92px;
+  border: 1px solid color-mix(in srgb, var(--tone) 22%, transparent);
+  border-block-start: var(--ot-rule) solid var(--tone);
+  border-radius: var(--ot-r-sm);
+  background: var(--tone-wash);
+  font: 700 var(--ot-t-3xl) / 1 var(--ot-font-en);
+  color: var(--tone);
+  animation: ot-land var(--ot-d-stage) var(--ot-ease-spring) both;
+  animation-delay: calc(var(--ot-d-base) + var(--i) * 2 * var(--ot-stagger));
+}
+
+.scene__words {
+  display: grid;
+  gap: var(--ot-s-2);
+}
+
+.scene__words > * {
+  margin: 0;
+}
+
+.scene__eyebrow {
+  font-size: var(--ot-t-sm);
+  font-weight: 600;
+  color: var(--tone);
+}
+
+.scene__title {
+  font-family: var(--ot-font-display);
+  font-size: var(--ot-t-xl);
+  font-weight: 700;
+  line-height: var(--ot-lh-tight);
+  text-wrap: balance;
+}
+
+.scene__message {
+  max-inline-size: 48ch;
+  color: var(--ot-text-muted);
+  white-space: pre-line;
+  text-wrap: pretty;
+}
+
+.scene__details {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--ot-s-3);
+  inline-size: 100%;
+  font-size: var(--ot-t-sm);
+  color: var(--ot-text-muted);
+}
+
+.scene__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--ot-s-2);
+}
+
+.scene__support {
+  margin: 0;
+  font-size: var(--ot-t-xs);
+  color: var(--ot-text-faint);
+}
+
+.scene__support a {
+  font-size: inherit;
+}
+
+/* One fact on a line: the address asked for, the error's number, when it is back. */
+.scene__fact {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ot-s-1) var(--ot-s-3);
+  margin: 0;
+  padding: var(--ot-s-2) var(--ot-s-4);
+  border-radius: var(--ot-r-md);
+  background: var(--ot-surface-3);
+}
+
+.scene__fact code {
+  max-inline-size: 100%;
+  overflow: hidden;
+  font: 600 var(--ot-t-xs) / var(--ot-lh-base) var(--ot-font-en);
+  color: var(--ot-text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.scene__fact strong {
+  font-weight: 600;
+  color: var(--ot-text);
+}
+
+/* It asks again by itself: a dot beside when. */
+.scene__wait {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ot-s-2);
+  margin: 0;
+  font-size: var(--ot-t-xs);
+  color: var(--ot-text-faint);
+}
+
+.scene__wait::before {
+  content: '';
+  inline-size: 8px;
+  block-size: 8px;
+  border-radius: 50%;
+  background: var(--tone);
+}
+
+.scene__wait.is-busy::before {
+  animation: ot-blink 0.9s var(--ot-ease) infinite;
+}
+
+.scene__roles {
+  display: grid;
+  justify-items: center;
+  gap: var(--ot-s-2);
+  padding: var(--ot-s-4);
+  border: 1px dashed var(--ot-border-strong);
+  border-radius: var(--ot-r-md);
+}
+
+.scene__roles > p {
+  margin: 0;
+}
+
+@media (max-width: 560px) {
+  .scene__sheet {
+    padding: var(--ot-s-4) var(--ot-s-4) var(--ot-s-6);
+  }
+
+  .scene__cell {
+    inline-size: 72px;
+    block-size: 80px;
+  }
+
+  .scene__title {
+    font-size: var(--ot-t-lg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scene__sheet,
+  .scene__cell {
+    animation-name: ot-fade;
+  }
+
+  .scene__wait.is-busy::before {
+    animation: none;
+  }
+}

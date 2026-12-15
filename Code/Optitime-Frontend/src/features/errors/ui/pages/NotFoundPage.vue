@@ -4,27 +4,20 @@
     :eyebrow="t('errorPages.notFound.eyebrow')"
     :message="t('errorPages.notFound.message')"
     :title="t('errorPages.notFound.title')"
-    tone="violet"
   >
     <template v-if="missingPath" #details>
-      <div class="ep-path">
-        <span class="ep-path__label">{{ t('errorPages.notFound.asked') }}</span>
-        <code dir="ltr">{{ missingPath }}</code>
-      </div>
+      <p class="scene__fact">
+        {{ t('errorPages.notFound.asked') }} <code dir="ltr">{{ missingPath }}</code>
+      </p>
     </template>
 
     <template #actions>
-      <AppActionButton
-        v-if="canGoBack"
-        icon="bi bi-arrow-counterclockwise"
-        variant="ghost"
-        @click="goBack"
-      >
+      <AppButton v-if="canGoBack" icon="bi bi-arrow-counterclockwise" @click="goBack">
         {{ t('errorPages.actions.back') }}
-      </AppActionButton>
-      <AppActionButton :icon="homeIcon" variant="primary" @click="goHome">
+      </AppButton>
+      <AppButton :icon="homeIcon" variant="primary" @click="goHome">
         {{ homeLabel }}
-      </AppActionButton>
+      </AppButton>
     </template>
   </ErrorScene>
 </template>
@@ -33,10 +26,9 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
-import AppActionButton from '@/components/common/AppActionButton.vue'
+import AppButton from '@/components/common/AppButton.vue'
 import ErrorScene from '@/features/errors/ui/components/ErrorScene.vue'
 import { useAuthStore } from '@/store/auth.store'
-import './errorPages.css'
 
 const { t } = useI18n()
 const route = useRoute()

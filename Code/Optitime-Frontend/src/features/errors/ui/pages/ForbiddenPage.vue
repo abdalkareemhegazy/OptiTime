@@ -4,52 +4,37 @@
     :eyebrow="t('errorPages.forbidden.eyebrow')"
     :message="message"
     :title="t('errorPages.forbidden.title')"
-    tone="amber"
+    tone="warning"
   >
     <template #details>
-      <div v-if="fromPath" class="ep-path">
-        <span class="ep-path__label">{{ t('errorPages.forbidden.asked') }}</span>
-        <code dir="ltr">{{ fromPath }}</code>
-      </div>
+      <p v-if="fromPath" class="scene__fact">
+        {{ t('errorPages.forbidden.asked') }} <code dir="ltr">{{ fromPath }}</code>
+      </p>
 
       <!-- Another role this account holds does open the page -->
-      <div v-if="otherRoles.length" class="ep-roles">
-        <p class="ep-roles__lead">{{ t('errorPages.forbidden.switchLead') }}</p>
-        <div class="ep-roles__list">
-          <button
-            v-for="role in otherRoles"
-            :key="role.key"
-            type="button"
-            class="ep-role"
-            @click="switchTo(role)"
-          >
-            <span class="ep-role__dot" :style="{ background: role.color || '#6d5efc' }"></span>
-            {{ t('errorPages.forbidden.switchTo', { role: roleName(role) }) }}
-          </button>
-        </div>
+      <div v-if="otherRoles.length" class="scene__roles">
+        <p>{{ t('errorPages.forbidden.switchLead') }}</p>
+        <AppButton
+          v-for="role in otherRoles"
+          :key="role.key"
+          icon="bi bi-person-badge"
+          @click="switchTo(role)"
+        >
+          {{ t('errorPages.forbidden.switchTo', { role: roleName(role) }) }}
+        </AppButton>
       </div>
     </template>
 
     <template #actions>
-      <AppActionButton
-        v-if="canGoBack"
-        icon="bi bi-arrow-counterclockwise"
-        variant="ghost"
-        @click="router.back()"
-      >
+      <AppButton v-if="canGoBack" icon="bi bi-arrow-counterclockwise" @click="router.back()">
         {{ t('errorPages.actions.back') }}
-      </AppActionButton>
-      <AppActionButton
-        v-if="authStore.user"
-        icon="bi bi-grid-1x2"
-        variant="primary"
-        @click="goHome"
-      >
+      </AppButton>
+      <AppButton v-if="authStore.user" icon="bi bi-grid-1x2" variant="primary" @click="goHome">
         {{ t('errorPages.actions.dashboard') }}
-      </AppActionButton>
-      <AppActionButton v-else icon="bi bi-box-arrow-in-right" variant="primary" @click="signIn">
+      </AppButton>
+      <AppButton v-else icon="bi bi-box-arrow-in-right" variant="primary" @click="signIn">
         {{ t('errorPages.actions.signIn') }}
-      </AppActionButton>
+      </AppButton>
     </template>
   </ErrorScene>
 </template>
@@ -59,11 +44,10 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { useToast } from 'vue-toastification'
-import AppActionButton from '@/components/common/AppActionButton.vue'
+import AppButton from '@/components/common/AppButton.vue'
 import ErrorScene from '@/features/errors/ui/components/ErrorScene.vue'
 import { roleName } from '@/lib/roleLabels'
 import { useAuthStore } from '@/store/auth.store'
-import './errorPages.css'
 
 const { t } = useI18n()
 const route = useRoute()
