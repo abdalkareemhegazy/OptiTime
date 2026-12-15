@@ -5,18 +5,15 @@
          colors="true"
 >
     <testsuites>
-        <testsuite name="Unit">
-            <directory suffix="Test.php">./tests/Unit</directory>
-        </testsuite>
         <testsuite name="Feature">
             <directory suffix="Test.php">./tests/Feature</directory>
         </testsuite>
     </testsuites>
-    <coverage>
+    <source>
         <include>
             <directory suffix=".php">./app</directory>
         </include>
-    </coverage>
+    </source>
     <php>
         <env name="APP_ENV" value="testing"/>
         <env name="ADMIN_EMAIL" value="admin@optitime.local"/>
@@ -39,11 +36,31 @@
         <env name="STUDENT_PASSWORD" value="testing-student-pass"/>
         <env name="BCRYPT_ROUNDS" value="4"/>
         <env name="CACHE_DRIVER" value="array"/>
-        <env name="DB_CONNECTION" value="sqlite"/>
-        <env name="DB_DATABASE" value=":memory:"/>
-        <env name="MAIL_MAILER" value="array"/>
-        <env name="QUEUE_CONNECTION" value="sync"/>
+        <env name="OPTITIME_REMEMBER_ANSWERS" value="false"/>
+        <!-- Forced, and set on $_SERVER too, which Laravel reads first: a
+             DB_CONNECTION or DB_DATABASE already in the shell (a container's
+             environment, a script that points artisan at another database)
+             would otherwise win, and the first test would wipe that database.
+             Mail and queues likewise never leave the test run. -->
+        <env name="DB_CONNECTION" value="sqlite" force="true"/>
+        <env name="DB_DATABASE" value=":memory:" force="true"/>
+        <env name="MAIL_MAILER" value="array" force="true"/>
+        <env name="QUEUE_CONNECTION" value="sync" force="true"/>
+        <server name="DB_CONNECTION" value="sqlite"/>
+        <server name="DB_DATABASE" value=":memory:"/>
+        <server name="MAIL_MAILER" value="array"/>
+        <server name="QUEUE_CONNECTION" value="sync"/>
+        <!-- Pushes never leave the test run either: with a working Firebase
+             key in the operator's .env, a test that notifies a registered
+             browser would send a real push. -->
+        <env name="FIREBASE_PROJECT_ID" value="" force="true"/>
+        <env name="FIREBASE_SERVICE_ACCOUNT_PATH" value="" force="true"/>
+        <server name="FIREBASE_PROJECT_ID" value=""/>
+        <server name="FIREBASE_SERVICE_ACCOUNT_PATH" value=""/>
         <env name="SESSION_DRIVER" value="array"/>
         <env name="TELESCOPE_ENABLED" value="false"/>
+        <!-- The term's life (two whole-term generations) is tested on its own,
+             not by every test that seeds everything. -->
+        <env name="OPTITIME_SEED_TERM_LIFE" value="false" force="true"/>
     </php>
 </phpunit>

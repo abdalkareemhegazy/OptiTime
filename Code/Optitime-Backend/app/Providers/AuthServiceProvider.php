@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Models\AccessToken;
+use App\Services\System\SettingsService;
 use Illuminate\Foundation\Support\Providers\AuthServiceProvider as ServiceProvider;
 use Laravel\Sanctum\Sanctum;
 
@@ -24,7 +25,7 @@ class AuthServiceProvider extends ServiceProvider
                 return false;
             }
 
-            $idleDays = (int) \App\Services\System\SettingsService::value('security.session_idle_days');
+            $idleDays = (int) SettingsService::value('security.session_idle_days');
             if ($idleDays <= 0) {
                 return true;
             }
