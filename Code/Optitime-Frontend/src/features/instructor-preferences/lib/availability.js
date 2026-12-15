@@ -1,43 +1,78 @@
 /**
- * When a teacher can be scheduled, and what stops a grid from being saved.
+ * A teacher's week for a term (Phase 6, step 2), as the page reasons about it.
  *
- * A slot is in one of three states, and the absence of a cell is itself an
- * answer: nothing said means the generator may place a lecture there. Only the
- * two spoken states are stored, which is why an empty grid and a grid full of
- * "free" look the same to the server.
+ * A step of the week is open, preferred or closed. Only the two spoken states
+ * are stored: a step with no cell is open, and the generator may place a
+ * lecture there. A preferred step is one the generator leans to; a closed one
+ * it never uses, and it can say why — a reason from the list, and a few
+ * words. The week is saved whole, as a draft, and handed in when it is done.
  *
- * The old page validated a draft by returning null from any of roughly a dozen
- * branches, and showed one sentence for all of them — a teacher could not tell
- * whether they had exceeded their hours, closed too much of a day, or strayed
- * outside the teaching window. Every rule here answers with its own reason.
+ * Every rule here answers with its own reason, so the page can say what is
+ * wrong rather than "invalid".
  */
 
-const KEY = 'pages.instructorSelfAvailability'
+import { createDefaultConstraintsSettings } from '@/features/constraints/model/constants/defaultConstraints'
+import { hoursOf, toMinutes, toTime } from '@/lib/clock'
 
-/** Nothing said, wanted, or ruled out. */
-export const STATES = Object.freeze(['free', 'preferred', 'unavailable'])
+export const KEY = 'pages.instructorSelfAvailability'
 
 export const DAYS = Object.freeze(['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'])
 
-/** Clicking a slot walks it round the three states. */
-export function nextState(state) {
-  if (state === 'free') return 'preferred'
-  if (state === 'preferred') return 'unavailable'
-  return 'free'
+/** Why a time is closed (the server sends the same list). */
+export const REASONS = Object.freeze([
+  'teaching_elsewhere',
+  'administrative',
+  'research',
+  'professional',
+  'study',
+  'personal',
+  'health',
+  'travel',
+  'other',
+])
+
+export const LIMITS = Object.freeze({ reason: 150, notes: 500 })
+
+/* ---- The grid the week is drawn on ------------------------------------------------- */
+
+function normalizeTime(value) {
+  const text = String(value ?? '').trim()
+  return /^\d{2}:\d{2}/.test(text) ? text.slice(0, 5) : text
 }
 
-export function toMinutes(value) {
-  const match = /^(\d{1,2}):(\d{2})$/.exec(String(value ?? '').trim())
-  if (!match) return NaN
-  const hours = Number(match[1])
-  const minutes = Number(match[2])
-  if (hours > 23 || minutes > 59) return NaN
-  return hours * 60 + minutes
+function defaultGridContext() {
+  const d = createDefaultConstraintsSettings()
+  return {
+    day_start: d.day_start,
+    day_end: d.day_end,
+    step_minutes: d.step_minutes,
+    gap_minutes: d.gap_minutes,
+    max_daily_lectures: d.max_daily_lectures,
+    study_days: d.study_days.map((x) => ({ ...x })),
+    break_times: d.break_times.map((x) => ({ ...x })),
+  }
 }
 
-export function toTime(minutes) {
-  const safe = Math.max(0, Math.round(minutes))
-  return `${String(Math.floor(safe / 60)).padStart(2, '0')}:${String(safe % 60).padStart(2, '0')}`
+/** The scheduling rules' week, as the API sends it. */
+export function mapGridContext(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return defaultGridContext()
+  return {
+    day_start: normalizeTime(raw.day_start) || '08:00',
+    day_end: normalizeTime(raw.day_end) || '16:00',
+    step_minutes: Number(raw.step_minutes) || 30,
+    gap_minutes: Math.max(0, Number(raw.gap_minutes) || 0),
+    max_daily_lectures: Number(raw.max_daily_lectures) || 4,
+    study_days: (Array.isArray(raw.study_days) ? raw.study_days : []).map((r) => ({
+      value: String(r?.value ?? '').trim(),
+      enabled: Boolean(r?.enabled),
+    })),
+    break_times: (Array.isArray(raw.break_times) ? raw.break_times : []).map((r) => ({
+      key: String(r?.key ?? '').trim() || 'break',
+      start: normalizeTime(r?.start),
+      end: normalizeTime(r?.end),
+      enabled: Boolean(r?.enabled),
+    })),
+  }
 }
 
 function overlaps(startA, endA, startB, endB) {
@@ -45,17 +80,15 @@ function overlaps(startA, endA, startB, endB) {
 }
 
 /**
- * The week the scheduling rules make: the days that are taught, and the times
- * of one day a lecture may start at, with the breaks marked.
- *
- * A cell is one step of the grid, not one lecture: lectures have no standard
- * length any more, so a teacher marks the parts of the day they are free
- * rather than the lectures they would take.
+ * The week the scheduling rules make: the days that are taught, and the steps
+ * of one day, the breaks marked. A cell is one step of the grid, not one
+ * lecture: lectures have no standard length, so a teacher marks the parts of
+ * the day they are free rather than the lectures they would take.
  */
 export function buildGrid(context) {
   const from = toMinutes(context?.day_start ?? '08:00')
   const to = toMinutes(context?.day_end ?? '16:00')
-  const slot = Number(context?.step_minutes) || 30
+  const step = Number(context?.step_minutes) || 30
   const gap = Math.max(0, Number(context?.gap_minutes) || 0)
 
   const days = (Array.isArray(context?.study_days) ? context.study_days : [])
@@ -68,12 +101,14 @@ export function buildGrid(context) {
     .filter(([start, end]) => Number.isFinite(start) && Number.isFinite(end) && end > start)
 
   const slots = []
-  if (Number.isFinite(from) && Number.isFinite(to) && slot > 0) {
-    for (let start = from; start + slot <= to; start += slot + gap) {
-      const end = start + slot
+  if (Number.isFinite(from) && Number.isFinite(to) && step > 0) {
+    for (let start = from; start + step <= to; start += step + gap) {
+      const end = start + step
       slots.push({
+        index: slots.length,
         start: toTime(start),
         end: toTime(end),
+        minutes: step,
         blocked: breaks.some(([breakStart, breakEnd]) =>
           overlaps(start, end, breakStart, breakEnd),
         ),
@@ -81,15 +116,23 @@ export function buildGrid(context) {
     }
   }
 
+  const openSlots = slots.filter((item) => !item.blocked)
+  const orderedDays = DAYS.filter((day) => days.includes(day))
   return {
-    days: DAYS.filter((day) => days.includes(day)),
+    days: orderedDays,
     slots,
-    openSlots: slots.filter((item) => !item.blocked),
-    stepMinutes: slot,
-    maxDailyLectures: Number(context?.max_daily_lectures) || 0,
+    openSlots,
+    stepMinutes: step,
+    weekMinutes: openSlots.length * step * orderedDays.length,
     dayStart: context?.day_start ?? '08:00',
     dayEnd: context?.day_end ?? '16:00',
   }
+}
+
+/* ---- The cells ------------------------------------------------------------------------ */
+
+export function cellKey(day, start) {
+  return `${day}|${start}`
 }
 
 /** The saved cells, keyed so the grid can look one up in a step. */
@@ -97,135 +140,297 @@ export function toCellMap(cells) {
   const map = new Map()
   for (const cell of Array.isArray(cells) ? cells : []) {
     const day = String(cell?.day ?? cell?.day_value ?? '').trim()
-    const start = String(cell?.start ?? cell?.start_time ?? '').slice(0, 5)
-    const end = String(cell?.end ?? cell?.end_time ?? '').slice(0, 5)
+    const start = normalizeTime(cell?.start ?? cell?.start_time)
+    const end = normalizeTime(cell?.end ?? cell?.end_time)
     if (!day || !start || !end) continue
-    const status =
-      String(cell?.status ?? 'preferred') === 'unavailable' ? 'unavailable' : 'preferred'
-    map.set(`${day}|${start}`, { day, start, end, status, id: cell?.id ? String(cell.id) : '' })
+    const status = cell?.status === 'unavailable' ? 'unavailable' : 'preferred'
+    map.set(cellKey(day, start), {
+      day,
+      start,
+      end,
+      status,
+      reason_code: status === 'unavailable' ? (cell?.reason_code ?? null) : null,
+      reason: status === 'unavailable' ? (cell?.reason ?? null) : null,
+    })
   }
   return map
 }
 
-export function stateAt(cellMap, day, start) {
-  return cellMap.get(`${day}|${start}`)?.status ?? 'free'
+/**
+ * A saved week laid on the grid as it is drawn now. A week saved under other
+ * scheduling rules (an hour-long step, before the grid went to half hours)
+ * would otherwise show only the first half of each closed hour as closed.
+ * Each step takes what the saved week says of the time it covers: closed if
+ * any closed time touches it, else preferred if a preferred time does. What
+ * no longer falls on a taught day, inside the day or outside a break is
+ * counted, and left out.
+ *
+ * @returns {{ map: Map, dropped: number }}
+ */
+export function fitToGrid(map, grid) {
+  const fitted = new Map()
+  const byDay = new Map()
+  for (const cell of map.values()) {
+    if (!byDay.has(cell.day)) byDay.set(cell.day, [])
+    byDay.get(cell.day).push({ ...cell, from: toMinutes(cell.start), to: toMinutes(cell.end) })
+  }
+  const used = new Set()
+  for (const day of grid.days) {
+    const cells = byDay.get(day) ?? []
+    for (const slot of grid.openSlots) {
+      const from = toMinutes(slot.start)
+      const to = toMinutes(slot.end)
+      const touching = cells.filter((cell) => cell.from < to && cell.to > from)
+      if (!touching.length) continue
+      touching.forEach((cell) => used.add(cellKey(cell.day, cell.start)))
+      const closed = touching.find((cell) => cell.status === 'unavailable')
+      const chosen = closed ?? touching[0]
+      fitted.set(cellKey(day, slot.start), {
+        day,
+        start: slot.start,
+        end: slot.end,
+        status: chosen.status,
+        reason_code: closed ? (closed.reason_code ?? null) : null,
+        reason: closed ? (closed.reason ?? null) : null,
+      })
+    }
+  }
+  return { map: fitted, dropped: [...map.keys()].filter((key) => !used.has(key)).length }
 }
 
-/** The draft as a flat list of the two spoken states, ready to be saved. */
-export function toCellList(cellMap) {
-  return [...cellMap.values()].map(({ day, start, end, status, id }) => ({
-    ...(id ? { id } : {}),
-    day,
-    start,
-    end,
-    status,
-  }))
+export function stateAt(map, day, start) {
+  return map.get(cellKey(day, start))?.status ?? 'open'
 }
 
 /**
- * What the week adds up to: how much is open to be scheduled, and how many
- * hours that is against the teacher's own agreed range.
+ * One step set to a state: open removes it; closed carries the reason given.
+ * Changes the map it is handed (the caller works on a copy).
  */
-export function summarize(cellMap, grid, range = null) {
-  const cells = [...cellMap.values()]
-  const openPerWeek = grid.openSlots.length * grid.days.length
-  const unavailable = cells.filter((cell) => cell.status === 'unavailable').length
-  const preferred = cells.filter((cell) => cell.status === 'preferred').length
-  const free = Math.max(0, openPerWeek - unavailable)
-  const hours = Math.round(((free * grid.stepMinutes) / 60) * 10) / 10
+export function paint(map, day, slot, state, reason = null) {
+  const key = cellKey(day, slot.start)
+  if (state === 'open') {
+    map.delete(key)
+    return
+  }
+  const closed = state === 'unavailable'
+  const before = map.get(key)
+  map.set(key, {
+    day,
+    start: slot.start,
+    end: slot.end,
+    status: state,
+    // A closed step keeps the reason it had unless a new one is given.
+    reason_code: closed
+      ? (reason?.code ?? (before?.status === 'unavailable' ? before.reason_code : null))
+      : null,
+    reason: closed
+      ? (reason?.text ?? (before?.status === 'unavailable' ? before.reason : null))
+      : null,
+  })
+}
 
+/** The week as the API takes it, in week order. */
+export function toCellList(map) {
+  return [...map.values()]
+    .sort(
+      (a, b) =>
+        DAYS.indexOf(a.day) - DAYS.indexOf(b.day) || toMinutes(a.start) - toMinutes(b.start),
+    )
+    .map(({ day, start, end, status, reason_code, reason }) => ({
+      day,
+      start,
+      end,
+      status,
+      reason_code: status === 'unavailable' ? reason_code || null : null,
+      reason: status === 'unavailable' ? String(reason ?? '').trim() || null : null,
+    }))
+}
+
+/** The week and the note as text, to tell whether anything changed. */
+export function snapshot(map, notes) {
+  return JSON.stringify({ cells: toCellList(map), notes: String(notes ?? '').trim() })
+}
+
+/* ---- Closed times, and why -------------------------------------------------------------- */
+
+/**
+ * The closed steps run together: one block for each stretch of a day closed
+ * for the same reason, so a reason is given once for the stretch.
+ */
+export function closedBlocks(map, grid) {
+  const blocks = []
+  for (const day of grid.days) {
+    let current = null
+    for (const slot of grid.slots) {
+      const cell = map.get(cellKey(day, slot.start))
+      const closed = cell?.status === 'unavailable'
+      const same =
+        current &&
+        closed &&
+        slot.index === current.lastIndex + 1 &&
+        (cell.reason_code ?? null) === current.reason_code &&
+        (cell.reason ?? null) === current.reason
+      if (same) {
+        current.end = slot.end
+        current.lastIndex = slot.index
+        current.keys.push(cellKey(day, slot.start))
+        current.minutes += slot.minutes
+        continue
+      }
+      if (current) blocks.push(current)
+      current = closed
+        ? {
+            id: cellKey(day, slot.start),
+            day,
+            start: slot.start,
+            end: slot.end,
+            lastIndex: slot.index,
+            keys: [cellKey(day, slot.start)],
+            minutes: slot.minutes,
+            reason_code: cell.reason_code ?? null,
+            reason: cell.reason ?? null,
+          }
+        : null
+    }
+    if (current) blocks.push(current)
+  }
+  return blocks
+}
+
+/** A reason given to every step of a block (changes the map it is handed). */
+export function giveReason(map, block, code, text) {
+  for (const key of block.keys) {
+    const cell = map.get(key)
+    if (cell?.status !== 'unavailable') continue
+    map.set(key, {
+      ...cell,
+      reason_code: code || null,
+      reason: String(text ?? '').slice(0, LIMITS.reason) || null,
+    })
+  }
+}
+
+/* ---- What the week adds up to ---------------------------------------------------------- */
+
+/**
+ * The hours a lecture can be placed in, those preferred and those closed,
+ * set against what the teacher teaches this term and their agreed minimum.
+ */
+export function summarize(map, grid, load = null) {
+  const days = new Set(grid.days)
+  const open = new Set(grid.openSlots.map((slot) => slot.start))
+  let preferred = 0
+  let closed = 0
+  let unexplained = 0
+  for (const cell of map.values()) {
+    if (!days.has(cell.day) || !open.has(cell.start)) continue
+    const minutes = toMinutes(cell.end) - toMinutes(cell.start)
+    if (cell.status === 'unavailable') {
+      closed += minutes
+      if (!cell.reason_code && !String(cell.reason ?? '').trim()) unexplained += minutes
+    } else {
+      preferred += minutes
+    }
+  }
+  const openMinutes = Math.max(0, grid.weekMinutes - closed)
+  const loadHours = Number(load?.hours) || 0
+  const minHours = Number(load?.min_hours) || 0
   return {
-    openPerWeek,
-    unavailable,
-    preferred,
-    free,
-    hours,
-    range,
-    under: Boolean(range) && hours < range.min,
-    over: Boolean(range) && hours > range.max,
+    weekHours: hoursOf(grid.weekMinutes),
+    openHours: hoursOf(openMinutes),
+    preferredHours: hoursOf(preferred),
+    closedHours: hoursOf(closed),
+    unexplainedHours: hoursOf(unexplained),
+    loadHours,
+    minHours,
+    maxHours: Number(load?.max_hours) || 0,
+    sections: Number(load?.sections) || 0,
+    // Fewer open hours than the hours taught this term: no timetable can hold them.
+    short: loadHours > 0 && openMinutes / 60 < loadHours,
+    tight: loadHours > 0 && openMinutes / 60 >= loadHours && openMinutes / 60 < loadHours * 1.5,
+    underMin: minHours > 0 && openMinutes / 60 < minHours,
   }
 }
 
 /**
- * Everything wrong with the grid as it stands, each with its own reason.
- *
- * @returns {Array<{ code: string, values?: Record<string, unknown> }>}
+ * What stops the week being saved: cells the grid cannot hold (a week saved
+ * under older rules — a day no longer taught, a break moved). Each with its
+ * own reason.
  */
-export function issues(cellMap, grid, range = null) {
+export function issues(map, grid) {
   const found = []
-  const cells = [...cellMap.values()]
-
   const dayValues = new Set(grid.days)
   const openStarts = new Set(grid.openSlots.map((slot) => slot.start))
   const blockedStarts = new Set(grid.slots.filter((slot) => slot.blocked).map((slot) => slot.start))
-
-  if (cells.some((cell) => !dayValues.has(cell.day))) {
-    found.push({ code: 'notAStudyDay' })
-  }
-  if (cells.some((cell) => blockedStarts.has(cell.start))) {
-    found.push({ code: 'onBreak' })
-  }
+  const cells = [...map.values()]
+  if (cells.some((cell) => !dayValues.has(cell.day))) found.push({ code: 'notAStudyDay' })
+  if (cells.some((cell) => blockedStarts.has(cell.start))) found.push({ code: 'onBreak' })
   if (cells.some((cell) => !openStarts.has(cell.start) && !blockedStarts.has(cell.start))) {
     found.push({ code: 'outsideDay', values: { from: grid.dayStart, to: grid.dayEnd } })
   }
-
-  // The daily cap is about lectures, so it only constrains the slots a teacher
-  // has actively asked for.
-  if (grid.maxDailyLectures > 0) {
-    const perDay = new Map()
-    for (const cell of cells) {
-      if (cell.status !== 'preferred') continue
-      perDay.set(cell.day, (perDay.get(cell.day) ?? 0) + 1)
-    }
-    const worst = [...perDay.values()].reduce((most, count) => Math.max(most, count), 0)
-    if (worst > grid.maxDailyLectures) {
-      found.push({ code: 'tooManyPreferred', values: { max: grid.maxDailyLectures } })
-    }
-  }
-
-  const totals = summarize(cellMap, grid, range)
-  if (totals.under)
-    found.push({ code: 'underMinHours', values: { min: range.min, hours: totals.hours } })
-  if (totals.over)
-    found.push({ code: 'overMaxHours', values: { max: range.max, hours: totals.hours } })
-
   return found
 }
 
-/** A saved grid is one with nothing wrong with it. */
-export function canSave(cellMap, grid, range = null) {
-  return issues(cellMap, grid, range).length === 0
+/** What is worth a word but does not stop the week being saved. */
+export function warnings(summary) {
+  const found = []
+  if (summary.short) {
+    found.push({ code: 'short', values: { open: summary.openHours, load: summary.loadHours } })
+  } else if (summary.tight) {
+    found.push({ code: 'tight', values: { open: summary.openHours, load: summary.loadHours } })
+  }
+  if (summary.underMin) {
+    found.push({ code: 'underMin', values: { open: summary.openHours, min: summary.minHours } })
+  }
+  if (summary.unexplainedHours > 0) {
+    found.push({ code: 'unexplained', values: { hours: summary.unexplainedHours } })
+  }
+  return found
 }
 
-/**
- * Why the server refused a slot, as a key the page can say in its own words.
- *
- * These are the codes the availability endpoints answer with; before they
- * existed a refusal arrived as a bare 422, or — for a slot repeating one
- * already saved — as a server error.
- */
+/* ---- Refusals --------------------------------------------------------------------------------- */
+
+const CELL_CODES = [
+  'day_unknown',
+  'time_backwards',
+  'outside_day',
+  'not_study_day',
+  'status_unknown',
+  'overlaps',
+  'on_break',
+  'reason_unknown',
+]
+
+/** Why the server refused the week, as a key the page says in its own words. */
 export function saveErrorKey(error) {
-  const code = error?.data?.code
-  const known = [
-    'day_unknown',
-    'time_backwards',
-    'outside_day',
-    'not_study_day',
-    'status_unknown',
-    'duplicate',
-    'overlaps',
-  ]
-  if (known.includes(code)) return `${KEY}.errors.server.${code}`
+  const code = error?.code || error?.data?.code || ''
+  if (code === 'GEN_WINDOW_CLOSED') return `${KEY}.errors.windowClosed`
+  if (code === 'AVL_TERM_CLOSED') return `${KEY}.errors.termClosed`
+  if (code === 'AVL_TERM_NOT_COLLECTING') return `${KEY}.errors.notCollecting`
 
   const status = Number(error?.status)
-  if (status === 403) return `${KEY}.errors.forbidden`
-  if (status === 422) return `${KEY}.errors.invalid`
   if (!Number.isFinite(status) || status === 0) return `${KEY}.errors.offline`
-
+  if (status === 403) return `${KEY}.errors.forbidden`
+  if (status === 422) {
+    const first = Object.values(error?.data?.errors ?? {})
+      .flat()
+      .find((value) => CELL_CODES.includes(value))
+    return first ? `${KEY}.errors.server.${first}` : `${KEY}.errors.invalid`
+  }
   return `${KEY}.errors.saveFailed`
 }
 
-/** The sentence for one thing wrong with the grid. */
+/** The cells a 422 named, by their key on the grid, from what was sent. */
+export function refusedCells(error, sent) {
+  const keys = new Set()
+  for (const field of Object.keys(error?.status === 422 ? (error.data?.errors ?? {}) : {})) {
+    const match = /^cells\.(\d+)\./.exec(field)
+    const cell = match ? sent[Number(match[1])] : null
+    if (cell) keys.add(cellKey(cell.day, cell.start))
+  }
+  return keys
+}
+
 export function issueKey(issue) {
   return `${KEY}.issues.${issue.code}`
 }

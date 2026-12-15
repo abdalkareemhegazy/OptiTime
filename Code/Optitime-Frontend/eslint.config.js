@@ -28,6 +28,8 @@ export default [
     rules: {
       'no-console': ['warn', { allow: ['warn', 'error'] }],
       'vue/multi-word-component-names': 'off',
+      // A template that asks for something its script does not have fails only when that part shows.
+      'vue/no-undef-properties': ['error', { ignores: ['/^[$]/'] }],
     },
   },
   prettier,
