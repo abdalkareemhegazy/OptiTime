@@ -1,15 +1,13 @@
 <template>
   <ErrorScene
-    code="offline"
     :eyebrow="t(`errorPages.connection.${online ? 'eyebrowServer' : 'eyebrowOffline'}`)"
     :glyph="online ? 'bi bi-hdd-network' : 'bi bi-wifi-off'"
     :message="t(`errorPages.connection.${online ? 'messageServer' : 'messageOffline'}`)"
     :title="t(`errorPages.connection.${online ? 'titleServer' : 'titleOffline'}`)"
-    tone="cyan"
+    tone="info"
   >
     <template #details>
-      <p class="ep-retry" role="status">
-        <span class="ep-retry__dot" :class="{ 'is-busy': checking }" aria-hidden="true"></span>
+      <p class="scene__wait" :class="{ 'is-busy': checking }" role="status">
         {{
           checking
             ? t('errorPages.connection.checking')
@@ -19,14 +17,9 @@
     </template>
 
     <template #actions>
-      <AppActionButton
-        icon="bi bi-arrow-clockwise"
-        :loading="checking"
-        variant="primary"
-        @click="check"
-      >
+      <AppButton icon="bi bi-arrow-clockwise" :loading="checking" variant="primary" @click="check">
         {{ t('errorPages.actions.retryNow') }}
-      </AppActionButton>
+      </AppButton>
     </template>
   </ErrorScene>
 </template>
@@ -35,10 +28,9 @@
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
-import AppActionButton from '@/components/common/AppActionButton.vue'
+import AppButton from '@/components/common/AppButton.vue'
 import { getApiBaseUrl } from '@/api/config'
 import ErrorScene from '@/features/errors/ui/components/ErrorScene.vue'
-import './errorPages.css'
 
 const INTERVAL = 10
 

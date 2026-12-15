@@ -1,53 +1,51 @@
 <template>
   <ErrorScene
-    :code="isUpdate ? 'update' : '500'"
+    code="500"
     :eyebrow="t(`errorPages.serverError.${isUpdate ? 'updateEyebrow' : 'eyebrow'}`)"
     :glyph="isUpdate ? 'bi bi-cloud-arrow-down' : ''"
     :message="t(`errorPages.serverError.${isUpdate ? 'updateMessage' : 'message'}`)"
     :title="t(`errorPages.serverError.${isUpdate ? 'updateTitle' : 'title'}`)"
-    :tone="isUpdate ? 'cyan' : 'rose'"
+    :tone="isUpdate ? 'info' : 'danger'"
   >
     <template v-if="reference && !isUpdate" #details>
-      <div class="ep-ref">
-        <span>{{ t('errorPages.serverError.reference') }}</span>
-        <code dir="ltr">{{ reference }}</code>
-        <button type="button" @click="copyReference">
-          {{ copied ? t('errorPages.serverError.copied') : t('errorPages.serverError.copy') }}
+      <p class="scene__fact">
+        {{ t('errorPages.serverError.reference') }} <code dir="ltr">{{ reference }}</code>
+        <button type="button" class="ot-link" @click="copy(reference)">
+          {{ t(`errorPages.serverError.${copied ? 'copied' : 'copy'}`) }}
         </button>
-      </div>
+      </p>
     </template>
 
     <template #actions>
-      <AppActionButton icon="bi bi-arrow-clockwise" variant="primary" @click="retry">
+      <AppButton icon="bi bi-arrow-clockwise" variant="primary" @click="retry">
         {{ isUpdate ? t('errorPages.actions.reload') : t('errorPages.actions.retry') }}
-      </AppActionButton>
-      <AppActionButton
+      </AppButton>
+      <AppButton
         v-if="!isUpdate"
         :icon="authStore.user ? 'bi bi-grid-1x2' : 'bi bi-box-arrow-in-right'"
-        variant="ghost"
         @click="goHome"
       >
         {{ authStore.user ? t('errorPages.actions.dashboard') : t('errorPages.actions.signIn') }}
-      </AppActionButton>
+      </AppButton>
     </template>
   </ErrorScene>
 </template>
 
 <script setup>
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
-import AppActionButton from '@/components/common/AppActionButton.vue'
+import AppButton from '@/components/common/AppButton.vue'
 import { lastError } from '@/features/errors/lib/errorReports'
 import ErrorScene from '@/features/errors/ui/components/ErrorScene.vue'
+import { useCopied } from '@/lib/copyText'
 import { useAuthStore } from '@/store/auth.store'
-import './errorPages.css'
 
 const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const authStore = useAuthStore()
-const copied = ref(false)
+const { copied, copy } = useCopied()
 
 /** A piece of the app could not be loaded: a newer version is on the server. */
 const isUpdate = computed(() => route.query.reason === 'update')
@@ -67,15 +65,5 @@ function retry() {
 
 function goHome() {
   router.replace(authStore.user ? { name: 'dashboard' } : { name: 'login' })
-}
-
-async function copyReference() {
-  try {
-    await navigator.clipboard.writeText(reference.value)
-    copied.value = true
-    window.setTimeout(() => (copied.value = false), 2000)
-  } catch {
-    // Nothing to do: the reference is on screen to read out.
-  }
 }
 </script>
