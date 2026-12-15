@@ -10,8 +10,6 @@ use Illuminate\Support\Facades\Route;
 
 class RouteServiceProvider extends ServiceProvider
 {
-    public const HOME = '/home';
-
     public function boot(): void
     {
         $this->configureRateLimiting();
@@ -28,10 +26,7 @@ class RouteServiceProvider extends ServiceProvider
 
     protected function configureRateLimiting(): void
     {
-        // The plan's general budget: 120 requests a minute for each account.
-        RateLimiter::for('api', function (Request $request) {
-            return Limit::perMinute(120)->by($request->user()?->id ?: $request->ip());
-        });
+        // (The general budget, 120 requests a minute for each account, is RequestBudget's.)
 
         // Sign-in is limited per address and identifier on top of the account
         // lock, so guessing across many accounts from one place is slowed too.
