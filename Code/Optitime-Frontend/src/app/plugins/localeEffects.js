@@ -1,5 +1,4 @@
 import { watch } from 'vue'
-import { applyBootstrapCss } from '@/utils/bootstrapCss'
 
 // Read by public/firebase-messaging-sw.js, which cannot see localStorage, so
 // background notifications appear in the language the app is using.
@@ -27,7 +26,6 @@ export function setupLocaleEffects({ i18n, uiStore }) {
   function applyLocale(locale) {
     i18n.global.locale.value = locale
     applyDocumentLocale(locale)
-    applyBootstrapCss(locale)
     shareLocaleWithServiceWorker(locale)
   }
 

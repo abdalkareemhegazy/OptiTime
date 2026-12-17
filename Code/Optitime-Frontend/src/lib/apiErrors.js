@@ -1,4 +1,5 @@
 import i18n from '@/i18n'
+import { localText } from '@/lib/names'
 
 /**
  * Turns any failed API call into a sentence in the interface language.
@@ -51,7 +52,7 @@ function statusKey(status) {
   return 'apiErrors.GEN_HTTP_ERROR'
 }
 
-/** Values the translated sentences can use: minutes left, attempts left, … */
+/** Values the translated sentences can use: minutes left, attempts left, the work a shut window holds, … */
 function paramsFor(error) {
   const details = apiErrorDetails(error)
   const seconds = Number(details.retry_after ?? error?.retryAfter) || 0
@@ -59,6 +60,7 @@ function paramsFor(error) {
     ...details,
     minutes: seconds ? Math.max(1, Math.ceil(seconds / 60)) : '',
     seconds: seconds || '',
+    work: localText(details, 'window_name', locale()) || t('apiErrors.thisWork'),
   }
 }
 

@@ -1,61 +1,38 @@
 import { createI18n } from 'vue-i18n'
 import { LOCALE_STORAGE_KEY } from '@/constants/storageKeys'
 
-function isPlainObject(value) {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
+/** Each language's words are a file of their own: only the one in use is loaded. */
+const WORDS = {
+  ar: () => import('./locales/ar'),
+  en: () => import('./locales/en'),
 }
 
-function deepMerge(target, source) {
-  if (!isPlainObject(source)) return target
-
-  for (const [key, value] of Object.entries(source)) {
-    if (isPlainObject(value)) {
-      if (!isPlainObject(target[key])) target[key] = {}
-      deepMerge(target[key], value)
-      continue
-    }
-
-    target[key] = value
-  }
-
-  return target
-}
-
-function mergeLocaleModules(modules) {
-  const merged = {}
-
-  for (const path of Object.keys(modules).sort()) {
-    const mod = modules[path]
-    const payload = mod?.default ?? mod
-    deepMerge(merged, payload)
-  }
-
-  return merged
-}
-
-function getInitialLocale() {
-  if (typeof window === 'undefined') return 'ar'
-
+/** The language last chosen in this browser; Arabic until one is. */
+export function savedLocale() {
   try {
-    const saved = window.localStorage.getItem(LOCALE_STORAGE_KEY)
-    return saved === 'en' ? 'en' : 'ar'
+    return window.localStorage.getItem(LOCALE_STORAGE_KEY) === 'en' ? 'en' : 'ar'
   } catch {
     return 'ar'
   }
 }
 
-const arModules = import.meta.glob('./locales/ar/**/*.json', { eager: true })
-const enModules = import.meta.glob('./locales/en/**/*.json', { eager: true })
-
 const i18n = createI18n({
   legacy: false,
   globalInjection: true,
-  locale: getInitialLocale(),
-  fallbackLocale: 'ar',
-  messages: {
-    ar: mergeLocaleModules(arModules),
-    en: mergeLocaleModules(enModules),
+  locale: savedLocale(),
+  // Both languages say the same things, so neither stands in for the other.
+  fallbackLocale: false,
+  messages: {},
+  missing: (locale, key) => {
+    if (import.meta.env.DEV) console.warn(`[words] nothing says "${key}" in ${locale}`)
   },
 })
+
+/** Has a language's words at hand; asked for again, they are. */
+export async function haveWords(locale) {
+  if (i18n.global.availableLocales.includes(locale)) return
+  const { default: words } = await WORDS[locale]()
+  i18n.global.setLocaleMessage(locale, words)
+}
 
 export default i18n

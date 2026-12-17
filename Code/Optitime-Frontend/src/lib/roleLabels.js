@@ -48,14 +48,3 @@ export function scopeLabel(assignment) {
     name,
   })
 }
-
-export function formatDay(value) {
-  if (!value) return ''
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return ''
-  return new Intl.DateTimeFormat(locale() === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-  }).format(date)
-}

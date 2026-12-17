@@ -5,20 +5,7 @@ import {
   MOTION_STORAGE_KEY,
   SIDEBAR_STORAGE_KEY,
 } from '@/constants/storageKeys'
-
-function normalizeLocale(locale) {
-  return locale === 'en' ? 'en' : 'ar'
-}
-
-function loadSavedLocale() {
-  if (typeof window === 'undefined') return 'ar'
-
-  try {
-    return normalizeLocale(window.localStorage.getItem(LOCALE_STORAGE_KEY))
-  } catch {
-    return 'ar'
-  }
-}
+import { haveWords, savedLocale } from '@/i18n'
 
 function loadSavedCollapsed() {
   if (typeof window === 'undefined') return false
@@ -49,7 +36,7 @@ function loadSavedMotion() {
 }
 
 export const useUiStore = defineStore('ui', () => {
-  const locale = ref(loadSavedLocale())
+  const locale = ref(savedLocale())
   const dir = computed(() => (locale.value === 'ar' ? 'rtl' : 'ltr'))
   const isRtl = computed(() => dir.value === 'rtl')
 
@@ -64,14 +51,14 @@ export const useUiStore = defineStore('ui', () => {
   const motion = ref(loadSavedMotion())
   const isMotionReduced = computed(() => motion.value === 'reduced')
 
-  function setLocale(nextLocale) {
-    const normalized = normalizeLocale(nextLocale)
-    locale.value = normalized
-
-    if (typeof window === 'undefined') return
+  /** Once its words are here: nothing shows in the new language before. */
+  async function setLocale(next) {
+    const chosen = next === 'en' ? 'en' : 'ar'
+    await haveWords(chosen)
+    locale.value = chosen
 
     try {
-      window.localStorage.setItem(LOCALE_STORAGE_KEY, normalized)
+      window.localStorage.setItem(LOCALE_STORAGE_KEY, chosen)
     } catch {
       // ignore storage errors
     }
