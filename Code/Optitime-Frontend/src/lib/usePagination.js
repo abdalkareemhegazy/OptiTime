@@ -15,16 +15,20 @@ function clampPage(page, pages) {
  * last page, so an empty page is never shown.
  *
  * @param {import('vue').Ref<Array>|() => Array} source  the rows to page through
- * @param {{ pageSize?: number, storageKey?: string }} options
- *   storageKey remembers the chosen page size in this browser.
+ * @param {{ pageSize?: number, storageKey?: string, pageSizeOptions?: number[] }} options
+ *   storageKey remembers the chosen page size in this browser; pageSizeOptions
+ *   are the sizes offered (a grid of cards wants multiples of its columns).
  */
-export function usePagination(source, { pageSize = DEFAULT_PAGE_SIZE, storageKey = '' } = {}) {
+export function usePagination(
+  source,
+  { pageSize = DEFAULT_PAGE_SIZE, storageKey = '', pageSizeOptions = PAGE_SIZE_OPTIONS } = {},
+) {
   const items = computed(() => {
     const value = typeof source === 'function' ? source() : source.value
     return Array.isArray(value) ? value : []
   })
 
-  const size = ref(readStoredSize(storageKey, pageSize))
+  const size = ref(keptPageSize(storageKey, pageSize, pageSizeOptions))
   const page = ref(1)
 
   const total = computed(() => items.value.length)
@@ -52,7 +56,7 @@ export function usePagination(source, { pageSize = DEFAULT_PAGE_SIZE, storageKey
       Math.floor(anchor / next) + 1,
       Math.max(1, Math.ceil(total.value / next)),
     )
-    writeStoredSize(storageKey, next)
+    keepPageSize(storageKey, next)
   }
 
   watch(total, (count, previous) => {
@@ -75,6 +79,7 @@ export function usePagination(source, { pageSize = DEFAULT_PAGE_SIZE, storageKey
     from,
     to,
     pageItems,
+    pageSizeOptions: [...pageSizeOptions],
     enabled,
     setPage,
     setPageSize,
@@ -82,17 +87,18 @@ export function usePagination(source, { pageSize = DEFAULT_PAGE_SIZE, storageKey
   }
 }
 
-function readStoredSize(storageKey, fallback) {
+/** The page size chosen for a list in this browser, else the list's own. */
+export function keptPageSize(storageKey, fallback, options = PAGE_SIZE_OPTIONS) {
   if (!storageKey) return fallback
   try {
     const stored = Number(window.localStorage.getItem(`optitime.pageSize.${storageKey}`))
-    return PAGE_SIZE_OPTIONS.includes(stored) ? stored : fallback
+    return options.includes(stored) ? stored : fallback
   } catch {
     return fallback
   }
 }
 
-function writeStoredSize(storageKey, value) {
+export function keepPageSize(storageKey, value) {
   if (!storageKey) return
   try {
     window.localStorage.setItem(`optitime.pageSize.${storageKey}`, String(value))
