@@ -1,0 +1,235 @@
+/* Buttons: one verb each; one primary on a screen. */
+
+.ot-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ot-s-2);
+  /* Where there is no room it gives up padding first, then the end of its words. */
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  min-block-size: var(--ot-control);
+  padding-inline: clamp(var(--ot-s-3), 3vw, var(--ot-s-4));
+  border: 1px solid var(--ot-border-strong);
+  border-radius: var(--ot-r-sm);
+  background: var(--ot-surface);
+  font: 600 var(--ot-t-sm) / 1.7 var(--ot-font-ui);
+  color: var(--ot-text);
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  box-shadow: var(--ot-shadow-xs);
+  transition:
+    background-color var(--ot-d-fast) var(--ot-ease),
+    border-color var(--ot-d-fast) var(--ot-ease),
+    color var(--ot-d-fast) var(--ot-ease),
+    box-shadow var(--ot-d-base) var(--ot-ease),
+    transform var(--ot-d-instant) var(--ot-ease-out);
+}
+
+/* The ink of a press (lib/motion/underTheHand.js): it spreads from where the finger was. */
+.ot-btn::after,
+.ot-inky::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  background: currentColor;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.ot-btn > i {
+  flex: none;
+  font-size: 1.1em;
+  line-height: 1;
+}
+
+.ot-btn__label {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ot-btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.ot-btn:focus-visible,
+.ot-btn:has(input:focus-visible) {
+  outline: none;
+  box-shadow: var(--ot-ring);
+}
+
+.ot-btn:disabled,
+.ot-btn[aria-disabled='true'] {
+  cursor: not-allowed;
+  opacity: 0.55;
+  box-shadow: none;
+}
+
+.ot-btn.is-primary {
+  border-color: var(--ot-brand-600);
+  background: var(--ot-brand-600);
+  color: var(--ot-on-brand);
+  box-shadow: var(--ot-shadow-glow-soft);
+}
+
+.ot-btn.is-quiet {
+  border-color: transparent;
+  background: transparent;
+  color: var(--ot-brand-700);
+  box-shadow: none;
+}
+
+.ot-btn.is-danger {
+  border-color: color-mix(in srgb, var(--ot-danger) 40%, transparent);
+  color: var(--ot-danger);
+}
+
+.ot-btn.is-danger.is-solid {
+  border-color: var(--ot-danger);
+  background: var(--ot-danger);
+  color: var(--ot-on-brand);
+}
+
+.ot-btn.is-small {
+  min-block-size: var(--ot-control-sm);
+  padding-inline: var(--ot-s-3);
+  font-size: var(--ot-t-xs);
+}
+
+.ot-btn.is-large {
+  min-block-size: var(--ot-control-lg);
+  padding-inline: var(--ot-s-6);
+  border-radius: var(--ot-r-md);
+  font-size: var(--ot-t-base);
+}
+
+.ot-btn.is-block {
+  inline-size: 100%;
+}
+
+.ot-btn.is-icon {
+  inline-size: var(--ot-control);
+  padding: 0;
+}
+
+.ot-btn.is-small.is-icon {
+  inline-size: var(--ot-control-sm);
+}
+
+.ot-btn[aria-busy='true'] {
+  cursor: progress;
+}
+
+.ot-btn__spin {
+  flex: none;
+  inline-size: 14px;
+  block-size: 14px;
+  border: 2px solid currentColor;
+  border-block-start-color: transparent;
+  border-radius: 50%;
+  animation: ot-spin 0.8s linear infinite;
+}
+
+/* A button that waits without a component around it shows the same circle. */
+.ot-btn:not([aria-busy='true']) > .ot-btn__spin {
+  display: none;
+}
+
+/* An arrow that leans the way it goes, in either language: on, after the words, or back, before them. */
+.ot-btn__arrow,
+.ot-btn__back {
+  --lean: -3px;
+
+  transition: transform var(--ot-d-base) var(--ot-ease-out);
+}
+
+.ot-btn__back {
+  --lean: 3px;
+}
+
+html[dir='ltr'] :is(.ot-btn__arrow, .ot-btn__back) {
+  transform: scaleX(-1);
+}
+
+/* Presses side by side, wrapping where the line ends. */
+.ot-presses {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ot-s-2);
+}
+
+/* Words that act: no box until they are pointed at. */
+.ot-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ot-s-1);
+  padding: 0;
+  border: 0;
+  background: none;
+  font: 600 var(--ot-t-sm) / var(--ot-lh-snug) var(--ot-font-ui);
+  color: var(--ot-brand-700);
+  text-decoration: underline transparent 1px;
+  text-underline-offset: 0.35em;
+  cursor: pointer;
+  transition: text-decoration-color var(--ot-d-fast) var(--ot-ease);
+}
+
+.ot-link.is-danger {
+  color: var(--ot-danger);
+}
+
+.ot-link:disabled {
+  cursor: not-allowed;
+  color: var(--ot-text-faint);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .ot-btn:hover:not(:disabled, [aria-disabled='true']) {
+    border-color: var(--ot-brand-300);
+    background: var(--ot-surface-2);
+  }
+
+  .ot-btn.is-primary:hover:not(:disabled, [aria-disabled='true']) {
+    border-color: var(--ot-brand-700);
+    background: var(--ot-brand-700);
+    box-shadow: var(--ot-shadow-glow);
+  }
+
+  .ot-btn.is-quiet:hover:not(:disabled, [aria-disabled='true']) {
+    border-color: transparent;
+    background: var(--ot-brand-50);
+  }
+
+  .ot-btn.is-danger:hover:not(:disabled, [aria-disabled='true']) {
+    border-color: var(--ot-danger);
+    background: var(--ot-danger-wash);
+  }
+
+  .ot-btn.is-danger.is-solid:hover:not(:disabled, [aria-disabled='true']) {
+    background: color-mix(in srgb, var(--ot-danger) 88%, var(--ot-text));
+  }
+
+  .ot-btn:hover :is(.ot-btn__arrow, .ot-btn__back) {
+    transform: translateX(var(--lean));
+  }
+
+  html[dir='ltr'] .ot-btn:hover :is(.ot-btn__arrow, .ot-btn__back) {
+    transform: scaleX(-1) translateX(var(--lean));
+  }
+
+  .ot-link:hover:not(:disabled) {
+    text-decoration-color: currentColor;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ot-btn:active:not(:disabled) {
+    transform: none;
+  }
+}

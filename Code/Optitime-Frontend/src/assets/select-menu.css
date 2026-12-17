@@ -1,0 +1,437 @@
+/*
+ * The system's dropdown menu (app/plugins/selectMenus.js): the list every
+ * <select> opens, the same on every page; on a phone it rises from the
+ * bottom of the screen (the part at the end of this file).
+ */
+
+.ot-menu {
+  position: fixed;
+  inset: auto;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 6px;
+  overflow: hidden;
+  border: 1px solid var(--ot-border);
+  border-radius: var(--ot-r-lg);
+  background: var(--ot-surface);
+  color: var(--ot-text);
+  box-shadow: var(--ot-shadow-lg);
+  font-size: var(--ot-t-sm);
+  transform-origin: top center;
+  animation: ot-menu-in var(--ot-d-fast) var(--ot-ease-out);
+}
+
+.ot-menu.is-up {
+  transform-origin: bottom center;
+  animation-name: ot-menu-in-up;
+}
+
+.ot-menu.is-layer,
+.ot-sheet.is-layer {
+  z-index: 2147483000;
+}
+
+.ot-menu:focus {
+  outline: none;
+}
+
+.ot-menu [hidden] {
+  display: none !important;
+}
+
+/* The field whose menu is open looks active, wherever the focus is. */
+.ot-menu-owner {
+  border-color: var(--ot-brand-400) !important;
+  box-shadow: var(--ot-ring) !important;
+}
+
+/* After a press the select keeps the focus without the keyboard's outline. */
+select[data-ot-quiet]:focus {
+  outline: none;
+}
+
+@keyframes ot-menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+}
+
+@keyframes ot-menu-in-up {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.98);
+  }
+}
+
+/* ---- The search box of a long list ---------------------------------------------------- */
+
+.ot-menu__search {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.ot-menu__search > i {
+  position: absolute;
+  inset-inline-start: 12px;
+  color: var(--ot-text-faint);
+  font-size: 13px;
+  pointer-events: none;
+}
+
+.ot-menu__input {
+  box-sizing: border-box;
+  width: 100%;
+  height: 36px;
+  padding-inline: 34px 10px;
+  border: 1px solid var(--ot-border);
+  border-radius: var(--ot-r-md);
+  background: var(--ot-surface-2);
+  color: var(--ot-text);
+  font-size: var(--ot-t-sm);
+  font-weight: 600;
+  outline: none;
+  transition:
+    border-color var(--ot-d-fast) var(--ot-ease),
+    box-shadow var(--ot-d-fast) var(--ot-ease),
+    background-color var(--ot-d-fast) var(--ot-ease);
+}
+
+.ot-menu__input::placeholder {
+  color: var(--ot-text-faint);
+  font-weight: 500;
+}
+
+.ot-menu__input:focus {
+  border-color: var(--ot-brand-400);
+  background: var(--ot-surface);
+  box-shadow: var(--ot-ring);
+}
+
+/* ---- The list ------------------------------------------------------------------------- */
+
+.ot-menu__list {
+  position: relative;
+  padding: 2px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  outline: none;
+  scrollbar-width: thin;
+  scrollbar-color: var(--ot-border-strong) transparent;
+}
+
+.ot-menu__group + .ot-menu__group,
+.ot-menu__group + .ot-menu__option,
+.ot-menu__option + .ot-menu__group {
+  margin-top: 4px;
+}
+
+/* A group's name stays in view while its items scroll under it. */
+.ot-menu__heading {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px 5px;
+  background: var(--ot-surface);
+  color: var(--ot-text-muted);
+  font-size: var(--ot-t-xs);
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.ot-menu__heading small {
+  flex: none;
+  min-width: 22px;
+  padding: 1px 7px;
+  border-radius: var(--ot-r-pill);
+  background: var(--ot-surface-3);
+  color: var(--ot-text-faint);
+  font-size: 0.68rem;
+  font-weight: 600;
+  text-align: center;
+}
+
+.ot-menu__option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  padding: 6px 10px;
+  border-radius: var(--ot-r-md);
+  color: var(--ot-text);
+  font-weight: 600;
+  line-height: 1.45;
+  cursor: pointer;
+  user-select: none;
+  transition:
+    background-color var(--ot-d-fast) var(--ot-ease),
+    color var(--ot-d-fast) var(--ot-ease);
+}
+
+.ot-menu__option.is-nested {
+  padding-inline-start: 22px;
+}
+
+.ot-menu__label {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ot-menu__option.is-active {
+  background: var(--ot-brand-50);
+  color: var(--ot-brand-700);
+}
+
+.ot-menu__option.is-selected {
+  color: var(--ot-brand-600);
+  font-weight: 600;
+}
+
+.ot-menu__option.is-selected.is-active {
+  background: var(--ot-brand-100);
+}
+
+.ot-menu__check {
+  flex: none;
+  color: var(--ot-brand-600);
+  font-size: 15px;
+}
+
+.ot-menu__option.is-disabled {
+  color: var(--ot-text-faint);
+  cursor: not-allowed;
+}
+
+.ot-menu__option.is-disabled.is-active {
+  background: none;
+}
+
+.ot-menu__empty {
+  margin: 0;
+  padding: 14px 10px;
+  color: var(--ot-text-muted);
+  font-size: var(--ot-t-xs);
+  font-weight: 600;
+  text-align: center;
+}
+
+/* ---- Under a finger --------------------------------------------------------------------- */
+
+@media (pointer: coarse) {
+  .ot-menu {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .ot-menu__option {
+    min-height: 44px;
+  }
+
+  .ot-menu__option:active:not(.is-disabled) {
+    background: var(--ot-surface-3);
+  }
+
+  /* Smaller than this, a phone zooms the page in when the box is touched. */
+  .ot-menu__input {
+    font-size: 16px;
+  }
+}
+
+/* ---- On a phone: the panel that rises from the bottom ----------------------------------- */
+
+.ot-sheet {
+  position: fixed;
+  inset: 0;
+  width: auto;
+  height: auto;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  background: transparent;
+  color: var(--ot-text);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.ot-sheet.is-closing {
+  pointer-events: none;
+}
+
+.ot-sheet__shade {
+  position: absolute;
+  inset: 0;
+  background: color-mix(in srgb, #0f172a 45%, transparent);
+  touch-action: none;
+  animation: ot-sheet-shade-in var(--ot-d-base) var(--ot-ease);
+}
+
+.ot-sheet.is-closing .ot-sheet__shade {
+  animation: ot-sheet-shade-out var(--ot-d-base) var(--ot-ease) forwards;
+}
+
+.ot-menu.is-sheet {
+  position: absolute;
+  inset: auto 0 0;
+  max-width: 560px;
+  margin-inline: auto;
+  gap: 8px;
+  padding: 0 12px max(12px, env(safe-area-inset-bottom));
+  border: 0;
+  border-top: 1px solid var(--ot-border-soft);
+  border-radius: var(--ot-r-lg) var(--ot-r-lg) 0 0;
+  box-shadow: 0 -12px 40px rgba(15, 23, 42, 0.18);
+  font-size: 0.95rem;
+  transform-origin: bottom center;
+  animation: ot-sheet-in var(--ot-d-base) var(--ot-ease-out);
+  transition: transform var(--ot-d-base) var(--ot-ease-out);
+}
+
+.ot-menu.is-sheet.is-dragging {
+  transition: none;
+}
+
+.ot-sheet.is-closing .ot-menu.is-sheet {
+  animation: ot-sheet-out var(--ot-d-base) var(--ot-ease) forwards;
+}
+
+/* The handle, the field's name and the close button; pulled down, the panel goes. */
+.ot-menu__head {
+  display: grid;
+  gap: 4px;
+  padding-top: 8px;
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+}
+
+.ot-menu.is-dragging .ot-menu__head {
+  cursor: grabbing;
+}
+
+.ot-menu__grip {
+  justify-self: center;
+  width: 40px;
+  height: 4px;
+  border-radius: var(--ot-r-pill);
+  background: var(--ot-border-strong);
+}
+
+.ot-menu__bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 42px;
+  padding-inline: 4px 0;
+}
+
+.ot-menu__title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ot-text);
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.45;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ot-menu__close {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid var(--ot-border-soft);
+  border-radius: var(--ot-r-pill);
+  background: var(--ot-surface-2);
+  color: var(--ot-text-muted);
+  font-size: 13px;
+  cursor: pointer;
+  transition:
+    background-color var(--ot-d-fast) var(--ot-ease),
+    color var(--ot-d-fast) var(--ot-ease);
+}
+
+.ot-menu__close:hover,
+.ot-menu__close:active {
+  background: var(--ot-surface-3);
+  color: var(--ot-text);
+}
+
+.ot-menu__close:focus-visible {
+  border-color: var(--ot-brand-400);
+  outline: none;
+  box-shadow: var(--ot-ring);
+}
+
+.is-sheet .ot-menu__input {
+  height: 44px;
+  font-size: 16px;
+}
+
+.is-sheet .ot-menu__list {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 0 0 4px;
+}
+
+.is-sheet .ot-menu__heading {
+  padding: 10px 12px 6px;
+  font-size: 0.78rem;
+}
+
+.is-sheet .ot-menu__option {
+  gap: 10px;
+  min-height: 48px;
+  padding: 10px 12px;
+  font-size: 0.95rem;
+}
+
+.is-sheet .ot-menu__option.is-nested {
+  padding-inline-start: 24px;
+}
+
+.is-sheet .ot-menu__check {
+  font-size: 18px;
+}
+
+.is-sheet .ot-menu__empty {
+  padding: 24px 12px;
+  font-size: 0.85rem;
+}
+
+@keyframes ot-sheet-in {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+@keyframes ot-sheet-out {
+  to {
+    transform: translateY(100%);
+  }
+}
+
+@keyframes ot-sheet-shade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes ot-sheet-shade-out {
+  to {
+    opacity: 0;
+  }
+}

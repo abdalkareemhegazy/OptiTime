@@ -1,0 +1,20 @@
+/*
+ * OptiTime Academic: the shared layer every page builds from, one file per
+ * part. Pages use these ot-* classes and the tokens; what a page writes for
+ * itself is only what no other page needs.
+ */
+@import './reset.css';
+@import './base.css';
+@import './motion.css';
+@import './page.css';
+@import './buttons.css';
+@import './paper.css';
+@import './table.css';
+@import './register.css';
+@import './badges.css';
+@import './segmented.css';
+@import './fields.css';
+@import './forms.css';
+@import './lines.css';
+@import './states.css';
+@import './stats.css';

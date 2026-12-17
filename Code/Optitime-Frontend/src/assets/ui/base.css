@@ -1,0 +1,65 @@
+/* The baseline every element starts from; components override it freely. */
+
+:where(:focus-visible) {
+  outline: 2px solid var(--ot-brand-600);
+  outline-offset: 2px;
+}
+
+/* A panel takes the focus for a screen reader to read it out; it needs no ring. */
+:where([role='dialog'][tabindex='-1']:focus) {
+  outline: none;
+}
+
+.ot-display-font {
+  font-family: var(--ot-font-display);
+}
+
+/* A regulation's own words (its name, its summary, its articles), set in Naskh as statutes are printed. */
+.ot-statute {
+  font-family: var(--ot-font-statute);
+}
+
+.ot-tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* A code or number inside Arabic text keeps its own order: «CE 341». */
+.ot-iso {
+  unicode-bidi: isolate;
+}
+
+.ot-visually-hidden {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Type styles of the design system, for text the components don't set. */
+.ot-h1 {
+  font-family: var(--ot-font-display);
+  font-size: var(--ot-t-2xl);
+  font-weight: 700;
+  line-height: 1.32;
+}
+
+.ot-h2 {
+  font-family: var(--ot-font-display);
+  font-size: var(--ot-t-xl);
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.ot-h3 {
+  font-size: var(--ot-t-lg);
+  font-weight: 700;
+  line-height: var(--ot-lh-snug);
+}
+
+.ot-caption {
+  font-size: var(--ot-t-xs);
+  font-weight: 600;
+  color: var(--ot-text-muted);
+}

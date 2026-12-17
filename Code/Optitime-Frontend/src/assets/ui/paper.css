@@ -1,0 +1,405 @@
+/* Paper: the sheets on the canvas. Rows inside are divided by hairlines, not boxed. */
+
+/* The desk under a sheet that stands alone: squared paper, as a timetable is first drawn on. */
+.ot-desk {
+  background: var(--ot-bg);
+  background-image:
+    linear-gradient(var(--ot-border-soft) 1px, transparent 1px),
+    linear-gradient(90deg, var(--ot-border-soft) 1px, transparent 1px);
+  background-position: center top;
+  background-size: var(--ot-s-8) var(--ot-s-8);
+}
+
+.ot-paper {
+  min-inline-size: 0;
+  overflow: clip;
+  border: 1px solid var(--ot-border);
+  border-radius: var(--ot-r-lg);
+  background: var(--ot-surface);
+  box-shadow: var(--ot-shadow-sm);
+}
+
+.ot-paper__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ot-s-3);
+  padding: var(--ot-s-4) var(--ot-s-5);
+  border-block-end: 1px solid var(--ot-border-soft);
+}
+
+.ot-paper__title {
+  display: flex;
+  align-items: center;
+  gap: var(--ot-s-2);
+  margin: 0;
+  font-size: var(--ot-t-md);
+  font-weight: 700;
+  line-height: var(--ot-lh-snug);
+}
+
+.ot-paper__title i {
+  color: var(--ot-brand-500);
+}
+
+.ot-paper__sub {
+  margin: 0;
+  font-size: var(--ot-t-sm);
+  color: var(--ot-text-faint);
+}
+
+.ot-paper__count {
+  font-size: var(--ot-t-sm);
+  color: var(--ot-text-faint);
+}
+
+.ot-paper__body {
+  padding: var(--ot-s-5);
+}
+
+.ot-paper__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ot-s-3);
+  padding: var(--ot-s-3) var(--ot-s-5);
+  border-block-start: 1px solid var(--ot-border-soft);
+  background: var(--ot-surface-2);
+}
+
+.ot-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ot-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--ot-s-4);
+  padding: var(--ot-s-3) var(--ot-s-5);
+  color: inherit;
+  text-decoration: none;
+  transition: background-color var(--ot-d-fast) var(--ot-ease);
+}
+
+.ot-row + .ot-row {
+  border-block-start: 1px solid var(--ot-border-soft);
+}
+
+/* A row that is pressed whole: the row's look, not a button's. */
+button.ot-row {
+  inline-size: 100%;
+  border: 0;
+  background: none;
+  text-align: start;
+}
+
+.ot-row.is-selected {
+  background: var(--ot-brand-50);
+}
+
+.ot-row:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--ot-brand-600);
+}
+
+.ot-row__mark {
+  display: grid;
+  place-items: center;
+  inline-size: var(--ot-control);
+  block-size: var(--ot-control);
+  border-radius: var(--ot-r-sm);
+  background: var(--ot-surface-3);
+  font-weight: 700;
+  color: var(--ot-mark, var(--ot-brand-600));
+}
+
+.ot-row__body {
+  display: grid;
+  gap: var(--ot-s-half);
+  min-inline-size: 0;
+}
+
+.ot-row__title {
+  overflow: hidden;
+  font-weight: 600;
+  line-height: var(--ot-lh-snug);
+  text-overflow: ellipsis;
+}
+
+.ot-row__meta {
+  font-size: var(--ot-t-sm);
+  color: var(--ot-text-faint);
+}
+
+.ot-row__end {
+  display: flex;
+  align-items: center;
+  gap: var(--ot-s-2);
+}
+
+.ot-row__go {
+  color: var(--ot-text-faint);
+  transition:
+    transform var(--ot-d-base) var(--ot-ease-out),
+    color var(--ot-d-fast) var(--ot-ease);
+}
+
+html[dir='ltr'] .ot-row__go {
+  transform: scaleX(-1);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .ot-row.is-link {
+    cursor: pointer;
+  }
+
+  .ot-row.is-link:hover {
+    background: var(--ot-surface-2);
+  }
+
+  .ot-row.is-link:hover .ot-row__go {
+    color: var(--ot-brand-600);
+    transform: translateX(calc(var(--ot-dir) * -4px));
+  }
+
+  html[dir='ltr'] .ot-row.is-link:hover .ot-row__go {
+    transform: scaleX(-1) translateX(-4px);
+  }
+}
+
+/*
+ * Facts: a label and its value on one line, the labels in one column, a
+ * hairline between them. A <dl> of .ot-facts__item, each a <dt> and a <dd>;
+ * on a narrow sheet the label stands above its value.
+ */
+.ot-facts {
+  display: grid;
+  grid-template-columns: minmax(7rem, max-content) minmax(0, 1fr);
+  margin: 0;
+}
+
+.ot-facts__item {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  gap: var(--ot-s-6);
+  padding-block: var(--ot-s-3);
+  border-block-start: 1px solid var(--ot-border-soft);
+  animation: ot-settle var(--ot-d-slow) var(--ot-ease-out) both;
+  animation-delay: calc(var(--ot-d-fast) + min(var(--i, 0), 10) * 30ms);
+}
+
+.ot-facts__item > dt {
+  font-size: var(--ot-t-sm);
+  color: var(--ot-text-faint);
+}
+
+.ot-facts__item > dd {
+  min-inline-size: 0;
+  margin: 0;
+  font-size: var(--ot-t-sm);
+  font-weight: 600;
+  color: var(--ot-text);
+}
+
+/* Read from left to right, it stands in its column all the same. */
+.ot-facts__item > dd[dir='ltr'] {
+  justify-self: start;
+}
+
+/* A fact's second line: what it comes to, in smaller words. */
+.ot-facts__under {
+  display: block;
+  font-size: var(--ot-t-xs);
+  font-weight: 400;
+  color: var(--ot-text-faint);
+}
+
+/* Where a fact is read, the press that changes it: on a line of its own under its value, or under its list. */
+.ot-facts__press {
+  justify-self: start;
+}
+
+.ot-facts__item .ot-facts__press {
+  display: flex;
+  inline-size: fit-content;
+  margin-block-start: var(--ot-s-2);
+}
+
+/* A quiet one reads as a line of the fact: its words in line with the value above. */
+.ot-facts__item .ot-facts__press.is-quiet.is-small {
+  margin-inline-start: calc(var(--ot-s-3) * -1);
+}
+
+@media (max-width: 520px) {
+  .ot-facts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ot-facts__item {
+    gap: var(--ot-s-1);
+  }
+}
+
+/*
+ * A details tab about a thing: its notes and its facts, and under them, apart
+ * by a hairline, what is rarely done to it (switching it off, deleting it)
+ * with a line on what that does.
+ */
+.ot-about {
+  display: grid;
+  gap: var(--ot-s-4);
+}
+
+.ot-about__more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ot-s-2);
+  padding-block-start: var(--ot-s-3);
+  border-block-start: 1px solid var(--ot-border-soft);
+}
+
+.ot-about__hint {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: var(--ot-t-xs);
+  color: var(--ot-text-faint);
+}
+
+/*
+ * Bars: how a whole is shared, a row each with its name and its figure on one
+ * line and a bar under them as long as its share (--p), drawn in as the row
+ * settles. A line of what it is of may follow (.ot-bars__sub).
+ */
+.ot-bars {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ot-bars__item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--ot-s-1) var(--ot-s-4);
+  padding-block: var(--ot-s-3);
+  border-block-end: 1px solid var(--ot-border-soft);
+  font-size: var(--ot-t-sm);
+  animation: ot-settle var(--ot-d-slow) var(--ot-ease-out) both;
+  animation-delay: calc(var(--ot-d-fast) + min(var(--i), 10) * 40ms);
+}
+
+.ot-bars__item:first-child {
+  border-block-start: 1px solid var(--ot-border-soft);
+}
+
+.ot-bars__bar {
+  grid-column: 1 / -1;
+  block-size: var(--ot-s-2);
+  overflow: hidden;
+  border-radius: var(--ot-r-pill);
+  background: var(--ot-surface-3);
+}
+
+.ot-bars__bar > span {
+  display: block;
+  inline-size: var(--p);
+  block-size: 100%;
+  border-radius: inherit;
+  background: var(--tint, var(--ot-brand-500));
+  transform-origin: right;
+  animation: ot-ink var(--ot-d-scene) var(--ot-ease-out) both;
+  animation-delay: calc(var(--ot-d-base) + min(var(--i), 10) * 60ms);
+}
+
+html[dir='ltr'] .ot-bars__bar > span {
+  transform-origin: left;
+}
+
+.ot-bars__sub {
+  grid-column: 1 / -1;
+  font-size: var(--ot-t-xs);
+  color: var(--ot-text-faint);
+}
+
+/*
+ * Entries: a short list read in a details tab, a hairline under each. An
+ * entry's words are on one side (.ot-entry__words, what it is, then smaller
+ * lines of it) and what may be done to it on the other.
+ */
+.ot-entries {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ot-entries > li {
+  padding-block: var(--ot-s-3);
+  border-block-end: 1px solid var(--ot-border-soft);
+  font-size: var(--ot-t-sm);
+  animation: ot-settle var(--ot-d-slow) var(--ot-ease-out) both;
+  animation-delay: calc(min(var(--i, 0), 10) * 30ms);
+}
+
+.ot-entry {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ot-s-2);
+}
+
+/* The words take the room and wrap; the presses stay beside them until the words would be too narrow. */
+.ot-entry__words {
+  flex: 1 1 16rem;
+  display: grid;
+  gap: var(--ot-s-half);
+  min-inline-size: 0;
+}
+
+/* What the entry is, its lines evened out: a range of days breaks at its dash, not inside a day. */
+.ot-entry__words b {
+  text-wrap: balance;
+}
+
+.ot-entry__words small {
+  font-size: var(--ot-t-xs);
+  color: var(--ot-text-faint);
+}
+
+/* A placeholder the shape of what loads, so nothing jumps when it arrives. */
+.ot-skeleton {
+  display: block;
+  block-size: var(--h, 14px);
+  inline-size: var(--w, 100%);
+  border-radius: var(--ot-r-xs);
+  background: linear-gradient(
+    90deg,
+    var(--ot-surface-3) 0%,
+    var(--ot-bg-tint) 50%,
+    var(--ot-surface-3) 100%
+  );
+  background-size: 200% 100%;
+  animation: ot-shimmer 1.4s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ot-facts__item,
+  .ot-entries > li,
+  .ot-bars__item,
+  .ot-bars__bar > span {
+    animation: none;
+  }
+
+  .ot-skeleton {
+    animation: none;
+  }
+}

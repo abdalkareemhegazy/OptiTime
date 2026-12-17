@@ -1,0 +1,208 @@
+/*
+ * Lines: a short list where each thing is one line. What is changed most is
+ * changed there (`ot-line__box`, a field without its label); the rest opens
+ * under it, one line at a time (components/common/AppLine.vue).
+ */
+
+:root {
+  --ot-line-box: calc(var(--ot-s-20) + var(--ot-s-2));
+}
+
+.ot-lines {
+  position: relative;
+  margin: 0;
+  padding: 0;
+  overflow: clip;
+  border: 1px solid var(--ot-border);
+  border-radius: var(--ot-r-md);
+  list-style: none;
+}
+
+.ot-lines > * + * {
+  border-block-start: 1px solid var(--ot-border-soft);
+}
+
+/* What the boxes on its lines are, over the first of them. */
+.ot-lines__heads {
+  display: flex;
+  gap: var(--ot-s-3);
+  padding: 0 var(--ot-s-3) var(--ot-s-2);
+  font-size: var(--ot-t-xs);
+  font-weight: 600;
+  color: var(--ot-text-muted);
+}
+
+.ot-lines__heads > * {
+  flex: none;
+  inline-size: var(--box, var(--ot-line-box));
+}
+
+.ot-lines__heads > .is-rest {
+  flex: 1;
+}
+
+.ot-line {
+  position: relative;
+  background: var(--ot-surface);
+  scroll-margin: var(--ot-s-4);
+  transition: background-color var(--ot-d-base) var(--ot-ease);
+}
+
+.ot-line.is-open {
+  background: var(--ot-surface-2);
+}
+
+.ot-line__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ot-s-1) var(--ot-s-3);
+  padding: var(--ot-s-2) var(--ot-s-3);
+}
+
+.ot-line__name {
+  display: flex;
+  flex: 1 1 8em;
+  align-items: center;
+  gap: var(--ot-s-3);
+  min-inline-size: 0;
+  min-block-size: var(--ot-control-lg);
+  padding: 0;
+  border: 0;
+  border-radius: var(--ot-r-sm);
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: start;
+}
+
+button.ot-line__name {
+  cursor: pointer;
+}
+
+button.ot-line__name:focus-visible {
+  outline: none;
+  box-shadow: var(--ot-ring);
+}
+
+/* The thing's own colour and sign. */
+.ot-line__mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  min-inline-size: var(--ot-control-sm);
+  block-size: var(--ot-control-sm);
+  border-radius: var(--ot-r-sm);
+  background: var(--tone);
+  font-weight: 700;
+  color: var(--ot-on-brand);
+  transition: background-color var(--ot-d-base) var(--ot-ease);
+}
+
+.ot-line__said {
+  display: grid;
+  flex: 1;
+  min-inline-size: 0;
+}
+
+.ot-line__said b {
+  font-size: var(--ot-t-base);
+  font-weight: 600;
+  line-height: var(--ot-lh-snug);
+  overflow-wrap: anywhere;
+}
+
+.ot-line__said small {
+  font-size: var(--ot-t-xs);
+  line-height: var(--ot-lh-snug);
+  color: var(--ot-text-faint);
+}
+
+.ot-line__turn {
+  color: var(--ot-text-faint);
+  transition: transform var(--ot-d-base) var(--ot-ease-out);
+}
+
+.ot-line.is-open .ot-line__turn {
+  transform: rotate(180deg);
+}
+
+/* A box sits on the line; what is wrong with it takes the line under it. */
+.ot-line__box.ot-field {
+  display: contents;
+}
+
+.ot-line__box > .ot-inset {
+  flex: none;
+  inline-size: var(--box, var(--ot-line-box));
+}
+
+.ot-line__box > .ot-inset > .ot-input {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Empty, it says what is written in it: the heads may be scrolled away. */
+.ot-line__box > .ot-inset > .ot-input::placeholder {
+  font-size: var(--ot-t-xs);
+  font-weight: 400;
+}
+
+.ot-line__box > .ot-field__error {
+  order: 1;
+  flex-basis: 100%;
+}
+
+/* What a box's number is of, inside it at its end. */
+.ot-inset:has(> .ot-line__unit) {
+  --ot-pad-end: var(--ot-s-8);
+}
+
+.ot-line__unit {
+  position: absolute;
+  inset-inline-end: var(--ot-s-3);
+  font-size: var(--ot-t-sm);
+  color: var(--ot-text-faint);
+  pointer-events: none;
+}
+
+.ot-line__more {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: var(--ot-s-4);
+  padding: var(--ot-s-2) var(--ot-s-4) var(--ot-s-4);
+}
+
+.ot-line__more > .is-full,
+.ot-line__foot {
+  grid-column: 1 / -1;
+}
+
+.ot-line__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ot-s-3);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  button.ot-line__name:hover .ot-line__turn {
+    color: var(--ot-brand-600);
+  }
+}
+
+@media (max-width: 640px) {
+  .ot-line__more {
+    gap: var(--ot-s-3);
+    padding-inline: var(--ot-s-3);
+  }
+}
+
+/* On a phone what is written in words has the line to itself; figures still share one. */
+@media (max-width: 480px) {
+  .ot-line__more > .is-words {
+    grid-column: 1 / -1;
+  }
+}

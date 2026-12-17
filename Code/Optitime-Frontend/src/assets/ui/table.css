@@ -1,0 +1,53 @@
+/* Tables: a register. A fixed head, hairlines, figures of one width. */
+
+.ot-table-wrap {
+  max-inline-size: 100%;
+  overflow: auto;
+  overscroll-behavior-x: contain;
+}
+
+.ot-table {
+  inline-size: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: var(--ot-t-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.ot-table th {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+  padding: var(--ot-s-3) var(--ot-s-4);
+  border-block-end: 1px solid var(--ot-border-strong);
+  background: var(--ot-surface-2);
+  font-size: var(--ot-t-xs);
+  font-weight: 600;
+  color: var(--ot-text-muted);
+  text-align: start;
+  white-space: nowrap;
+}
+
+.ot-table td {
+  padding: var(--ot-s-3) var(--ot-s-4);
+  border-block-end: 1px solid var(--ot-border-soft);
+  vertical-align: middle;
+}
+
+.ot-table tbody tr {
+  transition: background-color var(--ot-d-fast) var(--ot-ease);
+}
+
+.ot-table tbody tr:last-child td {
+  border-block-end: 0;
+}
+
+.ot-table .is-num {
+  text-align: end;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .ot-table tbody tr:hover {
+    background: var(--ot-surface-2);
+  }
+}

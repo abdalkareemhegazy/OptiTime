@@ -1,0 +1,76 @@
+/*
+ * Segmented control: two to five views of one thing. The chosen option sits on
+ * a sheet that glides to it; useGlide (lib/motion/useGlide.js) keeps --x and
+ * --w from the chosen button, and says data-placed once the sheet stands, so
+ * its first place is taken without a move.
+ */
+
+.ot-seg {
+  position: relative;
+  display: inline-flex;
+  gap: var(--ot-s-half);
+  max-inline-size: 100%;
+  padding: var(--ot-s-1);
+  border-radius: var(--ot-r-pill);
+  background: var(--ot-surface-3);
+  isolation: isolate;
+}
+
+.ot-seg__btn {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ot-s-1);
+  min-inline-size: 0;
+  padding: calc(var(--ot-s-1) + var(--ot-s-half)) 0;
+  border: 0;
+  border-radius: var(--ot-r-pill);
+  background: transparent;
+  font: 600 var(--ot-t-sm) / 1.4 var(--ot-font-ui);
+  color: var(--ot-text-muted);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color var(--ot-d-fast) var(--ot-ease);
+}
+
+/* The room beside the words: less of it, down to the gap, where the row is short of room. */
+.ot-seg__btn::before,
+.ot-seg__btn::after {
+  content: '';
+  inline-size: calc(var(--ot-s-4) - var(--ot-s-1));
+}
+
+.ot-seg__btn[aria-pressed='true'],
+.ot-seg__btn[aria-selected='true'] {
+  color: var(--ot-brand-700);
+}
+
+.ot-seg__btn:focus-visible {
+  outline: none;
+  box-shadow: var(--ot-ring);
+}
+
+.ot-seg__glide {
+  position: absolute;
+  inset-block: var(--ot-s-1);
+  inset-inline-start: 0;
+  z-index: 0;
+  inline-size: var(--w, 0);
+  border-radius: var(--ot-r-pill);
+  background: var(--ot-surface);
+  box-shadow: var(--ot-shadow-xs);
+  transform: translateX(var(--x, 0));
+}
+
+.ot-seg[data-placed] .ot-seg__glide {
+  transition:
+    transform var(--ot-d-slow) var(--ot-ease-drawer),
+    inline-size var(--ot-d-slow) var(--ot-ease-drawer);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .ot-seg__btn:hover {
+    color: var(--ot-text);
+  }
+}

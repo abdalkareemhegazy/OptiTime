@@ -1,0 +1,374 @@
+/*
+ * A register: rows under their headings on the page's paper, a table on a
+ * desk and short cards on a phone, each opening its details beside it. What
+ * a page's own columns measure is said in the page. Its bar, its folder and
+ * its head are in components/register.
+ */
+
+.ot-register {
+  container: register / inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* ---- The table: its head held flush under the top bar while the page scrolls ---- */
+
+.ot-reg {
+  table-layout: fixed;
+}
+
+.ot-reg thead th {
+  inset-block-start: calc(var(--page-pad, 0px) * -1);
+  z-index: 2;
+  line-height: var(--ot-lh-snug);
+  white-space: normal;
+  vertical-align: bottom;
+}
+
+.ot-reg thead th i {
+  color: var(--ot-text-faint);
+}
+
+/* The column that measures nothing itself, the name, takes all the others
+   leave. Said as a share: a heading over every column still counts those a
+   narrow table hides, and they would halve the name's room. */
+.ot-reg thead th:not([class]) {
+  inline-size: 100%;
+}
+
+/* ---- A heading: what the rows under it belong to ---- */
+
+.ot-reg__group > :is(th, td) {
+  position: static;
+  padding-block: var(--ot-s-2);
+  border-block-end: 1px solid var(--ot-border);
+  background: color-mix(in srgb, var(--tint) 6%, var(--ot-surface-2));
+  font-size: var(--ot-t-sm);
+  font-weight: 400;
+  color: var(--ot-text-muted);
+}
+
+.ot-reg__group th > * + * {
+  margin-inline-start: var(--ot-s-2);
+}
+
+.ot-reg__dot {
+  display: inline-block;
+  flex: none;
+  inline-size: var(--ot-s-2);
+  block-size: var(--ot-s-2);
+  border-radius: 50%;
+  background: var(--tint);
+  vertical-align: middle;
+}
+
+.ot-reg__heading {
+  font-weight: 700;
+  color: var(--ot-text);
+}
+
+.ot-reg__sub,
+.ot-reg__tally {
+  font-size: var(--ot-t-xs);
+  color: var(--ot-text-faint);
+}
+
+.ot-reg__tally {
+  float: inline-end;
+}
+
+/* A heading that holds more than words: its tally, then the press for another under it. */
+.ot-reg__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ot-s-1) var(--ot-s-2);
+}
+
+.ot-reg__bar > .ot-reg__tally {
+  float: none;
+  margin-inline-start: auto;
+}
+
+/* ---- A row ---- */
+
+.ot-reg__row {
+  cursor: pointer;
+  animation: ot-fade var(--ot-d-slow) var(--ot-ease) both;
+  animation-delay: calc(min(var(--i), 12) * 18ms);
+}
+
+.ot-reg__row td {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ot-reg__row.is-open {
+  background: var(--ot-brand-50);
+}
+
+.ot-reg__row.is-open td:first-child {
+  box-shadow: inset calc(var(--ot-dir) * -1 * var(--ot-rule)) 0 0 var(--ot-brand-600);
+}
+
+/* A code, and the button that opens its row where it is one. */
+.ot-code {
+  display: inline-block;
+  flex: none;
+  padding: var(--ot-s-half) var(--ot-s-2);
+  border: 0;
+  border-radius: var(--ot-r-xs);
+  background: var(--ot-surface-3);
+  font: 600 var(--ot-t-xs) / 1.6 var(--ot-font-en);
+  color: var(--ot-brand-700);
+  white-space: nowrap;
+}
+
+button.ot-code {
+  cursor: pointer;
+}
+
+button.ot-code:focus-visible {
+  outline: none;
+  box-shadow: var(--ot-ring);
+}
+
+/* What a row says is said whole, over two lines where its column is narrow. */
+.ot-reg__title,
+.ot-reg__alt,
+.ot-reg__under {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.ot-reg__title {
+  font-weight: 600;
+  color: var(--ot-text);
+}
+
+/* A short line under a value: its name in the other language, what it is of,
+   or what goes with it. One read the other way still starts under its value. */
+.ot-reg__alt,
+.ot-reg__under {
+  font-size: var(--ot-t-xs);
+  color: var(--ot-text-faint);
+  text-align: -webkit-match-parent;
+  text-align: match-parent;
+}
+
+.ot-reg__alt {
+  font-family: var(--ot-font-en);
+}
+
+/* A heading with no rows of its own: what it has none of. */
+.ot-reg__bare td {
+  font-size: var(--ot-t-sm);
+  color: var(--ot-text-faint);
+}
+
+/* What it lacks. */
+.ot-lack {
+  font-weight: 700;
+  color: var(--ot-danger);
+}
+
+/* What is not there yet, and is no fault: «لا معدل بعد». */
+.ot-none {
+  color: var(--ot-text-faint);
+}
+
+/* ---- On a phone: a short card a row, its values in a sentence ---- */
+
+.ot-cards__head {
+  display: flex;
+  align-items: center;
+  gap: var(--ot-s-2);
+  margin: 0;
+  padding: var(--ot-s-2) var(--ot-s-4);
+  border-block: 1px solid var(--ot-border);
+  background: color-mix(in srgb, var(--tint) 6%, var(--ot-surface-2));
+  font-size: var(--ot-t-sm);
+  font-weight: 400;
+}
+
+.ot-cards__head > .ot-reg__tally {
+  margin-inline-start: auto;
+}
+
+.ot-cards__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ot-cards__list > li {
+  animation: ot-fade var(--ot-d-slow) var(--ot-ease) both;
+  animation-delay: calc(min(var(--i), 12) * 18ms);
+}
+
+.ot-cards__list > li + li {
+  border-block-start: 1px solid var(--ot-border-soft);
+}
+
+/* A group's last line on a phone: why it has none, and the press for another. */
+.ot-cards__more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ot-s-2);
+  padding: var(--ot-s-2) var(--ot-s-4) var(--ot-s-3);
+}
+
+.ot-cards__more:has(> :only-child) {
+  justify-content: flex-end;
+}
+
+.ot-cards__why {
+  font-size: var(--ot-t-xs);
+}
+
+.ot-cards__why:not(.ot-lack) {
+  color: var(--ot-text-faint);
+}
+
+.ot-card {
+  display: grid;
+  gap: var(--ot-s-2);
+  inline-size: 100%;
+  padding: var(--ot-s-3) var(--ot-s-4);
+  border: 0;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  text-align: start;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color var(--ot-d-fast) var(--ot-ease);
+}
+
+.ot-card:active,
+.ot-card.is-open {
+  background: var(--ot-brand-50);
+}
+
+.ot-card:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--ot-brand-600);
+}
+
+.ot-card__top {
+  display: flex;
+  align-items: baseline;
+  gap: var(--ot-s-2);
+  min-inline-size: 0;
+}
+
+.ot-card__name {
+  min-inline-size: 0;
+  font-weight: 600;
+  line-height: var(--ot-lh-snug);
+}
+
+/* A dot before each fact, in the gap; the first of a line has its own outside, where it is clipped. */
+.ot-card__facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--ot-s-3);
+  overflow: clip;
+  font-size: var(--ot-t-xs);
+  color: var(--ot-text-faint);
+}
+
+.ot-card__facts > span {
+  position: relative;
+}
+
+.ot-card__facts > span::before {
+  content: '·';
+  position: absolute;
+  inset-inline-start: calc(var(--ot-s-3) * -1);
+  inline-size: var(--ot-s-3);
+  text-align: center;
+}
+
+.ot-card__badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--ot-s-2);
+}
+
+/* ---- Its pages ---- */
+
+.ot-register__pages {
+  padding: var(--ot-s-3) var(--ot-s-5);
+  border-block-start: 1px solid var(--ot-border-soft);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .ot-reg__row:hover button.ot-code {
+    background: var(--ot-brand-100);
+  }
+}
+
+@media (max-width: 720px) {
+  .ot-register__pages {
+    padding-inline: var(--ot-s-4);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ot-reg__row,
+  .ot-cards__list > li {
+    animation: none;
+  }
+}
+
+/* ---- A register drawn as a map: the map or the table, and beside it the course chosen ---- */
+
+.ot-desk {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  scroll-margin-block-start: var(--ot-s-4);
+  transition: opacity var(--ot-d-base) var(--ot-ease);
+}
+
+.ot-desk.is-turning {
+  opacity: 0.5;
+}
+
+.ot-desk__main {
+  container: desk / inline-size;
+  min-inline-size: 0;
+}
+
+.ot-desk:has(> .aside) {
+  grid-template-columns: minmax(0, 1fr) 300px;
+}
+
+.ot-desk > .aside {
+  border-inline-start: 1px solid var(--ot-border-soft);
+}
+
+.ot-desk__main:has(> .map) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: var(--ot-s-4);
+  padding: var(--ot-s-4) var(--ot-s-5) var(--ot-s-5);
+}
+
+/* A narrower screen: the course under the map. */
+@container register (max-width: 1040px) {
+  .ot-desk:has(> .aside) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ot-desk > .aside {
+    position: static;
+    max-block-size: none;
+    border-block-start: 1px solid var(--ot-border-soft);
+    border-inline-start: 0;
+  }
+}

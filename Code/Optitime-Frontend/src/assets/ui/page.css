@@ -1,0 +1,198 @@
+/*
+ * The page: a header of ruled exam paper with its margin line, then the
+ * page's sheets. One column that never grows past the page.
+ */
+
+.ot-page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--ot-s-6);
+  min-inline-size: 0;
+}
+
+.ot-page-head {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--ot-s-3);
+  padding-block: var(--ot-s-8);
+  padding-inline: calc(var(--ot-s-16) + var(--ot-s-2)) var(--ot-s-10);
+  overflow: hidden;
+  border: 1px solid var(--ot-border);
+  border-radius: var(--ot-r-xl);
+  background-color: var(--ot-surface);
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0 calc(var(--ot-s-8) - 1px),
+    var(--ot-border-soft) calc(var(--ot-s-8) - 1px) var(--ot-s-8)
+  );
+  box-shadow: var(--ot-shadow-sm);
+}
+
+/* The margin rule of an exam booklet: two hairlines in the seal's colour. */
+.ot-page-head::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: var(--ot-s-12);
+  inline-size: var(--ot-s-1);
+  border-inline: 1px solid var(--ot-seal);
+  opacity: 0.55;
+  transform-origin: top;
+  animation: ot-margin var(--ot-d-scene) var(--ot-ease-out) both;
+}
+
+.ot-page-head__crumb {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ot-s-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--ot-t-sm);
+  color: var(--ot-text-faint);
+}
+
+.ot-page-head__crumb li + li::before {
+  content: '‹';
+  margin-inline-end: var(--ot-s-2);
+  color: var(--ot-border-strong);
+}
+
+html[dir='ltr'] .ot-page-head__crumb li + li::before {
+  content: '›';
+}
+
+.ot-page-head__title {
+  position: relative;
+  justify-self: start;
+  margin: 0;
+  padding-block-end: var(--ot-s-2);
+  font-family: var(--ot-font-display);
+  font-size: var(--ot-t-2xl);
+  font-weight: 700;
+  line-height: 1.32;
+  color: var(--ot-text);
+  text-wrap: balance;
+  animation: ot-write var(--ot-d-scene) var(--ot-ease-out) both;
+}
+
+html[dir='ltr'] .ot-page-head__title {
+  animation-name: ot-write-ltr;
+}
+
+/* The ink rule under the title, drawn from the reading start. */
+.ot-page-head__title::after {
+  content: '';
+  position: absolute;
+  inset-block-end: 0;
+  inset-inline-start: 0;
+  inline-size: var(--ot-s-16);
+  block-size: var(--ot-rule);
+  border-radius: var(--ot-r-pill);
+  background: var(--ot-seal);
+  transform-origin: right;
+  animation: ot-ink var(--ot-d-scene) var(--ot-ease-out) var(--ot-d-base) both;
+}
+
+html[dir='ltr'] .ot-page-head__title::after {
+  transform-origin: left;
+}
+
+.ot-page-head__lede {
+  max-inline-size: 68ch;
+  margin: 0;
+  color: var(--ot-text-muted);
+  animation: ot-rise var(--ot-d-stage) var(--ot-ease-out) calc(var(--ot-stagger) * 3) both;
+}
+
+.ot-page-head__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ot-s-3);
+  margin-block-start: var(--ot-s-2);
+  animation: ot-rise var(--ot-d-stage) var(--ot-ease-out) calc(var(--ot-stagger) * 4) both;
+}
+
+.ot-page-head__group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ot-s-2);
+}
+
+/* Sheets side by side, one under the other once there is no room. */
+.ot-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: inherit;
+}
+
+@media (min-width: 1101px) {
+  .ot-grid.is-three {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .ot-grid.is-split {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  }
+}
+
+/* A section's title above its sheets: the display face, a short ink rule. */
+.ot-section-title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--ot-s-3);
+  margin: 0;
+  font-family: var(--ot-font-display);
+  font-size: var(--ot-t-lg);
+  font-weight: 700;
+  line-height: var(--ot-lh-snug);
+}
+
+.ot-section-title small {
+  font-family: var(--ot-font-ui);
+  font-size: var(--ot-t-sm);
+  font-weight: 500;
+  color: var(--ot-text-faint);
+}
+
+@media (max-width: 640px) {
+  .ot-page {
+    gap: var(--ot-s-4);
+  }
+
+  .ot-page-head {
+    padding-block: var(--ot-s-6);
+    padding-inline: var(--ot-s-10) var(--ot-s-4);
+    border-radius: var(--ot-r-lg);
+  }
+
+  .ot-page-head::before {
+    inset-inline-start: var(--ot-s-5);
+  }
+
+  .ot-page-head__crumb {
+    display: none;
+  }
+
+  .ot-page-head__title {
+    font-size: var(--ot-t-xl);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ot-page-head::before,
+  .ot-page-head__title,
+  .ot-page-head__title::after {
+    animation: none;
+  }
+
+  .ot-page-head__lede,
+  .ot-page-head__foot {
+    animation-name: ot-fade;
+  }
+}

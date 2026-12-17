@@ -1,0 +1,755 @@
+/*
+ * The system's date and time pickers (app/plugins/datePickers.js): what every
+ * <input type="date">, "time" and "datetime-local" opens, the same on every
+ * page; on a phone it rises from the bottom like the dropdown menu (whose
+ * sheet, head and handle in select-menu.css it shares).
+ */
+
+/* ---- The field's own button: a calendar or a clock in the system's colour -------------- */
+
+input[type='date']::-webkit-calendar-picker-indicator,
+input[type='datetime-local']::-webkit-calendar-picker-indicator,
+input[type='time']::-webkit-calendar-picker-indicator {
+  width: 18px;
+  height: 18px;
+  margin-inline-start: 4px;
+  padding: 3px;
+  border-radius: 7px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%235a43f0' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='2' y='3' width='12' height='11' rx='2.2'/%3E%3Cpath d='M2 6.6h12M5.4 1.6v2.8M10.6 1.6v2.8'/%3E%3Ccircle cx='5.4' cy='9.6' r='.4' fill='%235a43f0'/%3E%3Ccircle cx='8' cy='9.6' r='.4' fill='%235a43f0'/%3E%3Ccircle cx='10.6' cy='9.6' r='.4' fill='%235a43f0'/%3E%3C/svg%3E")
+    center / 15px no-repeat;
+  cursor: pointer;
+  opacity: 0.72;
+  transition:
+    opacity var(--ot-d-fast) var(--ot-ease),
+    background-color var(--ot-d-fast) var(--ot-ease);
+}
+
+input[type='time']::-webkit-calendar-picker-indicator {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%235a43f0' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='8' cy='8' r='6.2'/%3E%3Cpath d='M8 4.6V8l2.4 1.5'/%3E%3C/svg%3E");
+}
+
+input[type='date']::-webkit-calendar-picker-indicator:hover,
+input[type='datetime-local']::-webkit-calendar-picker-indicator:hover,
+input[type='time']::-webkit-calendar-picker-indicator:hover {
+  background-color: var(--ot-brand-50);
+  opacity: 1;
+}
+
+/*
+ * Chrome in Arabic turns the letters of an empty date around, and «يوم» reads
+ * «موي»: each word is put back in order, where its number will stand. The
+ * browser writes the turning on each part itself, so only !important undoes it.
+ */
+input[type='date']::-webkit-datetime-edit-fields-wrapper {
+  direction: ltr;
+}
+
+input[type='date']::-webkit-datetime-edit-day-field,
+input[type='date']::-webkit-datetime-edit-month-field,
+input[type='date']::-webkit-datetime-edit-year-field {
+  unicode-bidi: isolate !important;
+}
+
+/* ---- The panel ---------------------------------------------------------------------------- */
+
+.ot-pick {
+  --pick-day: 38px;
+  position: fixed;
+  inset: auto;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 12px;
+  overflow: hidden;
+  border: 1px solid var(--ot-border);
+  border-radius: calc(var(--ot-r-lg) + 4px);
+  background:
+    radial-gradient(
+      120% 60% at 50% -10%,
+      color-mix(in srgb, var(--ot-brand-100) 55%, transparent),
+      transparent 60%
+    ),
+    var(--ot-surface);
+  color: var(--ot-text);
+  box-shadow:
+    var(--ot-shadow-lg),
+    0 30px 60px -36px rgba(74, 50, 207, 0.45);
+  font-size: var(--ot-t-sm);
+  transform-origin: top center;
+  animation: ot-pick-in var(--ot-d-base) var(--ot-ease-out);
+}
+
+.ot-pick.is-up {
+  transform-origin: bottom center;
+  animation-name: ot-pick-in-up;
+}
+
+.ot-pick.is-layer {
+  z-index: 2147483000;
+}
+
+.ot-pick:focus {
+  outline: none;
+}
+
+.ot-pick [hidden] {
+  display: none !important;
+}
+
+/* Without weight of its own, so each kind of button sets its size and weight. */
+:where(.ot-pick) button {
+  font-family: inherit;
+  line-height: 1.2;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.ot-pick button:focus-visible {
+  outline: none;
+  box-shadow: var(--ot-ring);
+}
+
+@keyframes ot-pick-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.97);
+  }
+}
+
+@keyframes ot-pick-in-up {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.97);
+  }
+}
+
+.ot-pick__body {
+  display: grid;
+  gap: 12px;
+}
+
+/* ---- A month ------------------------------------------------------------------------------ */
+
+.ot-pick__cal {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ot-pick__nav {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px;
+}
+
+.ot-pick__arrow {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 1px solid var(--ot-border-soft);
+  border-radius: 50%;
+  background: var(--ot-surface);
+  color: var(--ot-text-muted);
+  font-size: 13px;
+  cursor: pointer;
+  transition:
+    background-color var(--ot-d-fast) var(--ot-ease),
+    color var(--ot-d-fast) var(--ot-ease),
+    border-color var(--ot-d-fast) var(--ot-ease);
+}
+
+.ot-pick__arrow:hover {
+  border-color: var(--ot-brand-100);
+  background: var(--ot-brand-50);
+  color: var(--ot-brand-700);
+}
+
+.ot-pick__title {
+  justify-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  height: 34px;
+  padding: 0 14px;
+  border: none;
+  border-radius: var(--ot-r-pill);
+  background: transparent;
+  color: var(--ot-text);
+  font-size: 0.92rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--ot-d-fast) var(--ot-ease);
+}
+
+.ot-pick__title span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ot-pick__title i {
+  font-size: 11px;
+  color: var(--ot-brand-500);
+  transition: transform var(--ot-d-fast) var(--ot-ease);
+}
+
+.ot-pick__title:hover {
+  background: var(--ot-brand-50);
+}
+
+.ot-pick__stage:not([data-view='days']) .ot-pick__title i {
+  transform: rotate(180deg);
+}
+
+.ot-pick__stage {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  min-height: calc(var(--pick-day) * 6 + 5 * 2px + 26px);
+}
+
+.ot-pick__stage.is-zoom {
+  animation: ot-pick-zoom var(--ot-d-base) var(--ot-ease-out);
+}
+
+@keyframes ot-pick-zoom {
+  from {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+}
+
+.ot-pick__stage[data-view='days'] .ot-pick__tiles,
+.ot-pick__stage:not([data-view='days']) .ot-pick__weekdays,
+.ot-pick__stage:not([data-view='days']) .ot-pick__grid {
+  display: none;
+}
+
+.ot-pick__weekdays,
+.ot-pick__week {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 2px;
+}
+
+.ot-pick__weekdays span {
+  display: grid;
+  place-items: center;
+  height: 24px;
+  color: var(--ot-text-faint);
+  font-size: 0.68rem;
+  font-weight: 600;
+}
+
+.ot-pick__weekdays .is-weekend {
+  color: color-mix(in srgb, #e11d48 60%, var(--ot-text-faint));
+}
+
+.ot-pick__grid {
+  display: grid;
+  gap: 2px;
+}
+
+.ot-pick__grid.is-next,
+.ot-pick__tiles.is-next {
+  animation: ot-pick-from-end var(--ot-d-base) var(--ot-ease-out);
+}
+
+.ot-pick__grid.is-prev,
+.ot-pick__tiles.is-prev {
+  animation: ot-pick-from-start var(--ot-d-base) var(--ot-ease-out);
+}
+
+.ot-pick[dir='rtl'] .ot-pick__grid.is-next,
+.ot-pick[dir='rtl'] .ot-pick__tiles.is-next {
+  animation-name: ot-pick-from-start;
+}
+
+.ot-pick[dir='rtl'] .ot-pick__grid.is-prev,
+.ot-pick[dir='rtl'] .ot-pick__tiles.is-prev {
+  animation-name: ot-pick-from-end;
+}
+
+@keyframes ot-pick-from-end {
+  from {
+    opacity: 0;
+    transform: translateX(22px);
+  }
+}
+
+@keyframes ot-pick-from-start {
+  from {
+    opacity: 0;
+    transform: translateX(-22px);
+  }
+}
+
+.ot-pick__day {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: var(--pick-day);
+  padding: 0;
+  border: none;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--ot-text);
+  font-size: 0.84rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition:
+    background-color var(--ot-d-fast) var(--ot-ease),
+    color var(--ot-d-fast) var(--ot-ease),
+    transform var(--ot-d-fast) var(--ot-ease);
+}
+
+.ot-pick__day:hover:not(.is-disabled):not(.is-selected) {
+  background: var(--ot-brand-50);
+  color: var(--ot-brand-700);
+}
+
+.ot-pick__day.is-weekend {
+  color: color-mix(in srgb, #be123c 70%, var(--ot-text));
+}
+
+.ot-pick__day.is-out {
+  color: var(--ot-text-faint);
+  opacity: 0.55;
+}
+
+/* Today: ringed, with a dot under the number. */
+.ot-pick__day.is-today {
+  box-shadow: inset 0 0 0 1.5px var(--ot-brand-400);
+  color: var(--ot-brand-700);
+}
+
+.ot-pick__day.is-today::after {
+  content: '';
+  position: absolute;
+  inset-block-end: 5px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--ot-brand-500);
+}
+
+.ot-pick__day.is-selected {
+  background: linear-gradient(140deg, var(--ot-brand-500), var(--ot-brand-700));
+  color: #fff;
+  box-shadow: 0 10px 20px -12px rgba(74, 50, 207, 0.9);
+  opacity: 1;
+  transform: scale(1.04);
+}
+
+.ot-pick__day.is-selected::after {
+  background: #fff;
+}
+
+.ot-pick__day.is-disabled {
+  color: var(--ot-text-faint);
+  opacity: 0.4;
+  text-decoration: line-through;
+  cursor: not-allowed;
+}
+
+.ot-pick__day:active:not(.is-disabled) {
+  transform: scale(0.94);
+}
+
+/* ---- The months of a year, a page of years ----------------------------------------------- */
+
+.ot-pick__tiles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-content: space-evenly;
+  gap: 6px;
+  min-height: calc(var(--pick-day) * 6 + 5 * 2px + 26px);
+}
+
+.ot-pick__tile {
+  height: 46px;
+  padding: 0 6px;
+  border: 1px solid var(--ot-border-soft);
+  border-radius: 14px;
+  background: var(--ot-surface);
+  color: var(--ot-text);
+  font-size: 0.82rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition:
+    background-color var(--ot-d-fast) var(--ot-ease),
+    border-color var(--ot-d-fast) var(--ot-ease),
+    color var(--ot-d-fast) var(--ot-ease);
+}
+
+.ot-pick__tile:hover:not(.is-disabled):not(.is-selected) {
+  border-color: var(--ot-brand-100);
+  background: var(--ot-brand-50);
+  color: var(--ot-brand-700);
+}
+
+.ot-pick__tile.is-today {
+  border-color: var(--ot-brand-400);
+  color: var(--ot-brand-700);
+}
+
+.ot-pick__tile.is-selected {
+  border-color: transparent;
+  background: linear-gradient(140deg, var(--ot-brand-500), var(--ot-brand-700));
+  color: #fff;
+  box-shadow: 0 10px 20px -12px rgba(74, 50, 207, 0.9);
+}
+
+.ot-pick__tile.is-disabled {
+  color: var(--ot-text-faint);
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* ---- A time ------------------------------------------------------------------------------- */
+
+.ot-pick__clock {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ot-pick__readout {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 2px;
+  padding: 6px 0 2px;
+  color: var(--ot-text);
+  font-size: 2.1rem;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: var(--ot-track-wide);
+  font-variant-numeric: tabular-nums;
+}
+
+.ot-pick__readout b {
+  min-width: 1.4em;
+  padding: 4px 6px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--ot-brand-100) 55%, transparent);
+  color: var(--ot-brand-700);
+  text-align: center;
+}
+
+.ot-pick__readout span {
+  color: var(--ot-brand-400);
+  animation: ot-pick-blink 1.6s steps(1) infinite;
+}
+
+@keyframes ot-pick-blink {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.ot-pick__readout.is-empty {
+  color: var(--ot-text-faint);
+  letter-spacing: var(--ot-track-wide);
+}
+
+.ot-pick__cols {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.ot-pick__col {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.ot-pick__col-label {
+  color: var(--ot-text-faint);
+  font-size: 0.68rem;
+  font-weight: 600;
+  text-align: center;
+}
+
+/* A wheel: the values fade at its ends, and the chosen one is lit in the middle. */
+.ot-pick__list {
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  height: 196px;
+  padding: 78px 4px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-radius: 14px;
+  background: var(--ot-surface-2);
+  outline: none;
+  scroll-snap-type: y proximity;
+  scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(transparent, #000 26%, #000 74%, transparent);
+  mask-image: linear-gradient(transparent, #000 26%, #000 74%, transparent);
+}
+
+.ot-pick__list::-webkit-scrollbar {
+  display: none;
+}
+
+.ot-pick__cell {
+  height: 36px;
+  padding: 0;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ot-text-muted);
+  font-size: 0.95rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  scroll-snap-align: center;
+  cursor: pointer;
+  transition:
+    background-color var(--ot-d-fast) var(--ot-ease),
+    color var(--ot-d-fast) var(--ot-ease);
+}
+
+.ot-pick__cell:hover:not(.is-disabled):not(.is-selected) {
+  background: var(--ot-brand-50);
+  color: var(--ot-brand-700);
+}
+
+.ot-pick__cell.is-selected {
+  background: linear-gradient(140deg, var(--ot-brand-500), var(--ot-brand-700));
+  color: #fff;
+  box-shadow: 0 10px 20px -12px rgba(74, 50, 207, 0.9);
+}
+
+.ot-pick__cell.is-disabled {
+  color: var(--ot-text-faint);
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* ---- A date and a time, side by side --------------------------------------------------- */
+
+.ot-pick.is-datetime .ot-pick__body {
+  grid-template-columns: minmax(0, 1fr) 216px;
+  gap: 16px;
+}
+
+.ot-pick.is-datetime .ot-pick__clock {
+  align-content: start;
+  padding-inline-start: 16px;
+  border-inline-start: 1px dashed var(--ot-border);
+}
+
+.ot-pick.is-datetime.is-narrow .ot-pick__body,
+.ot-pick.is-datetime.is-sheet .ot-pick__body {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.ot-pick.is-datetime.is-narrow .ot-pick__clock,
+.ot-pick.is-datetime.is-sheet .ot-pick__clock {
+  padding-inline-start: 0;
+  padding-top: 12px;
+  border-inline-start: none;
+  border-top: 1px dashed var(--ot-border);
+}
+
+/* ---- The footer ------------------------------------------------------------------------- */
+
+.ot-pick__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--ot-border);
+}
+
+.ot-pick__chosen {
+  flex: 1 1 140px;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ot-text);
+  font-size: 0.74rem;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ot-pick__chosen.is-empty {
+  color: var(--ot-text-faint);
+  font-weight: 600;
+}
+
+.ot-pick__chosen:empty {
+  display: none;
+}
+
+.ot-pick__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-inline-start: auto;
+}
+
+.ot-pick__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--ot-border);
+  border-radius: var(--ot-r-pill);
+  background: var(--ot-surface);
+  color: var(--ot-text-muted);
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background-color var(--ot-d-fast) var(--ot-ease),
+    color var(--ot-d-fast) var(--ot-ease),
+    border-color var(--ot-d-fast) var(--ot-ease);
+}
+
+.ot-pick__btn i {
+  font-size: 0.8rem;
+}
+
+.ot-pick__btn:hover {
+  background: var(--ot-surface-2);
+  color: var(--ot-text);
+}
+
+.ot-pick__btn.is-now {
+  border-color: var(--ot-brand-100);
+  background: var(--ot-brand-50);
+  color: var(--ot-brand-700);
+}
+
+.ot-pick__btn.is-now:hover {
+  background: var(--ot-brand-100);
+}
+
+.ot-pick__btn.is-done {
+  border-color: transparent;
+  background: linear-gradient(140deg, var(--ot-brand-500), var(--ot-brand-700));
+  color: #fff;
+}
+
+.ot-pick__btn.is-done:hover {
+  filter: brightness(1.06);
+  color: #fff;
+}
+
+/* ---- Under a finger, and on a phone: the panel that rises from the bottom --------------- */
+
+@media (pointer: coarse) {
+  .ot-pick {
+    --pick-day: 44px;
+  }
+
+  .ot-pick__cell {
+    height: 44px;
+  }
+
+  .ot-pick__btn {
+    height: 40px;
+    padding: 0 16px;
+  }
+}
+
+.ot-pick.is-sheet {
+  --pick-day: 44px;
+  position: absolute;
+  inset: auto 0 0;
+  max-width: 560px;
+  margin-inline: auto;
+  gap: 12px;
+  padding: 0 14px max(14px, env(safe-area-inset-bottom));
+  overflow-y: auto;
+  border: 0;
+  border-top: 1px solid var(--ot-border-soft);
+  border-radius: var(--ot-r-lg) var(--ot-r-lg) 0 0;
+  box-shadow: 0 -12px 40px rgba(15, 23, 42, 0.18);
+  font-size: 0.95rem;
+  transform-origin: bottom center;
+  animation: ot-sheet-in var(--ot-d-base) var(--ot-ease-out);
+  transition: transform var(--ot-d-base) var(--ot-ease-out);
+}
+
+.ot-pick.is-sheet.is-dragging {
+  transition: none;
+}
+
+.ot-sheet.is-closing .ot-pick.is-sheet {
+  animation: ot-sheet-out var(--ot-d-base) var(--ot-ease) forwards;
+}
+
+.ot-pick.is-sheet .ot-menu__head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin-inline: -14px;
+  padding-inline: 14px;
+  background: var(--ot-surface);
+}
+
+.ot-pick.is-sheet .ot-pick__day {
+  font-size: 0.95rem;
+}
+
+.ot-pick.is-sheet .ot-pick__list {
+  height: 220px;
+  padding-block: 88px;
+}
+
+.ot-pick.is-sheet .ot-pick__readout {
+  font-size: 2.4rem;
+}
+
+.ot-pick.is-sheet .ot-pick__foot {
+  position: sticky;
+  bottom: calc(-1 * max(14px, env(safe-area-inset-bottom)));
+  margin-inline: -14px;
+  padding: 10px 14px max(14px, env(safe-area-inset-bottom));
+  background: var(--ot-surface);
+}
+
+.ot-pick.is-sheet .ot-pick__actions {
+  flex: 1 1 100%;
+}
+
+.ot-pick.is-sheet .ot-pick__btn {
+  flex: 1 1 0;
+  justify-content: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ot-pick,
+  .ot-pick.is-sheet,
+  .ot-pick__stage.is-zoom,
+  .ot-pick__grid.is-next,
+  .ot-pick__grid.is-prev,
+  .ot-pick__tiles.is-next,
+  .ot-pick__tiles.is-prev,
+  .ot-pick__readout span {
+    animation: none;
+  }
+
+  .ot-pick__day,
+  .ot-pick__cell,
+  .ot-pick__tile,
+  .ot-pick__btn,
+  .ot-pick__arrow {
+    transition: none;
+  }
+}

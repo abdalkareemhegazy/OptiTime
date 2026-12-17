@@ -1,0 +1,61 @@
+/* Badges: a state is a word and its colour, never colour alone. */
+
+.ot-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ot-s-1);
+  padding: var(--ot-s-half) var(--ot-s-2);
+  border-radius: var(--ot-r-pill);
+  background: var(--ot-surface-3);
+  font-size: var(--ot-t-xs);
+  font-weight: 600;
+  line-height: 1.6;
+  color: var(--ot-text-muted);
+  white-space: nowrap;
+}
+
+.ot-badge::before {
+  content: '';
+  inline-size: 6px;
+  block-size: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.ot-badge.is-plain::before {
+  display: none;
+}
+
+.ot-badge.is-success {
+  background: var(--ot-success-wash);
+  color: var(--ot-success);
+}
+
+.ot-badge.is-warning {
+  background: var(--ot-warning-wash);
+  color: var(--ot-warning);
+}
+
+.ot-badge.is-danger {
+  background: var(--ot-danger-wash);
+  color: var(--ot-danger);
+}
+
+.ot-badge.is-info {
+  background: var(--ot-info-wash);
+  color: var(--ot-info);
+}
+
+.ot-badge.is-brand {
+  background: var(--ot-brand-50);
+  color: var(--ot-brand-700);
+}
+
+.ot-badge.is-seal {
+  background: var(--ot-seal-wash);
+  color: var(--ot-seal-ink);
+}
+
+.ot-badge.is-seal::before {
+  background: var(--ot-seal);
+}
