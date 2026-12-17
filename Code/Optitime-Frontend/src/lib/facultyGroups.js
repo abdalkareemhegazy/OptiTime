@@ -14,21 +14,19 @@
  * a box of their own instead of being hidden or forced into one.
  */
 
+import { localName, text } from '@/lib/names'
+
 /** The key used for rows that belong to no faculty. */
 export const NO_FACULTY = '__none__'
 
+/**
+ * "Show all", chosen on the college picker. It cannot be the empty string:
+ * an empty choice is what puts the picker up, so "show all" used to leave
+ * the picker exactly where it was.
+ */
+export const ALL_FACULTIES = '__all__'
+
 const DEFAULT_COLOR = '#5a43f0'
-
-function text(value) {
-  return String(value ?? '').trim()
-}
-
-/** A faculty's name in the reading language, falling back to the other. */
-export function facultyName(faculty, locale) {
-  const own = text(locale === 'ar' ? faculty?.name_ar : faculty?.name_en)
-  const other = text(locale === 'ar' ? faculty?.name_en : faculty?.name_ar)
-  return own || other || text(faculty?.code) || ''
-}
 
 /**
  * The faculty a row belongs to, '' when it belongs to none.
@@ -37,7 +35,7 @@ export function facultyName(faculty, locale) {
  * their department and their directories spell it `facultyId`. Both are read
  * here so neither side has to be renamed to use the same boxes.
  */
-export function facultyIdOf(row) {
+function facultyIdOf(row) {
   return text(row?.faculty_id ?? row?.facultyId ?? row?.row?.faculty_id)
 }
 
@@ -67,11 +65,20 @@ export function facultyGroups(rows, faculties, { locale, sharedName, countIf } =
     bump(facultyIdOf(row) || NO_FACULTY, row)
   }
 
+  return facultyBoxes(tally, faculties, { locale, sharedName })
+}
+
+/**
+ * The same boxes when the rows are counted elsewhere (a list the server pages).
+ *
+ * @param {Map<string, {count: number, extra: number}>} tally by faculty id, NO_FACULTY for none
+ */
+export function facultyBoxes(tally, faculties, { locale, sharedName } = {}) {
   const groups = (Array.isArray(faculties) ? faculties : []).map((faculty) => {
     const entry = tally.get(text(faculty.id)) ?? { count: 0, extra: 0 }
     return {
       id: text(faculty.id),
-      name: facultyName(faculty, locale),
+      name: localName(faculty, locale),
       count: entry.count,
       extra: entry.extra,
       color: /^#[0-9a-f]{6}$/i.test(text(faculty.color)) ? faculty.color : DEFAULT_COLOR,
@@ -106,7 +113,7 @@ export function facultyGroups(rows, faculties, { locale, sharedName, countIf } =
 export function inFaculty(rows, selected) {
   const list = Array.isArray(rows) ? rows : []
   const key = text(selected)
-  if (!key) return list
+  if (!key || key === ALL_FACULTIES) return list
   if (key === NO_FACULTY) return list.filter((row) => !facultyIdOf(row))
   return list.filter((row) => facultyIdOf(row) === key)
 }

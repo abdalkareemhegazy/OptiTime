@@ -2,16 +2,17 @@ import { createApp, watch } from 'vue'
 import { createPinia } from 'pinia'
 import Toast from 'vue-toastification'
 import router from '@/app/router'
+import { setupBrandIcon } from '@/app/plugins/brandIcon'
 import { setupDocumentTitle } from '@/app/plugins/documentTitle'
 import { setupLocaleEffects } from '@/app/plugins/localeEffects'
 import { setupMotionEffects } from '@/app/plugins/motionEffects'
+import { setupPageUse } from '@/app/plugins/pageUse'
 import { setupPushNavigation } from '@/app/plugins/pushNavigation'
 import { setupSecurityHandlers } from '@/app/plugins/securityHandlers'
 import { setupErrorPages } from '@/app/plugins/errorPages'
-import i18n from '@/i18n'
+import i18n, { haveWords } from '@/i18n'
 import { authService } from '@/features/auth/api/auth.service'
 import { useAuthStore } from '@/store/auth.store'
-import { useCoordinatorScheduleStore } from '@/features/coordinator-schedule/model/stores/coordinatorSchedule.store'
 import {
   setupAuditAlerts,
   teardownAuditAlerts,
@@ -20,6 +21,7 @@ import {
   setupNotificationsRealtime,
   teardownNotificationsRealtime,
 } from '@/features/notifications/model/composables/useNotificationsRealtime'
+import { useGenerationStore } from '@/store/generation.store'
 import { useUiStore } from '@/store/ui.store'
 import { useSystemStatusStore } from '@/features/system/model/stores/systemStatus.store'
 import App from './App.vue'
@@ -54,7 +56,8 @@ app.use(Toast, {
 const uiStore = useUiStore(pinia)
 setupLocaleEffects({ i18n, uiStore })
 setupMotionEffects({ uiStore })
-setupDocumentTitle({ router, i18n })
+setupBrandIcon()
+setupPageUse({ router })
 setupPushNavigation({ router })
 setupSecurityHandlers({ router, pinia })
 setupErrorPages({ app, router })
@@ -63,8 +66,9 @@ setupErrorPages({ app, router })
   // What the server tells anyone: institution name, password rule, and
   // whether it is closed for maintenance. Read alongside the session.
   const statusStore = useSystemStatusStore(pinia)
-  await Promise.all([authStore.restoreSession(), statusStore.refresh()])
+  await Promise.all([authStore.restoreSession(), statusStore.refresh(), haveWords(uiStore.locale)])
   statusStore.startPolling()
+  setupDocumentTitle({ router, i18n })
 
   // The interface language is kept on the account, so the server answers in
   // it (e-mails included) and it follows the person to their other devices.
@@ -72,7 +76,7 @@ setupErrorPages({ app, router })
   watch(
     () => [uiStore.locale, authStore.user?.id],
     async ([locale, userId]) => {
-      if (!userId || authStore.isImpersonating || authService.isDemoMode()) return
+      if (!userId || authStore.isImpersonating) return
       if (authStore.user?.locale === locale) return
       try {
         await authService.savePreferences({ locale })
@@ -89,8 +93,14 @@ setupErrorPages({ app, router })
       if (isAuthenticated) {
         // A generation started earlier in this browser is picked up again, so
         // its progress (and result) follow the user after a reload.
-        if (authStore.hasPermission('schedule.generate'))
+        if (
+          authStore.hasPermission('schedule.generate') &&
+          useGenerationStore(pinia).remembered(authStore.user.id)
+        ) {
+          const { useCoordinatorScheduleStore } =
+            await import('@/features/coordinator-schedule/model/stores/coordinatorSchedule.store')
           useCoordinatorScheduleStore(pinia).resumeGeneration()
+        }
         await setupNotificationsRealtime()
         await setupAuditAlerts()
       } else {
@@ -102,9 +112,16 @@ setupErrorPages({ app, router })
   )
   app.mount('#app')
 
-  // A server that does not answer at all gets its own page, which comes back
-  // by itself; the demo build has no server to reach.
-  if (!statusStore.reachable && !authService.isDemoMode()) {
+  // The system's own lists and calendars, for every <select> and date field: needed from the first touch, not for the first sight.
+  const [{ setupSelectMenus }, { setupDatePickers }] = await Promise.all([
+    import('@/app/plugins/selectMenus'),
+    import('@/app/plugins/datePickers'),
+  ])
+  setupSelectMenus({ i18n })
+  setupDatePickers({ i18n })
+
+  // A server that does not answer at all gets its own page, which comes back by itself.
+  if (!statusStore.reachable) {
     await router.isReady()
     const current = router.currentRoute.value
     if (!current.meta?.errorPage && current.name !== 'maintenance') {
