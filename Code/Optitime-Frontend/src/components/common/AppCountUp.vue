@@ -7,6 +7,7 @@
 <script setup>
 import { onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { numberFormat } from '@/lib/formats'
 
 const props = defineProps({
   value: { type: Number, default: 0 },
@@ -29,7 +30,7 @@ function format(value) {
   // Arabic-Indic digits would be inconsistent with the rest of the UI, so
   // numbers stay Latin while still using the locale's grouping separator.
   try {
-    return new Intl.NumberFormat(locale.value === 'ar' ? 'ar-EG-u-nu-latn' : 'en-US').format(value)
+    return numberFormat(locale.value).format(value)
   } catch {
     return String(value)
   }

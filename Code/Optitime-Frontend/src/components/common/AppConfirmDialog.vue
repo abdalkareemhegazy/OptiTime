@@ -1,11 +1,16 @@
 <template>
   <AppDialog :open="open" :title="title" @close="$emit('cancel')">
-    <p class="text-secondary mb-4">{{ message }}</p>
-    <div class="d-flex justify-content-end gap-2">
-      <AppButton variant="outline" @click="$emit('cancel')">
+    <p class="confirm__text">{{ message }}</p>
+    <div class="confirm__actions">
+      <AppButton :disabled="busy" @click="$emit('cancel')">
         {{ cancelText }}
       </AppButton>
-      <AppButton @click="$emit('confirm')">
+      <AppButton
+        :variant="danger ? 'destroy' : 'primary'"
+        :icon="danger ? 'bi bi-trash3' : ''"
+        :loading="busy"
+        @click="$emit('confirm')"
+      >
         {{ confirmText }}
       </AppButton>
     </div>
@@ -22,7 +27,22 @@ defineProps({
   message: { type: String, required: true },
   confirmText: { type: String, default: 'Confirm' },
   cancelText: { type: String, default: 'Cancel' },
+  danger: { type: Boolean, default: false },
+  busy: { type: Boolean, default: false },
 })
 
 defineEmits(['confirm', 'cancel'])
 </script>
+
+<style scoped>
+.confirm__text {
+  margin: 0 0 24px;
+  color: var(--ot-text-muted);
+}
+
+.confirm__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+</style>

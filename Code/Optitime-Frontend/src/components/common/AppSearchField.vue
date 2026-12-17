@@ -41,7 +41,7 @@ defineEmits(['update:modelValue'])
 
 .app-search-field__icon {
   color: #8090a8;
-  font-size: 0.85rem;
+  font-size: var(--ot-t-sm);
 }
 
 .app-search-field__input {

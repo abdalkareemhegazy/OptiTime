@@ -5,10 +5,10 @@
         <h2 class="gate__title">{{ title }}</h2>
         <p class="gate__sub">{{ subtitle }}</p>
       </div>
-      <button v-if="showAll" type="button" class="gate__all" @click="emit('select', '')">
+      <button v-if="showAll" type="button" class="gate__all" @click="emit('select', ALL_FACULTIES)">
         <i class="bi bi-grid-3x3-gap" aria-hidden="true"></i>
         {{ allLabel }}
-        <span class="gate__allCount">{{ format(total) }}</span>
+        <span class="gate__allCount">{{ number(total) }}</span>
       </button>
     </header>
 
@@ -31,11 +31,11 @@
           <span class="box__body">
             <span class="box__name">{{ group.name }}</span>
             <span class="box__meta">
-              <b class="box__count">{{ format(group.count) }}</b>
+              <b class="box__count">{{ number(group.count) }}</b>
               <span class="box__unit">{{ unit }}</span>
             </span>
             <span v-if="extraLabel && group.extra > 0" class="box__extra">
-              {{ extraLabel }}: <b>{{ format(group.extra) }}</b>
+              {{ extraLabel }}: <b>{{ number(group.extra) }}</b>
             </span>
             <span v-else-if="group.empty" class="box__extra box__extra--muted">
               {{ emptyLabel }}
@@ -52,6 +52,7 @@
 </template>
 
 <script setup>
+import { ALL_FACULTIES } from '@/lib/facultyGroups'
 /**
  * "Which college?" as the first thing a directory asks.
  *
@@ -62,6 +63,7 @@
  */
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { number } from '@/lib/formats'
 
 const props = defineProps({
   groups: { type: Array, default: () => [] },
@@ -81,10 +83,6 @@ const emit = defineEmits(['select'])
 const { locale } = useI18n()
 const isRtl = computed(() => locale.value === 'ar')
 const total = computed(() => props.groups.reduce((sum, group) => sum + (group.count || 0), 0))
-
-function format(value) {
-  return new Intl.NumberFormat(isRtl.value ? 'ar-EG-u-nu-latn' : 'en-US').format(Number(value) || 0)
-}
 </script>
 
 <style scoped>
@@ -110,15 +108,15 @@ function format(value) {
 
 .gate__title {
   margin: 0;
-  font-size: 1.05rem;
-  font-weight: 800;
+  font-size: var(--ot-t-md);
+  font-weight: 600;
   color: var(--ot-text, #14162e);
 }
 
 .gate__sub {
   margin: 0;
-  font-size: 0.82rem;
-  line-height: 1.6;
+  font-size: var(--ot-t-sm);
+  line-height: var(--ot-lh-base);
   color: var(--ot-text-muted, #5b6081);
   overflow-wrap: anywhere;
 }
@@ -133,7 +131,7 @@ function format(value) {
   background: var(--ot-surface, #fff);
   color: var(--ot-text-muted, #5b6081);
   font: inherit;
-  font-size: 0.8rem;
+  font-size: var(--ot-t-sm);
   font-weight: 600;
   cursor: pointer;
   transition:
@@ -152,8 +150,8 @@ function format(value) {
   padding: 0.05rem 0.45rem;
   border-radius: var(--ot-r-pill, 999px);
   background: var(--ot-surface-3, #f2f4fd);
-  font-size: 0.74rem;
-  font-weight: 800;
+  font-size: var(--ot-t-xs);
+  font-weight: 600;
 }
 
 .gate__grid {
@@ -255,7 +253,7 @@ function format(value) {
     var(--ot-surface-2, #fafbff);
   border: 1px solid color-mix(in srgb, var(--tint) 24%, transparent);
   color: var(--tint);
-  font-size: 1.3rem;
+  font-size: var(--ot-t-lg);
   transition: transform 0.35s var(--ot-ease-spring, cubic-bezier(0.34, 1.56, 0.64, 1));
 }
 
@@ -271,8 +269,8 @@ function format(value) {
 }
 
 .box__name {
-  font-size: 0.95rem;
-  font-weight: 700;
+  font-size: var(--ot-t-base);
+  font-weight: 600;
   color: var(--ot-text, #14162e);
   overflow-wrap: anywhere;
 }
@@ -284,20 +282,20 @@ function format(value) {
 }
 
 .box__count {
-  font-size: 1.45rem;
-  font-weight: 800;
+  font-size: var(--ot-t-xl);
+  font-weight: 700;
   line-height: 1.1;
   color: var(--tint);
   font-variant-numeric: tabular-nums;
 }
 
 .box__unit {
-  font-size: 0.78rem;
+  font-size: var(--ot-t-sm);
   color: var(--ot-text-muted, #5b6081);
 }
 
 .box__extra {
-  font-size: 0.74rem;
+  font-size: var(--ot-t-xs);
   color: var(--ot-text-muted, #5b6081);
   overflow-wrap: anywhere;
 }
@@ -314,7 +312,7 @@ function format(value) {
   border-radius: var(--ot-r-pill, 999px);
   background: var(--ot-surface-3, #f2f4fd);
   color: var(--ot-text-muted, #5b6081);
-  font-size: 0.85rem;
+  font-size: var(--ot-t-sm);
   transition:
     transform 0.22s ease,
     background 0.22s ease,
@@ -327,7 +325,7 @@ function format(value) {
   transform: translateX(var(--nudge, 3px));
 }
 
-:global([dir='rtl']) .box:hover:not(:disabled) .box__go {
+html[dir='rtl'] .box:hover:not(:disabled) .box__go {
   --nudge: -3px;
 }
 

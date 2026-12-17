@@ -16,7 +16,7 @@
             <small>
               {{ scopeLabel(role) }}
               <template v-if="role.endsAt">
-                · {{ t('account.roleSwitcher.until', { date: formatDay(role.endsAt) }) }}</template
+                · {{ t('account.roleSwitcher.until', { date: shortDate(role.endsAt) }) }}</template
               >
             </small>
           </span>
@@ -66,8 +66,9 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
 import { relativeTime } from '@/lib/relativeTime'
-import { formatDay, roleName, scopeLabel } from '@/lib/roleLabels'
+import { roleName, scopeLabel } from '@/lib/roleLabels'
 import { useAuthStore } from '@/store/auth.store'
+import { shortDate } from '@/lib/formats'
 
 /** The signed-in account at a glance: its roles and how it is protected. */
 const { t, locale } = useI18n()
@@ -100,9 +101,9 @@ const lastSignIn = computed(() => {
 
 .ag__title {
   margin: 0;
-  font-size: 0.66rem;
-  font-weight: 800;
-  letter-spacing: 0.08em;
+  font-size: var(--ot-t-2xs);
+  font-weight: 600;
+  letter-spacing: var(--ot-track-wide);
   text-transform: uppercase;
   color: var(--ot-text-faint);
 }
@@ -121,7 +122,7 @@ const lastSignIn = computed(() => {
   gap: 10px;
   padding: 8px 10px;
   border-radius: var(--ot-r-sm);
-  animation: ag-in 420ms var(--ot-ease-out) both calc(var(--i) * 60ms);
+  animation: ot-settle 420ms var(--ot-ease-out) both calc(var(--i) * 60ms);
 }
 
 .ag__role.is-active {
@@ -143,7 +144,7 @@ const lastSignIn = computed(() => {
 
 .ag__role-text strong {
   font-size: var(--ot-t-sm);
-  font-weight: 800;
+  font-weight: 600;
   color: var(--ot-text);
 }
 
@@ -157,8 +158,8 @@ const lastSignIn = computed(() => {
   border-radius: var(--ot-r-pill);
   background: color-mix(in srgb, var(--role) 16%, transparent);
   color: var(--role);
-  font-size: 0.68rem;
-  font-weight: 800;
+  font-size: var(--ot-t-xs);
+  font-weight: 600;
   white-space: nowrap;
 }
 
@@ -198,7 +199,7 @@ const lastSignIn = computed(() => {
   gap: 2px;
   justify-self: start;
   font-size: var(--ot-t-sm);
-  font-weight: 800;
+  font-weight: 600;
   color: var(--ot-brand-500);
   text-decoration: none;
 }
@@ -209,13 +210,6 @@ const lastSignIn = computed(() => {
 
 html[dir='rtl'] .ag__link i {
   transform: scaleX(-1);
-}
-
-@keyframes ag-in {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
-  }
 }
 
 @media (max-width: 720px) {
