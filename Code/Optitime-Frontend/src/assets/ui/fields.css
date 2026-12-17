@@ -1,0 +1,348 @@
+/* Fields: the label above, help below; an error replaces the help and says how to fix it. */
+
+.ot-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: var(--ot-s-2);
+  min-inline-size: 0;
+}
+
+.ot-field__top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--ot-s-3);
+}
+
+.ot-field__label {
+  font-size: var(--ot-t-sm);
+  font-weight: 600;
+  line-height: var(--ot-lh-snug);
+  color: var(--ot-text);
+}
+
+.ot-field__optional {
+  margin-inline-start: var(--ot-s-1);
+  font-weight: 400;
+  color: var(--ot-text-faint);
+}
+
+.ot-input {
+  inline-size: 100%;
+  min-inline-size: 0;
+  min-block-size: var(--ot-control);
+  padding-block: var(--ot-s-1);
+  padding-inline: var(--ot-pad-start, var(--ot-s-3)) var(--ot-pad-end, var(--ot-s-3));
+  border: 1px solid var(--ot-border-control);
+  border-radius: var(--ot-r-sm);
+  background: var(--ot-surface);
+  font: 400 var(--ot-t-base) / var(--ot-lh-base) var(--ot-font-ui);
+  color: var(--ot-text);
+  /* Words longer than the box, an example or a value left, end in «…» rather than cut off. */
+  text-overflow: ellipsis;
+  transition:
+    border-color var(--ot-d-fast) var(--ot-ease),
+    box-shadow var(--ot-d-base) var(--ot-ease-out);
+}
+
+/* A list to choose in: its arrow at the end, whichever side that is. */
+select.ot-input {
+  --ot-pad-end: var(--ot-s-10);
+
+  appearance: none;
+  background: var(--ot-surface) var(--ot-arrow-down) no-repeat left var(--ot-s-3) center / 14px;
+  cursor: pointer;
+}
+
+html[dir='ltr'] select.ot-input {
+  background-position: right var(--ot-s-3) center;
+}
+
+textarea.ot-input {
+  padding-block: var(--ot-s-2);
+  resize: vertical;
+}
+
+.ot-input::placeholder {
+  color: var(--ot-text-faint);
+  opacity: 0.85;
+}
+
+.ot-input:focus,
+.ot-input:focus-visible {
+  outline: none;
+  border-color: var(--ot-brand-600);
+  box-shadow: var(--ot-ring-field);
+}
+
+.ot-input:disabled {
+  border-color: var(--ot-border);
+  background-color: var(--ot-surface-2);
+  color: var(--ot-text-soft);
+  cursor: not-allowed;
+}
+
+/* What the browser fills in keeps the field's own paper. */
+.ot-input:-webkit-autofill {
+  -webkit-text-fill-color: var(--ot-text);
+  box-shadow: 0 0 0 100px var(--ot-surface) inset;
+}
+
+.ot-input:-webkit-autofill:focus {
+  box-shadow:
+    0 0 0 100px var(--ot-surface) inset,
+    var(--ot-ring-field);
+}
+
+/*
+ * A value in the other direction reads its own way and still starts beside its
+ * label, where the mark is: an address or a number on the Arabic pages, an
+ * Arabic name on the English ones.
+ */
+html[dir='rtl'] .ot-input[dir='ltr'],
+html[dir='ltr'] .ot-input[dir='rtl'] {
+  padding-inline: var(--ot-pad-end, var(--ot-s-3)) var(--ot-pad-start, var(--ot-s-3));
+  text-align: end;
+}
+
+.ot-field.is-large .ot-input {
+  min-block-size: var(--ot-control-lg);
+  border-radius: var(--ot-r-md);
+  font-size: 1rem;
+}
+
+/* A field with a mark inside, at the reading start, and where it needs one a button at its end. */
+.ot-search,
+.ot-inset {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+:is(.ot-search, .ot-inset) > i {
+  position: absolute;
+  inset-inline-start: var(--ot-s-3);
+  color: var(--ot-text-faint);
+  font-size: 1.05em;
+  line-height: 1;
+  pointer-events: none;
+  transition: color var(--ot-d-fast) var(--ot-ease);
+}
+
+:is(.ot-search, .ot-inset):focus-within > i {
+  color: var(--ot-brand-600);
+}
+
+:is(.ot-search, .ot-inset) > i ~ .ot-input {
+  --ot-pad-start: calc(var(--ot-s-3) * 2 + 1.1em);
+}
+
+.ot-inset:has(> .ot-inset__btn) > .ot-input {
+  --ot-pad-end: calc(var(--ot-control) + var(--ot-s-1));
+}
+
+.ot-inset__btn {
+  position: absolute;
+  inset-inline-end: var(--ot-s-1);
+  display: grid;
+  place-items: center;
+  inline-size: calc(var(--ot-control) - var(--ot-s-1));
+  block-size: calc(100% - var(--ot-s-2));
+  padding: 0;
+  border: 0;
+  border-radius: var(--ot-r-xs);
+  background: transparent;
+  font-size: 1.05em;
+  color: var(--ot-text-soft);
+  cursor: pointer;
+  transition:
+    background-color var(--ot-d-fast) var(--ot-ease),
+    color var(--ot-d-fast) var(--ot-ease);
+}
+
+.ot-inset__btn:focus-visible {
+  outline: none;
+  box-shadow: var(--ot-ring);
+}
+
+.ot-field__help,
+.ot-field__error {
+  margin: 0;
+  font-size: var(--ot-t-xs);
+  line-height: var(--ot-lh-snug);
+  color: var(--ot-text-soft);
+}
+
+.ot-field__error {
+  display: flex;
+  align-items: baseline;
+  gap: var(--ot-s-1);
+  font-weight: 600;
+  color: var(--ot-danger);
+  animation: ot-settle var(--ot-d-base) var(--ot-ease-out) both;
+}
+
+.ot-input[aria-invalid='true'] {
+  border-color: var(--ot-danger);
+  animation: ot-nudge 360ms var(--ot-ease-out);
+}
+
+.ot-input[aria-invalid='true']:focus {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ot-danger) 18%, transparent);
+}
+
+.ot-inset:has(> .ot-input[aria-invalid='true']) > i {
+  color: var(--ot-danger);
+}
+
+/*
+ * A file to send: a box it is chosen in or dropped on, saying its name and
+ * size once chosen. The box is the label of a hidden file input, so a press
+ * anywhere in it chooses one and the keyboard reaches the input inside.
+ */
+.ot-file {
+  display: flex;
+  align-items: center;
+  gap: var(--ot-s-3);
+  min-inline-size: 0;
+  padding: var(--ot-s-3) var(--ot-s-4);
+  border: 1px dashed var(--ot-border-control);
+  border-radius: var(--ot-r-sm);
+  background: var(--ot-surface);
+  cursor: pointer;
+  transition:
+    border-color var(--ot-d-fast) var(--ot-ease),
+    background-color var(--ot-d-fast) var(--ot-ease),
+    box-shadow var(--ot-d-base) var(--ot-ease-out);
+}
+
+.ot-file > i {
+  flex: none;
+  font-size: 1.5rem;
+  line-height: 1;
+  color: var(--ot-text-faint);
+  transition: color var(--ot-d-fast) var(--ot-ease);
+}
+
+.ot-file__words {
+  display: grid;
+  gap: var(--ot-s-half);
+  min-inline-size: 0;
+}
+
+.ot-file__words b {
+  overflow: hidden;
+  font-size: var(--ot-t-sm);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ot-file__words small {
+  font-size: var(--ot-t-xs);
+  color: var(--ot-text-faint);
+}
+
+.ot-file:focus-within {
+  border-color: var(--ot-brand-600);
+  box-shadow: var(--ot-ring-field);
+}
+
+/* One dragged over it, or one chosen. */
+.ot-file.is-over {
+  border-color: var(--ot-brand-600);
+  background: var(--ot-brand-50);
+}
+
+.ot-file.has-file {
+  border-style: solid;
+}
+
+.ot-file:is(.is-over, .has-file) > i {
+  color: var(--ot-brand-600);
+}
+
+.ot-field.is-invalid .ot-file {
+  border-color: var(--ot-danger);
+}
+
+/* A switch with what it does beside it, and what that means under it. */
+.ot-switch {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--ot-s-3);
+  cursor: pointer;
+}
+
+.ot-switch > span {
+  display: grid;
+  gap: var(--ot-s-half);
+}
+
+.ot-switch b {
+  font-size: var(--ot-t-sm);
+  font-weight: 600;
+}
+
+.ot-switch small {
+  font-size: var(--ot-t-xs);
+  line-height: var(--ot-lh-snug);
+  color: var(--ot-text-faint);
+}
+
+/* A box to tick beside a row, with room for a finger round it. */
+.ot-tick {
+  display: inline-grid;
+  place-items: center;
+  vertical-align: middle;
+  inline-size: var(--ot-control-sm);
+  block-size: var(--ot-control-sm);
+  border-radius: var(--ot-r-sm);
+  cursor: pointer;
+  transition: background-color var(--ot-d-fast) var(--ot-ease);
+}
+
+.ot-tick > input {
+  inline-size: 1.125rem;
+  block-size: 1.125rem;
+  margin: 0;
+  accent-color: var(--ot-brand-600);
+  cursor: inherit;
+}
+
+.ot-tick > input:focus-visible {
+  outline: none;
+  border-radius: var(--ot-r-xs);
+  box-shadow: var(--ot-ring);
+}
+
+/* An iPhone zooms into a field whose text is under 16px, and stays there. */
+@supports (-webkit-touch-callout: none) {
+  :is(input, textarea, select):not([type='checkbox'], [type='radio'], [type='range']) {
+    font-size: 16px !important;
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .ot-input:hover:not(:focus, :disabled),
+  .ot-file:hover:not(:focus-within) {
+    border-color: var(--ot-brand-400);
+  }
+
+  .ot-inset__btn:hover {
+    background: var(--ot-surface-3);
+    color: var(--ot-brand-700);
+  }
+
+  .ot-tick:hover {
+    background: var(--ot-surface-3);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ot-input[aria-invalid='true'],
+  .ot-field__error {
+    animation: none;
+  }
+}

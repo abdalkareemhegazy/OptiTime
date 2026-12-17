@@ -1,0 +1,450 @@
+/*
+ * Motion: strong and smooth. Things answer at once and settle slowly
+ * (--ot-ease-out), move only transform, opacity and clip-path, and follow the
+ * reading direction (--ot-dir). Less motion keeps the fades and drops the
+ * movement.
+ */
+
+@keyframes ot-rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+
+@keyframes ot-arrive {
+  from {
+    opacity: 0;
+    transform: translateX(calc(var(--ot-dir) * 28px));
+  }
+}
+
+@keyframes ot-leave {
+  to {
+    opacity: 0;
+    transform: translateX(calc(var(--ot-dir) * -20px));
+  }
+}
+
+@keyframes ot-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes ot-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+
+@keyframes ot-ink {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+@keyframes ot-margin {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+/* Written from the reading start: right to left in Arabic. */
+@keyframes ot-write {
+  from {
+    clip-path: inset(0 0 0 100%);
+  }
+}
+
+@keyframes ot-write-ltr {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+}
+
+@keyframes ot-stamp {
+  0% {
+    opacity: 0;
+    transform: scale(1.6) rotate(-14deg);
+  }
+  55% {
+    opacity: 1;
+    transform: scale(0.92) rotate(3deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+@keyframes ot-ripple {
+  from {
+    opacity: 0.55;
+    transform: scale(0.9);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.55);
+  }
+}
+
+@keyframes ot-shimmer {
+  to {
+    background-position: -200% 0;
+  }
+}
+
+@keyframes ot-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes ot-sweep {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+
+@keyframes ot-sheen {
+  from {
+    transform: translateX(-100%);
+  }
+  30%,
+  to {
+    transform: translateX(100%);
+  }
+}
+
+/* A line of text or a small part coming to its place; `ot-rise` is for blocks. */
+@keyframes ot-settle {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+@keyframes ot-drop {
+  from {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+}
+
+@keyframes ot-land {
+  from {
+    opacity: 0;
+    transform: translateY(20px) scale(0.72);
+  }
+}
+
+@keyframes ot-fill {
+  from {
+    width: 0;
+  }
+}
+
+@keyframes ot-blink {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+/* Light moving slowly behind a page's head. */
+@keyframes ot-drift {
+  50% {
+    transform: translate3d(-18px, 14px, 0) scale(1.07);
+  }
+}
+
+@keyframes ot-orb-a {
+  to {
+    transform: translate3d(140px, 40px, 0) scale(1.2);
+  }
+}
+
+@keyframes ot-orb-b {
+  to {
+    transform: translate3d(-160px, 60px, 0) scale(0.85);
+  }
+}
+
+@keyframes ot-orb-c {
+  to {
+    transform: translate3d(-100px, -50px, 0) scale(1.3);
+  }
+}
+
+@keyframes ot-orb-d {
+  to {
+    transform: translate3d(80px, 26px, 0) scale(1.18);
+  }
+}
+
+@keyframes ot-shake {
+  25% {
+    transform: translateX(-3px);
+  }
+  75% {
+    transform: translateX(3px);
+  }
+}
+
+@keyframes ot-nudge {
+  25% {
+    transform: translateX(-6px);
+  }
+  50% {
+    transform: translateX(5px);
+  }
+  75% {
+    transform: translateX(-3px);
+  }
+}
+
+/* Blocks that rise into place, in order of --i (eight steps at most). */
+.ot-rise {
+  animation: ot-rise var(--ot-d-stage) var(--ot-ease-out) both;
+  animation-delay: calc(min(var(--i, 0), 8) * var(--ot-stagger));
+}
+
+.ot-arrive {
+  animation: ot-arrive var(--ot-d-stage) var(--ot-ease-out) both;
+  animation-delay: calc(min(var(--i, 0), 8) * var(--ot-stagger));
+}
+
+.ot-pop {
+  animation: ot-pop var(--ot-d-base) var(--ot-ease-out) both;
+}
+
+.ot-cascade > * {
+  animation: ot-rise var(--ot-d-stage) var(--ot-ease-out) both;
+  animation-delay: calc(min(var(--i, 0), 8) * var(--ot-stagger));
+}
+
+/* A surface whose light follows the pointer (lib/motion/underTheHand.js keeps --lx and --ly). */
+.ot-lit {
+  position: relative;
+  overflow: clip;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .ot-lit::before {
+    content: '';
+    position: absolute;
+    inset-block-start: 0;
+    left: 0;
+    inline-size: 420px;
+    block-size: 420px;
+    margin: -210px 0 0 -210px;
+    border-radius: 50%;
+    background: radial-gradient(
+      closest-side,
+      color-mix(in srgb, var(--ot-lit, var(--ot-brand-300)) 26%, transparent),
+      transparent
+    );
+    opacity: 0;
+    transform: translate(var(--lx, 50%), var(--ly, 50%));
+    transition: opacity var(--ot-d-slow) var(--ot-ease);
+    pointer-events: none;
+  }
+
+  .ot-lit:hover::before {
+    opacity: 1;
+  }
+}
+
+/* Lists that reorder or lose a row: rows glide to their new places. */
+.ot-list-move,
+.ot-list-enter-active,
+.ot-list-leave-active {
+  transition:
+    transform var(--ot-d-slow) var(--ot-ease-out),
+    opacity var(--ot-d-base) var(--ot-ease);
+}
+
+.ot-list-enter-from,
+.ot-list-leave-to {
+  opacity: 0;
+  transform: translateY(8px);
+}
+
+.ot-list-leave-active {
+  position: absolute;
+  inline-size: 100%;
+}
+
+/* One part of a panel giving way to the next: the new comes in the way the page reads. */
+.ot-swap-enter-active,
+.ot-swap-leave-active {
+  transition:
+    opacity var(--ot-d-fast) var(--ot-ease),
+    transform var(--ot-d-slow) var(--ot-ease-out);
+}
+
+.ot-swap-enter-from {
+  opacity: 0;
+  transform: translateX(calc(var(--ot-dir) * -20px));
+}
+
+.ot-swap-leave-to {
+  opacity: 0;
+  transform: translateX(calc(var(--ot-dir) * 12px));
+}
+
+/* What opens under its line: room is made for it as it comes (one wrapper around the content). */
+.ot-fold {
+  display: grid;
+  grid-template-rows: 1fr;
+}
+
+.ot-fold > * {
+  min-block-size: 0;
+}
+
+.ot-fold-enter-active,
+.ot-fold-leave-active {
+  transition:
+    grid-template-rows var(--ot-d-slow) var(--ot-ease-drawer),
+    opacity var(--ot-d-base) var(--ot-ease);
+}
+
+.ot-fold-enter-active > *,
+.ot-fold-leave-active > * {
+  overflow: hidden;
+}
+
+.ot-fold-enter-from,
+.ot-fold-leave-to {
+  grid-template-rows: 0fr;
+  opacity: 0;
+}
+
+/*
+ * ---- Between pages ----------------------------------------------------------------
+ * The router (app/router/pageTransitions.js) runs each move between pages as a
+ * view transition and says which kind in html[data-page-transition] meanwhile;
+ * the names exist only then, so the page area is not a stacking context the
+ * rest of the time.
+ */
+
+html:is([data-page-transition='forward'], [data-page-transition='back']) {
+  .shell__page {
+    view-transition-name: ot-page;
+  }
+
+  .shell__sidebar {
+    view-transition-name: ot-sidebar;
+  }
+
+  .tb {
+    view-transition-name: ot-topbar;
+  }
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: var(--ot-d-base);
+}
+
+::view-transition-old(ot-page) {
+  animation: ot-leave var(--ot-d-base) var(--ot-ease) both;
+}
+
+::view-transition-new(ot-page) {
+  animation: ot-arrive var(--ot-d-stage) var(--ot-ease-out) both;
+}
+
+html[data-page-transition='back']::view-transition-old(ot-page) {
+  animation-name: ot-leave-back;
+}
+
+html[data-page-transition='back']::view-transition-new(ot-page) {
+  animation-name: ot-arrive-back;
+}
+
+@keyframes ot-leave-back {
+  to {
+    opacity: 0;
+    transform: translateX(calc(var(--ot-dir) * 20px));
+  }
+}
+
+@keyframes ot-arrive-back {
+  from {
+    opacity: 0;
+    transform: translateX(calc(var(--ot-dir) * -28px));
+  }
+}
+
+/* The shell holds still while the page changes. */
+::view-transition-group(ot-sidebar),
+::view-transition-group(ot-topbar) {
+  animation: none;
+}
+
+/* Signing in opens the system out of the button; signing out closes it again. */
+html:is([data-page-transition='enter'], [data-page-transition='leave']) {
+  &::view-transition-old(root),
+  &::view-transition-new(root) {
+    animation: none;
+    mix-blend-mode: normal;
+  }
+
+  &::view-transition-image-pair(root) {
+    isolation: auto;
+  }
+}
+
+html[data-page-transition='enter']::view-transition-new(root) {
+  animation: ot-open var(--ot-d-scene) var(--ot-ease-in-out) both;
+}
+
+html[data-page-transition='leave']::view-transition-old(root) {
+  z-index: 1;
+  animation: ot-open var(--ot-d-stage) var(--ot-ease-in-out) reverse both;
+}
+
+@keyframes ot-open {
+  from {
+    clip-path: circle(0 at var(--ot-from-x) var(--ot-from-y));
+  }
+  to {
+    clip-path: circle(150vmax at var(--ot-from-x) var(--ot-from-y));
+  }
+}
+
+/* ---- Less motion ------------------------------------------------------------------ */
+
+@media (prefers-reduced-motion: reduce) {
+  .ot-rise,
+  .ot-arrive,
+  .ot-pop,
+  .ot-cascade > * {
+    animation-name: ot-fade;
+  }
+
+  ::view-transition-old(ot-page),
+  ::view-transition-new(ot-page) {
+    animation-name: ot-fade;
+  }
+
+  .ot-list-enter-from,
+  .ot-list-leave-to,
+  .ot-swap-enter-from,
+  .ot-swap-leave-to {
+    transform: none;
+  }
+}
+
+html[data-motion='reduced'] .ot-rise,
+html[data-motion='reduced'] .ot-arrive,
+html[data-motion='reduced'] .ot-pop,
+html[data-motion='reduced'] .ot-cascade > * {
+  animation-name: ot-fade;
+}

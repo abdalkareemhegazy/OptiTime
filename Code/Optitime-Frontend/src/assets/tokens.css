@@ -1,78 +1,101 @@
 /**
- * OptiTime design tokens.
+ * OptiTime design tokens: OptiTime Academic (December 2026).
  *
- * Single source of truth for color, type, spacing, elevation and motion.
- * Every redesigned section consumes these; nothing below this file should
- * hardcode a hex value again.
+ * Calm paper, navy ink, an Oxford blue, and a gold seal kept for what is in
+ * force, approved or current. Every page reads its colours, type, spacing,
+ * depth and motion from here; nothing below this file writes a literal again.
+ * The names are the ones the app has always used, so a page picks the new
+ * values up without being touched. The reference with live previews is the
+ * "OptiTime Academic" design system.
  */
 
 :root {
-  /* ---- Brand ramp -------------------------------------------------- */
-  --ot-brand-50: #eef0ff;
-  --ot-brand-100: #dfe2ff;
-  --ot-brand-200: #c3c8ff;
-  --ot-brand-300: #a1a5ff;
-  --ot-brand-400: #837dfc;
-  --ot-brand-500: #6d5efc;
-  --ot-brand-600: #5a43f0;
-  --ot-brand-700: #4a32cf;
-  --ot-brand-800: #3c2ba6;
-  --ot-brand-900: #2b1f73;
+  /* ---- Oxford blue ---------------------------------------------------- */
+  --ot-brand-50: #eef3fa;
+  --ot-brand-100: #dbe5f3;
+  --ot-brand-200: #b9cbe6;
+  --ot-brand-300: #8eaad3;
+  --ot-brand-400: #5f84bb;
+  --ot-brand-500: #3b64a2;
+  --ot-brand-600: #2a4f8a;
+  --ot-brand-700: #213f70;
+  --ot-brand-800: #1b3359;
+  --ot-brand-900: #152843;
+  --ot-on-brand: #ffffff;
 
-  /* Secondary + tertiary accents used for gradients, 3D depth and charts */
-  --ot-cyan: #22d3ee;
-  --ot-cyan-soft: #67e8f9;
-  --ot-violet: #a855f7;
-  --ot-pink: #f472b6;
-  --ot-amber: #fbbf24;
-  --ot-emerald: #34d399;
+  /* ---- The seal: in force, approved, current, honours ------------------ */
+  --ot-seal: #a0712a;
+  --ot-seal-ink: #7d5810;
+  --ot-seal-wash: #f6efe1;
+  /* The seal on the brand's blue: the mark's sun and stars. */
+  --ot-seal-light: #dcc08d;
 
-  /* ---- Status ------------------------------------------------------ */
-  --ot-success: #34d399;
-  --ot-warning: #fbbf24;
-  --ot-danger: #fb7185;
-  --ot-info: var(--ot-cyan);
+  /* ---- Category hues, quiet: a mark or a fill with its word beside it --- */
+  --ot-cyan: #3f7f86;
+  --ot-cyan-soft: #9cc5c8;
+  --ot-violet: #6c4f86;
+  --ot-pink: #a0526b;
+  --ot-amber: var(--ot-seal);
+  --ot-emerald: #3f7d65;
 
-  /* ---- Dark canvas (auth + immersive surfaces) --------------------- */
-  --ot-void: #04050e;
-  --ot-bg-dark: #080a19;
-  --ot-bg-dark-2: #0d1026;
-  --ot-surface-dark: rgba(255, 255, 255, 0.045);
-  --ot-surface-dark-2: rgba(255, 255, 255, 0.07);
-  --ot-border-dark: rgba(255, 255, 255, 0.09);
-  --ot-border-dark-strong: rgba(255, 255, 255, 0.16);
+  /* ---- Status: a word and its colour, never colour alone --------------- */
+  --ot-success: #2c7356;
+  --ot-success-wash: #e7f2ec;
+  --ot-warning: #8a5a0e;
+  --ot-warning-wash: #f8efdc;
+  --ot-danger: #a93636;
+  --ot-danger-wash: #f8e8e8;
+  --ot-info: #2b6188;
+  --ot-info-wash: #e6eff6;
 
-  --ot-text-dark: #f6f7fb;
-  --ot-text-dark-muted: rgba(246, 247, 251, 0.64);
-  --ot-text-dark-faint: rgba(246, 247, 251, 0.38);
+  /* ---- Dark canvas (sign-in and full-screen viewers) -------------------- */
+  --ot-void: #070c18;
+  --ot-bg-dark: #0c1424;
+  --ot-bg-dark-2: #111b30;
+  --ot-surface-dark: rgba(255, 255, 255, 0.05);
+  --ot-surface-dark-2: rgba(255, 255, 255, 0.08);
+  --ot-border-dark: rgba(255, 255, 255, 0.1);
+  --ot-border-dark-strong: rgba(255, 255, 255, 0.18);
 
-  /* ---- Light canvas (primary surface for the whole product) -------- */
-  --ot-bg: #f4f5fc;
-  --ot-bg-tint: #eef0fb;
+  --ot-text-dark: #eef2f8;
+  --ot-text-dark-muted: #a9b4c6;
+  --ot-text-dark-faint: #8e99ad;
+
+  /* ---- Paper (the whole product) ----------------------------------------- */
+  --ot-bg: #f3f5f8;
+  --ot-bg-tint: #e9edf3;
   --ot-surface: #ffffff;
-  --ot-surface-2: #fafbff;
-  --ot-surface-3: #f2f4fd;
-  --ot-border: #e7e9f6;
-  --ot-border-soft: #eff1fa;
-  --ot-border-strong: #d5d9ee;
+  --ot-surface-2: #f8f9fb;
+  --ot-surface-3: #eef1f5;
+  --ot-border: #dde3ec;
+  --ot-border-soft: #e8ecf2;
+  --ot-border-strong: #c3ccd9;
+  --ot-border-control: #7f8aa0;
+  --ot-scrim: rgba(12, 20, 36, 0.45);
 
-  --ot-text: #14162e;
-  --ot-text-muted: #5b6081;
-  --ot-text-faint: #9298b8;
+  /* Ink: every one reads 4.5:1 or more on every light ground. */
+  --ot-text: #172238;
+  --ot-text-muted: #4b5873;
+  --ot-text-soft: #57647d;
+  --ot-text-faint: #5f6a82;
+  /* A list's arrow, in the faint ink: an image takes no variables. */
+  --ot-arrow-down: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%235f6a82' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3 6 5 5 5-5'/%3E%3C/svg%3E");
 
-  /* Translucent whites for glass over the light canvas */
-  --ot-glass: rgba(255, 255, 255, 0.72);
-  --ot-glass-strong: rgba(255, 255, 255, 0.88);
+  /* A bar over scrolling content, with a blur behind it. */
+  --ot-glass: rgba(255, 255, 255, 0.82);
+  --ot-glass-strong: rgba(255, 255, 255, 0.94);
 
-  /* ---- Radii ------------------------------------------------------- */
-  --ot-r-xs: 8px;
-  --ot-r-sm: 12px;
-  --ot-r-md: 16px;
-  --ot-r-lg: 22px;
-  --ot-r-xl: 30px;
+  /* ---- Radii ---------------------------------------------------------------- */
+  --ot-r-xs: 6px;
+  --ot-r-sm: 10px;
+  --ot-r-md: 12px;
+  --ot-r-lg: 16px;
+  --ot-r-xl: 20px;
+  --ot-r-2xl: 28px;
   --ot-r-pill: 999px;
 
-  /* ---- Spacing scale (4px base) ------------------------------------ */
+  /* ---- Spacing (4px grid) ------------------------------------------------------ */
+  --ot-s-half: 2px;
   --ot-s-1: 4px;
   --ot-s-2: 8px;
   --ot-s-3: 12px;
@@ -85,70 +108,125 @@
   --ot-s-16: 64px;
   --ot-s-20: 80px;
 
-  /* ---- Type -------------------------------------------------------- */
-  --ot-font-ar: 'Cairo', system-ui, sans-serif;
-  --ot-font-en: 'Manrope', system-ui, sans-serif;
+  /* ---- Sizes controls and marks share --------------------------------------------- */
+  --ot-control: 40px;
+  --ot-control-sm: 32px;
+  --ot-control-lg: 48px;
+  --ot-emblem: 64px;
+  --ot-seal-size: 96px;
+  --ot-rule: 3px;
 
-  --ot-t-xs: 0.72rem;
-  --ot-t-sm: 0.82rem;
-  --ot-t-base: 0.94rem;
-  --ot-t-md: 1.05rem;
-  --ot-t-lg: 1.32rem;
-  --ot-t-xl: 1.75rem;
-  --ot-t-2xl: 2.3rem;
-  --ot-t-3xl: 3.1rem;
+  /* ---- Type ---------------------------------------------------------------------- */
+  /* Arabic first, its own space between the words; the Latin face sets codes and digits. */
+  --ot-font-ui: 'Noto Kufi Arabic', 'IBM Plex Sans', system-ui, sans-serif;
+  --ot-font-display: var(--ot-font-ui);
+  /* What is Latin in either language: a code, an address, an English name. */
+  --ot-font-en: 'IBM Plex Sans', 'Noto Kufi Arabic', system-ui, sans-serif;
+  /* A regulation's own words, its names and its articles: Naskh, the face statutes are printed in. */
+  --ot-font-statute:
+    'Noto Naskh Arabic', 'Sakkal Majalla', 'Traditional Arabic', 'Simplified Arabic', Georgia, serif;
 
-  --ot-lh-tight: 1.16;
-  --ot-lh-snug: 1.35;
-  --ot-lh-base: 1.65;
+  /* Letters are never spaced in Arabic: they join. English titles close up, its small capitals open. */
+  --ot-track-tight: 0em;
+  --ot-track-wide: 0em;
 
-  /* ---- Elevation ---------------------------------------------------
-     Indigo-tinted rather than neutral grey: on a light canvas a cool
-     shadow reads as depth, a grey one reads as dirt. */
-  --ot-shadow-xs: 0 1px 2px rgba(30, 33, 92, 0.06);
-  --ot-shadow-sm: 0 1px 2px rgba(30, 33, 92, 0.05), 0 4px 10px rgba(30, 33, 92, 0.05);
-  --ot-shadow-md: 0 2px 4px rgba(30, 33, 92, 0.05), 0 10px 24px rgba(30, 33, 92, 0.08);
-  --ot-shadow-lg: 0 4px 8px rgba(30, 33, 92, 0.05), 0 24px 56px rgba(30, 33, 92, 0.12);
-  --ot-shadow-xl: 0 8px 16px rgba(30, 33, 92, 0.06), 0 40px 90px rgba(30, 33, 92, 0.16);
-  --ot-shadow-glow: 0 14px 34px rgba(109, 94, 252, 0.36);
-  --ot-shadow-glow-soft: 0 8px 20px rgba(109, 94, 252, 0.22);
-  --ot-ring: 0 0 0 4px rgba(109, 94, 252, 0.14);
-  --ot-ring-danger: 0 0 0 4px rgba(251, 113, 133, 0.16);
+  --ot-t-2xs: 0.6875rem;
+  --ot-t-xs: 0.75rem;
+  --ot-t-sm: 0.8125rem;
+  --ot-t-base: 0.9375rem;
+  --ot-t-md: 1.0625rem;
+  --ot-t-lg: 1.25rem;
+  --ot-t-xl: 1.5625rem;
+  --ot-t-2xl: 2rem;
+  --ot-t-3xl: 2.75rem;
 
-  /* ---- Motion ------------------------------------------------------ */
-  --ot-ease: cubic-bezier(0.4, 0, 0.2, 1);
-  --ot-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
-  --ot-ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ot-lh-tight: 1.4;
+  --ot-lh-snug: 1.55;
+  --ot-lh-base: 1.8;
 
-  --ot-d-fast: 160ms;
-  --ot-d-base: 280ms;
-  --ot-d-slow: 520ms;
+  /* ---- Depth: navy-tinted and quiet ------------------------------------------------- */
+  --ot-shadow-xs: 0 1px 2px rgba(23, 34, 56, 0.06);
+  --ot-shadow-sm: 0 1px 2px rgba(23, 34, 56, 0.05), 0 2px 8px rgba(23, 34, 56, 0.05);
+  --ot-shadow-md: 0 2px 4px rgba(23, 34, 56, 0.05), 0 10px 24px -6px rgba(23, 34, 56, 0.12);
+  --ot-shadow-lg: 0 4px 8px rgba(23, 34, 56, 0.05), 0 24px 48px -12px rgba(23, 34, 56, 0.2);
+  --ot-shadow-xl: 0 8px 16px rgba(23, 34, 56, 0.06), 0 40px 80px -16px rgba(23, 34, 56, 0.28);
+  --ot-shadow-glow: 0 10px 24px -10px rgba(42, 79, 138, 0.55);
+  --ot-shadow-glow-soft: 0 6px 16px -8px rgba(42, 79, 138, 0.45);
+  /* Keyboard focus: a solid navy ring (8:1) with a gap of paper. */
+  --ot-ring: 0 0 0 2px var(--ot-surface), 0 0 0 4px var(--ot-brand-600);
+  /* A field being written in: its border turns, and a soft halo says where. */
+  --ot-ring-field: 0 0 0 3px color-mix(in srgb, var(--ot-brand-500) 20%, transparent);
+  --ot-ring-danger: 0 0 0 2px var(--ot-surface), 0 0 0 4px var(--ot-danger);
+
+  /* ---- Motion: quick to answer, slow to settle ---------------------------------------- */
+  --ot-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --ot-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ot-ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ot-ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --ot-ease-spring: cubic-bezier(0.34, 1.36, 0.64, 1);
+
+  --ot-d-instant: 110ms;
+  --ot-d-fast: 170ms;
+  --ot-d-base: 260ms;
+  --ot-d-slow: 420ms;
+  --ot-d-stage: 640ms;
   --ot-d-scene: 900ms;
+  --ot-stagger: 55ms;
+
+  /* The reading direction, for motion that follows it: 1 in Arabic, -1 in English. */
+  --ot-dir: 1;
 }
 
-/**
- * Motion opt-out. Anything decorative must be inside one of these
- * selectors or driven by --ot-motion so it can be switched off wholesale.
- */
-@media (prefers-reduced-motion: reduce) {
+html[dir='ltr'] {
+  --ot-dir: -1;
+}
+
+html[lang='en'] {
+  --ot-font-ui: var(--ot-font-en);
+  --ot-font-display: 'Source Serif 4', Georgia, serif;
+  --ot-track-tight: -0.015em;
+  --ot-track-wide: 0.05em;
+  --ot-lh-tight: 1.25;
+  --ot-lh-snug: 1.45;
+  --ot-lh-base: 1.7;
+}
+
+/* Fingers need more room than a pointer. */
+@media (hover: none) and (pointer: coarse) {
   :root {
-    --ot-d-fast: 1ms;
-    --ot-d-base: 1ms;
-    --ot-d-slow: 1ms;
-    --ot-d-scene: 1ms;
+    --ot-control: 44px;
+    --ot-control-sm: 36px;
+    --ot-control-lg: 50px;
   }
 }
 
 /**
- * In-app motion preference, set from user settings. Collapses every
- * token-driven duration so transitions resolve instantly, and stops
- * decorative keyframes from looping.
+ * Less motion, from the system: durations collapse, so transitions resolve at
+ * once; the shared keyframes swap to a fade (assets/ui/motion.css).
+ */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --ot-d-instant: 1ms;
+    --ot-d-fast: 1ms;
+    --ot-d-base: 1ms;
+    --ot-d-slow: 1ms;
+    --ot-d-stage: 1ms;
+    --ot-d-scene: 1ms;
+    --ot-stagger: 0ms;
+  }
+}
+
+/**
+ * The same preference, set from the person's own settings in the app.
  */
 html[data-motion='reduced'] {
+  --ot-d-instant: 1ms;
   --ot-d-fast: 1ms;
   --ot-d-base: 1ms;
   --ot-d-slow: 1ms;
+  --ot-d-stage: 1ms;
   --ot-d-scene: 1ms;
+  --ot-stagger: 0ms;
 }
 
 html[data-motion='reduced'] *,

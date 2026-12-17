@@ -1,0 +1,147 @@
+/* Work going on, empty and error states, and the seal of a decision made. */
+
+.ot-spinner {
+  display: inline-block;
+  flex: none;
+  inline-size: 16px;
+  block-size: 16px;
+  border: 3px solid currentColor;
+  border-inline-end-color: transparent;
+  border-radius: 50%;
+  vertical-align: -2px;
+  animation: ot-spin 0.75s linear infinite;
+}
+
+.ot-empty {
+  display: grid;
+  justify-items: center;
+  gap: var(--ot-s-2);
+  padding: var(--ot-s-12) var(--ot-s-6);
+  text-align: center;
+}
+
+.ot-empty__seal {
+  display: grid;
+  place-items: center;
+  inline-size: var(--ot-emblem);
+  block-size: var(--ot-emblem);
+  margin-block-end: var(--ot-s-2);
+  border-radius: 50%;
+  background: var(--ot-brand-50);
+  font-size: var(--ot-t-xl);
+  color: var(--ot-brand-600);
+  box-shadow:
+    inset 0 0 0 1px var(--ot-brand-100),
+    0 0 0 var(--ot-s-2) var(--ot-surface),
+    0 0 0 calc(var(--ot-s-2) + 1px) var(--ot-border);
+  animation: ot-pop var(--ot-d-stage) var(--ot-ease-out) both;
+}
+
+.ot-empty.is-error .ot-empty__seal {
+  background: var(--ot-danger-wash);
+  color: var(--ot-danger);
+  box-shadow:
+    inset 0 0 0 1px var(--ot-danger-wash),
+    0 0 0 var(--ot-s-2) var(--ot-surface),
+    0 0 0 calc(var(--ot-s-2) + 1px) var(--ot-border);
+}
+
+.ot-empty__title {
+  margin: 0;
+  font-size: var(--ot-t-md);
+  font-weight: 700;
+}
+
+.ot-empty__text {
+  max-inline-size: 48ch;
+  margin: 0 0 var(--ot-s-2);
+  color: var(--ot-text-muted);
+}
+
+/* A short note inside a page: what failed, what to know. */
+.ot-note {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--ot-s-2);
+  margin: 0;
+  padding: var(--ot-s-3) var(--ot-s-4);
+  border-radius: var(--ot-r-md);
+  background: var(--ot-info-wash);
+  font-size: var(--ot-t-sm);
+  line-height: var(--ot-lh-base);
+  color: var(--ot-info);
+}
+
+/* A note that offers what to do about it: its press at its end, under its words on a narrow line. */
+.ot-note:has(> .ot-note__press) {
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.ot-note:has(> .ot-note__press) > span {
+  flex: 1 1 24ch;
+}
+
+.ot-note__press {
+  margin-inline-start: auto;
+}
+
+.ot-note.is-success {
+  background: var(--ot-success-wash);
+  color: var(--ot-success);
+}
+
+.ot-note.is-warning {
+  background: var(--ot-warning-wash);
+  color: var(--ot-warning);
+}
+
+.ot-note.is-danger {
+  background: var(--ot-danger-wash);
+  color: var(--ot-danger);
+}
+
+/* Settled and signed for: what is confirmed and stays as it is. */
+.ot-note.is-seal {
+  background: var(--ot-seal-wash);
+  color: var(--ot-seal-ink);
+}
+
+/* The seal: a decision stamped. It falls, settles, and a ring spreads from it. */
+.ot-seal {
+  position: relative;
+  display: grid;
+  place-items: center;
+  inline-size: var(--ot-seal-size);
+  block-size: var(--ot-seal-size);
+  border-radius: 50%;
+  background: var(--ot-seal-wash);
+  font-size: var(--ot-t-2xl);
+  color: var(--ot-seal-ink);
+  box-shadow:
+    inset 0 0 0 2px var(--ot-seal),
+    inset 0 0 0 7px var(--ot-seal-wash),
+    inset 0 0 0 8px var(--ot-seal);
+  animation: ot-stamp var(--ot-d-scene) var(--ot-ease-spring) both;
+}
+
+.ot-seal::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--ot-seal);
+  opacity: 0;
+  animation: ot-ripple var(--ot-d-scene) var(--ot-ease-out) var(--ot-d-slow) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ot-empty__seal,
+  .ot-seal {
+    animation-name: ot-fade;
+  }
+
+  .ot-seal::after {
+    animation: none;
+  }
+}

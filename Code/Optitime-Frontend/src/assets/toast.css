@@ -335,3 +335,35 @@ html[dir='rtl'] .ot-toast-leave-active {
     transform: none;
   }
 }
+
+/* ---- A drawer open ------------------------------------------------------------
+   The side panels (maintenance, equipment, roles, resource requests) open on
+   the same side as the toasts, and a confirmation landed right on the panel's
+   close button, taking the click meant for it. While one is open, toasts go to
+   the page's side, clear of the panel; on a phone, where a panel or a dialog
+   fills the screen, they let clicks through to the controls beneath. */
+
+body:has(.re__panel) .Vue-Toastification__container.top-right {
+  right: auto;
+  left: 20px;
+}
+
+html[dir='rtl'] body:has(.re__panel) .Vue-Toastification__container.top-right {
+  left: auto;
+  right: 20px;
+}
+
+@media (max-width: 600px) {
+  body:has(.re__panel) .Vue-Toastification__container.top-right,
+  html[dir='rtl'] body:has(.re__panel) .Vue-Toastification__container.top-right {
+    left: 12px;
+    right: 12px;
+  }
+
+  /* A dialog's header, with its close button, is at the top of a phone too. */
+  body:has(.re__panel) .Vue-Toastification__toast,
+  body:has(.app-dialog) .Vue-Toastification__toast {
+    pointer-events: none;
+    opacity: 0.94;
+  }
+}

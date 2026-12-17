@@ -1,0 +1,120 @@
+/*
+ * A thing's file, made or changed in a side panel: groups of fields under a
+ * short title and a line of what they are for, two fields to a row where the
+ * panel has room, one on a phone. Every editor is laid out with these.
+ */
+
+/* A file, and a form nested in it or in a thing's details, each measures its own room. */
+.ot-form,
+.ot-form__nest {
+  container: form / inline-size;
+}
+
+.ot-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--ot-s-6);
+}
+
+.ot-form__group {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--ot-s-4);
+  padding-block-start: var(--ot-s-6);
+  border-block-start: 1px solid var(--ot-border-soft);
+}
+
+.ot-form__group:first-child {
+  padding-block-start: 0;
+  border-block-start: 0;
+}
+
+.ot-form__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--ot-s-1) var(--ot-s-4);
+}
+
+.ot-form__title {
+  margin: 0;
+  font-size: var(--ot-t-md);
+  font-weight: 700;
+  line-height: var(--ot-lh-snug);
+  text-wrap: balance;
+  color: var(--ot-text);
+}
+
+.ot-form__hint {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: var(--ot-t-sm);
+  line-height: var(--ot-lh-base);
+  color: var(--ot-text-faint);
+}
+
+.ot-form__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: var(--ot-s-4) var(--ot-s-5);
+}
+
+.ot-form__grid.is-three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.ot-form__grid > .is-full {
+  grid-column: 1 / -1;
+}
+
+/* What is worth knowing as it is typed: a line each, in its colour. */
+.ot-form__notes {
+  display: grid;
+  gap: var(--ot-s-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/*
+ * Something missing, added where it is missing: written in place under the
+ * field it fills, never in a window over the file.
+ */
+.ot-form__nest {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--ot-s-4);
+  padding: var(--ot-s-4);
+  border: 1px solid var(--ot-border-soft);
+  border-radius: var(--ot-r-lg);
+  background: var(--ot-surface-2);
+}
+
+/* Choices that answer one question together, under its label (a fieldset without its box). */
+.ot-form__set {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--ot-s-3);
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+/* A form ends in its presses: the one that does it last, apart by a hairline. */
+.ot-form__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--ot-s-2);
+  padding-block-start: var(--ot-s-4);
+  border-block-start: 1px solid var(--ot-border-soft);
+}
+
+@container form (max-width: 480px) {
+  .ot-form__grid,
+  .ot-form__grid.is-three {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

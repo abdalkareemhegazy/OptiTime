@@ -1,0 +1,121 @@
+/*
+ * Figures: a strip of facts in one sheet, not big boxed tiles. As many stand
+ * in a row as the screen has room for (--across), a short last row fills its
+ * width, and the sheet's own colour showing between them draws the hairlines,
+ * whatever their number.
+ */
+
+.ot-stats {
+  --across: 5;
+
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1px;
+  background: var(--ot-border-soft);
+}
+
+.ot-stat {
+  position: relative;
+  display: grid;
+  flex: 1 1 calc((100% - (var(--across) - 1) * 1px) / var(--across) - 0.5px);
+  align-content: start;
+  gap: var(--ot-s-1);
+  min-inline-size: 0;
+  padding: var(--ot-s-4) var(--ot-s-5);
+  background: var(--ot-surface);
+  color: inherit;
+  text-decoration: none;
+  transition: background-color var(--ot-d-fast) var(--ot-ease);
+}
+
+.ot-stat__label {
+  display: flex;
+  align-items: center;
+  gap: var(--ot-s-2);
+  font-size: var(--ot-t-xs);
+  font-weight: 600;
+  color: var(--ot-text-muted);
+}
+
+.ot-stat__label i {
+  color: var(--ot-mark, var(--ot-brand-500));
+}
+
+.ot-stat__value {
+  font-size: var(--ot-t-xl);
+  font-weight: 600;
+  line-height: 1.1;
+  color: var(--ot-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.ot-stat__note {
+  font-size: var(--ot-t-sm);
+  color: var(--ot-text-faint);
+}
+
+.ot-stat__bar {
+  block-size: var(--ot-s-1);
+  margin-block-start: var(--ot-s-1);
+  overflow: hidden;
+  border-radius: var(--ot-r-pill);
+  background: var(--ot-surface-3);
+}
+
+.ot-stat__bar > span {
+  display: block;
+  block-size: 100%;
+  inline-size: var(--p, 0%);
+  border-radius: inherit;
+  background: var(--ot-mark, var(--ot-brand-500));
+  transform-origin: right;
+  animation: ot-ink var(--ot-d-scene) var(--ot-ease-out) var(--ot-d-base) both;
+}
+
+html[dir='ltr'] .ot-stat__bar > span {
+  transform-origin: left;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  a.ot-stat:hover {
+    background: var(--ot-surface-2);
+  }
+}
+
+@media (min-width: 1200px) {
+  /* Six read as three and three, seven as four and three, not five and the rest. */
+  .ot-stats:has(> :nth-child(6):last-child) {
+    --across: 3;
+  }
+
+  .ot-stats:has(> :nth-child(7):last-child) {
+    --across: 4;
+  }
+}
+
+@media (max-width: 1199px) {
+  .ot-stats {
+    --across: 3;
+  }
+
+  /* Four read as two and two, not three and one. */
+  .ot-stats:has(> :nth-child(4):last-child) {
+    --across: 2;
+  }
+}
+
+@media (max-width: 640px) {
+  .ot-stats {
+    --across: 2;
+  }
+
+  .ot-stat {
+    padding: var(--ot-s-3) var(--ot-s-4);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ot-stat__bar > span {
+    animation: none;
+  }
+}
