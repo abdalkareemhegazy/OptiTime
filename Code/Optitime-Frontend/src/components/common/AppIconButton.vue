@@ -15,6 +15,7 @@
 
 <script setup>
 import { computed } from 'vue'
+import { hexToRgba } from '@/lib/colors'
 
 const props = defineProps({
   icon: {
@@ -66,29 +67,6 @@ const inlineStyle = computed(() => {
     '--app-icon-border-hover': hexToRgba(props.toneColor, 0.42),
   }
 })
-
-function hexToRgba(hex, alpha) {
-  const normalized = normalizeHex(hex)
-  if (!normalized) return `rgba(79, 70, 229, ${alpha})`
-  const intVal = Number.parseInt(normalized, 16)
-  const r = (intVal >> 16) & 255
-  const g = (intVal >> 8) & 255
-  const b = intVal & 255
-  return `rgba(${r}, ${g}, ${b}, ${alpha})`
-}
-
-function normalizeHex(hex) {
-  if (typeof hex !== 'string') return null
-  const cleaned = hex.replace('#', '')
-  if (!/^[0-9a-fA-F]{3}([0-9a-fA-F]{3})?$/.test(cleaned)) return null
-  if (cleaned.length === 3) {
-    return cleaned
-      .split('')
-      .map((char) => char + char)
-      .join('')
-  }
-  return cleaned
-}
 </script>
 
 <style scoped>

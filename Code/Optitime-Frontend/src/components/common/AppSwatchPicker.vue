@@ -161,7 +161,7 @@ const isCustom = computed(() => !props.palette.some(isSelected))
   border-radius: 7px;
   background: var(--ot-surface-3);
   color: var(--ot-text-muted);
-  font-size: 0.72rem;
+  font-size: var(--ot-t-xs);
   font-weight: 700;
 }
 

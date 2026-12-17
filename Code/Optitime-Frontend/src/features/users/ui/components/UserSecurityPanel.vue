@@ -11,14 +11,14 @@
           <i :class="locked ? 'bi bi-lock-fill' : 'bi bi-unlock'" aria-hidden="true"></i>
           {{ locked ? t(`${KEY}.lock.locked`) : t(`${KEY}.lock.open`) }}
         </span>
-        <AppActionButton
+        <AppButton
           v-if="canManage && (locked || user.failedAttempts > 0)"
           icon="bi bi-unlock-fill"
           :loading="busy === 'unlock'"
           @click="unlock"
         >
           {{ t(`${KEY}.lock.unlock`) }}
-        </AppActionButton>
+        </AppButton>
       </div>
     </div>
 
@@ -33,14 +33,14 @@
           <i class="bi bi-arrow-repeat" aria-hidden="true"></i>
           {{ t(`${KEY}.password.pending`) }}
         </span>
-        <AppActionButton
+        <AppButton
           v-if="canManage"
           icon="bi bi-envelope-arrow-up"
           :loading="busy === 'reset'"
           @click="sendReset"
         >
           {{ t(`${KEY}.password.send`) }}
-        </AppActionButton>
+        </AppButton>
       </div>
     </div>
 
@@ -60,7 +60,7 @@
           ></i>
           {{ user.twoFactor ? t('account.twoFactor.statusOn') : t('account.twoFactor.statusOff') }}
         </span>
-        <AppActionButton
+        <AppButton
           v-if="canManage && user.twoFactor && !isSelf"
           icon="bi bi-shield-x"
           :loading="busy === 'twoFactor'"
@@ -68,7 +68,7 @@
           @click="confirm = 'twoFactor'"
         >
           {{ t(`${KEY}.twoFactor.reset`) }}
-        </AppActionButton>
+        </AppButton>
       </div>
     </div>
 
@@ -81,7 +81,7 @@
             t(`${KEY}.sessions.count`, { count: sessions.length })
           }}</span>
         </div>
-        <AppActionButton
+        <AppButton
           v-if="canManage && sessions.length && !isSelf"
           icon="bi bi-box-arrow-right"
           :loading="busy === 'sessions'"
@@ -89,7 +89,7 @@
           @click="confirm = 'sessions'"
         >
           {{ t(`${KEY}.sessions.endAll`) }}
-        </AppActionButton>
+        </AppButton>
       </div>
       <ul v-if="sessions.length" class="usp__list">
         <li v-for="session in sessions.slice(0, 4)" :key="session.id">
@@ -136,14 +136,14 @@
         <span class="usp__label">{{ t('account.impersonation.action') }}</span>
         <span class="usp__hint">{{ t(`${KEY}.impersonate.hint`) }}</span>
       </div>
-      <AppActionButton
+      <AppButton
         icon="bi bi-incognito"
         :loading="busy === 'impersonate'"
         variant="primary"
         @click="impersonate"
       >
         {{ t('account.impersonation.action') }}
-      </AppActionButton>
+      </AppButton>
     </div>
 
     <AppConfirmDialog
@@ -172,14 +172,14 @@ import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { useToast } from 'vue-toastification'
-import AppActionButton from '@/components/common/AppActionButton.vue'
+import AppButton from '@/components/common/AppButton.vue'
 import AppConfirmDialog from '@/components/common/AppConfirmDialog.vue'
 import { usersService } from '@/features/users/api/users.service'
 import { describeApiError } from '@/lib/apiErrors'
 import { describeUserAgent } from '@/lib/deviceLabel'
-import { formatDay } from '@/lib/roleLabels'
 import { relativeTime } from '@/lib/relativeTime'
 import { useAuthStore } from '@/store/auth.store'
+import { shortDate } from '@/lib/formats'
 
 const KEY = 'pages.usersManagement.editor.security'
 
@@ -224,7 +224,7 @@ const lockHint = computed(() => {
 
 const passwordHint = computed(() =>
   user.value.passwordUpdatedAt
-    ? t('account.password.lastChanged', { date: formatDay(user.value.passwordUpdatedAt) })
+    ? t('account.password.lastChanged', { date: shortDate(user.value.passwordUpdatedAt) })
     : t('account.password.neverChanged'),
 )
 
@@ -358,7 +358,7 @@ onMounted(load)
 
 .usp__label {
   font-size: var(--ot-t-sm);
-  font-weight: 800;
+  font-weight: 600;
   color: var(--ot-text);
 }
 
@@ -384,7 +384,7 @@ onMounted(load)
   border: 1px solid var(--ot-border);
   color: var(--ot-text-muted);
   font-size: var(--ot-t-xs);
-  font-weight: 700;
+  font-weight: 600;
   white-space: nowrap;
 }
 
@@ -443,7 +443,7 @@ onMounted(load)
 .usp__list-main {
   flex: 1;
   min-width: 0;
-  font-weight: 700;
+  font-weight: 600;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

@@ -75,6 +75,7 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { PAGE_SIZE_OPTIONS, pageWindow } from '@/lib/usePagination'
+import { numberFormat } from '@/lib/formats'
 
 const KEY = 'common.pagination'
 
@@ -98,9 +99,7 @@ const { t, locale } = useI18n()
 
 const pages = computed(() => Math.max(1, Math.ceil(props.total / Math.max(1, props.pageSize))))
 const pageList = computed(() => pageWindow(props.page, pages.value, props.compact ? 0 : 1))
-const formatted = computed(() =>
-  new Intl.NumberFormat(locale.value === 'ar' ? 'ar-EG-u-nu-latn' : 'en-US').format(props.total),
-)
+const formatted = computed(() => numberFormat(locale.value).format(props.total))
 
 function go(page) {
   const next = Math.min(Math.max(1, page), pages.value)
@@ -130,7 +129,7 @@ function go(page) {
 }
 
 .pag__range {
-  font-weight: 800;
+  font-weight: 600;
   color: var(--ot-text);
   font-variant-numeric: tabular-nums;
 }
@@ -168,7 +167,7 @@ function go(page) {
   background: transparent;
   font: inherit;
   font-size: var(--ot-t-xs);
-  font-weight: 800;
+  font-weight: 600;
   color: var(--ot-text-muted);
   font-variant-numeric: tabular-nums;
   cursor: pointer;
@@ -218,7 +217,7 @@ html[dir='rtl'] .pag__chev {
   min-width: 22px;
   height: 34px;
   color: var(--ot-text-faint);
-  font-weight: 800;
+  font-weight: 600;
 }
 
 /* ---- Page size ------------------------------------------------------------------ */
@@ -228,7 +227,7 @@ html[dir='rtl'] .pag__chev {
   align-items: center;
   gap: 8px;
   font-size: var(--ot-t-xs);
-  font-weight: 700;
+  font-weight: 600;
   color: var(--ot-text-muted);
 }
 
@@ -246,7 +245,7 @@ html[dir='rtl'] .pag__chev {
   background: var(--ot-surface);
   font: inherit;
   font-size: var(--ot-t-xs);
-  font-weight: 800;
+  font-weight: 600;
   color: var(--ot-text);
   appearance: none;
   cursor: pointer;

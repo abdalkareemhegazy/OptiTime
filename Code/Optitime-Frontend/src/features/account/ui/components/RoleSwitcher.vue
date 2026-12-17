@@ -20,7 +20,7 @@
         <small>
           {{ scopeLabel(role) }}
           <template v-if="role.endsAt">
-            · {{ t('account.roleSwitcher.until', { date: formatDay(role.endsAt) }) }}</template
+            · {{ t('account.roleSwitcher.until', { date: shortDate(role.endsAt) }) }}</template
           >
         </small>
       </span>
@@ -35,8 +35,9 @@
 
 <script setup>
 import { useI18n } from 'vue-i18n'
-import { formatDay, roleName, scopeLabel } from '@/lib/roleLabels'
+import { roleName, scopeLabel } from '@/lib/roleLabels'
 import { useAuthStore } from '@/store/auth.store'
+import { shortDate } from '@/lib/formats'
 
 const emit = defineEmits(['switched'])
 
@@ -65,9 +66,9 @@ function pick(role) {
 }
 
 .rs__label {
-  font-size: 0.58rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
+  font-size: var(--ot-t-2xs);
+  font-weight: 600;
+  letter-spacing: var(--ot-track-wide);
   text-transform: uppercase;
   color: var(--ot-text-faint);
 }
@@ -90,7 +91,7 @@ function pick(role) {
   font: inherit;
   text-align: start;
   cursor: pointer;
-  animation: rs-in 320ms var(--ot-ease-out) both calc(var(--i) * 50ms);
+  animation: ot-settle 320ms var(--ot-ease-out) both calc(var(--i) * 50ms);
   transition:
     background var(--ot-d-fast) var(--ot-ease),
     border-color var(--ot-d-fast) var(--ot-ease);
@@ -122,7 +123,7 @@ function pick(role) {
 
 .rs__text strong {
   font-size: var(--ot-t-sm);
-  font-weight: 800;
+  font-weight: 600;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -139,13 +140,6 @@ function pick(role) {
 .rs__check {
   color: var(--role);
   font-size: 16px;
-}
-
-@keyframes rs-in {
-  from {
-    opacity: 0;
-    transform: translateY(4px);
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
