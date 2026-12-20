@@ -13,39 +13,28 @@ use App\Models\UserSetting;
 use App\Services\AuditLogger;
 use App\Services\Identity\AdminGuard;
 use App\Services\Identity\PasswordPolicy;
+use App\Services\Identity\UserDirectory;
+use App\Support\Identity\EmployeeNumbers;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class AdminUserController extends Controller
 {
-    /** What a list row and a detail carry about the account's roles. */
-    private const WITH = [
-        'role:id,code,name_ar,name_en,sidebar_color,scope_level,is_active',
-        'roleAssignments:id,user_id,role_id,scope_type,scope_id,starts_at,ends_at',
-        'roleAssignments.role:id,code,name_ar,name_en,sidebar_color,scope_level,is_active',
-    ];
-
     public function __construct(private readonly PasswordPolicy $passwords) {}
 
-    public function index(): JsonResponse
+    /** A page of the accounts, found and narrowed as the request says, with the whole directory in figures. */
+    public function index(Request $request): JsonResponse
     {
-        return response()->json(
-            User::query()
-                ->with(self::WITH)
-                ->withCount(['sectionAssignments'])
-                ->orderByDesc('is_protected')
-                ->orderBy('full_name')
-                ->get()
-                ->map(fn (User $user) => $this->present($user))
-                ->values()
-        );
+        return response()->json(UserDirectory::page($request->validate(UserDirectory::rules()), $this->present(...)));
     }
 
     public function store(Request $request): JsonResponse
     {
+        $this->normalizeNumber($request);
         $data = $request->validate($this->rules() + [
             'full_name' => 'required|string|max:150',
             'email' => 'required|email|max:190|unique:users,email',
@@ -57,6 +46,7 @@ class AdminUserController extends Controller
         $mustChange = (bool) ($data['must_change_password'] ?? false);
         unset($data['password'], $data['must_change_password']);
         $data['user_type'] ??= UserType::Staff->value;
+        $this->checkUnit($data, null);
         if (! array_key_exists('status', $data)) {
             $data['status'] = ($data['is_active'] ?? true) ? UserStatus::Active->value : UserStatus::Inactive->value;
         }
@@ -87,12 +77,15 @@ class AdminUserController extends Controller
     public function update(Request $request, string $id): JsonResponse
     {
         $user = User::query()->with('role')->findOrFail($id);
+        $this->normalizeNumber($request);
         $data = $request->validate($this->rules($id) + [
             'full_name' => 'sometimes|string|max:150',
             'email' => 'sometimes|email|max:190|unique:users,email,'.$id,
             'password' => array_merge(['sometimes'], array_slice(PasswordPolicy::rules(false), 1)),
             'role_id' => 'sometimes|uuid|exists:roles,id',
         ]);
+
+        $this->checkUnit($data, $user);
 
         $newStatus = $this->requestedStatus($data, $user);
         $closing = $newStatus !== null && ! UserStatus::from($newStatus)->allowsAccess();
@@ -196,14 +189,52 @@ class AdminUserController extends Controller
         return [
             'name_en' => 'nullable|string|max:150',
             'phone' => ['nullable', 'string', 'max:20', 'regex:/^[0-9+\-\s()]{5,20}$/'],
-            'username' => ['nullable', 'string', 'max:50', 'regex:/^[A-Za-z0-9._-]+$/', Rule::unique('users', 'username')->ignore($id)],
+            'username' => ['nullable', 'string', 'max:50', 'regex:/^[A-Za-z0-9._-]+$/', Rule::unique('users', 'username')->ignore($id),
+                // Typed into the same sign-in box as employee numbers.
+                EmployeeNumbers::notAnEmployeeNumber($id)],
+            // Given by hand, or left out for the next one to be issued.
+            'employee_number' => ['sometimes', ...EmployeeNumbers::rules($id)],
             'user_type' => ['sometimes', Rule::in(UserType::values())],
             'status' => ['sometimes', Rule::in(UserStatus::values())],
             'locale' => ['sometimes', Rule::in(['ar', 'en'])],
             'department_id' => 'nullable|uuid|exists:departments,id',
+            // The administrative office a staff account works in (Phase 3, step 4).
+            'administrative_unit_id' => 'sometimes|nullable|uuid|exists:administrative_units,id',
             'is_active' => 'sometimes|boolean',
             'must_change_password' => 'sometimes|boolean',
         ];
+    }
+
+    /** Employee numbers are kept in capitals, as they are compared. */
+    private function normalizeNumber(Request $request): void
+    {
+        if ($request->has('employee_number')) {
+            $request->merge(['employee_number' => EmployeeNumbers::normalize($request->input('employee_number'))]);
+        }
+    }
+
+    /**
+     * Only staff work in an administrative unit; a student or applicant
+     * account is refused one, and loses the one it had on becoming either.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function checkUnit(array &$data, ?User $user): void
+    {
+        $type = (string) ($data['user_type'] ?? $user?->user_type ?? UserType::Staff->value);
+        if ($type === UserType::Staff->value) {
+            return;
+        }
+        // Employee numbers are for staff; a student signs in with a university number.
+        if (! empty($data['employee_number'])) {
+            throw ValidationException::withMessages(['employee_number' => ['staff_only']]);
+        }
+        if (! empty($data['administrative_unit_id'])) {
+            throw BusinessRuleException::of('ORG_UNIT_MEMBER_INELIGIBLE', 422, details: ['user_type' => $type]);
+        }
+        if ($user?->administrative_unit_id) {
+            $data['administrative_unit_id'] = null;
+        }
     }
 
     /**
@@ -232,7 +263,7 @@ class AdminUserController extends Controller
     private function detailed(string $id): array
     {
         return $this->present(
-            User::query()->with(self::WITH)->withCount(['sectionAssignments'])->findOrFail($id)
+            User::query()->with(UserDirectory::WITH)->withCount(['sectionAssignments'])->findOrFail($id)
         );
     }
 

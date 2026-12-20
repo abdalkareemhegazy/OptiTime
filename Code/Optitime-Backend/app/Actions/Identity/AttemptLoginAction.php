@@ -12,6 +12,7 @@ use App\Services\Identity\PermissionResolver;
 use App\Services\Identity\SessionService;
 use App\Services\System\MaintenanceMode;
 use App\Services\System\SettingsService;
+use App\Support\Identity\EmployeeNumbers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
@@ -119,6 +120,13 @@ final class AttemptLoginAction
         }
 
         $user = User::query()->where('username', $identifier)->first();
+        if ($user) {
+            return $user;
+        }
+
+        // A teacher or any other employee, by the number on their account;
+        // typed in any case, it is kept in capitals.
+        $user = User::query()->where('employee_number', EmployeeNumbers::normalize($identifier))->first();
         if ($user) {
             return $user;
         }

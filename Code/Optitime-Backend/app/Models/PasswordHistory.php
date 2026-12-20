@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\System\SettingsService;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 
@@ -51,6 +52,6 @@ class PasswordHistory extends Model
     public static function size(): int
     {
         // At least one row is kept, so the current password is always known.
-        return max(1, (int) \App\Services\System\SettingsService::value('security.password_history'));
+        return max(1, (int) SettingsService::value('security.password_history'));
     }
 }

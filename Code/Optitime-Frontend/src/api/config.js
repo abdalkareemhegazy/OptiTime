@@ -1,21 +1,22 @@
 /**
- * Laravel API base URL including `/api` prefix (see RouteServiceProvider).
- * If the env URL is only scheme + host (no path), `/api` is appended so requests
- * hit `.../api/admin/...` instead of `.../admin/...` (which returns 404).
+ * The API's address, `/api` included (see the backend's RouteServiceProvider).
+ *
+ * While developing it is the page's own: Vite passes `/api` on to the server
+ * (`vite.config.js`), so nothing is asked twice and a phone on the same
+ * network needs no address of its own. A built site uses `VITE_API_BASE_URL`,
+ * given `/api` when it names only the host, or its own address without it.
  */
 export function getApiBaseUrl() {
-  const fallback = 'http://192.168.1.110:8000/api'
-  const raw = import.meta.env.VITE_API_BASE_URL
-  let base = typeof raw === 'string' && raw.trim() ? raw.trim().replace(/\/+$/, '') : fallback
+  const own = `${window.location.origin}/api`
+  if (import.meta.env.DEV) return own
 
+  const base = String(import.meta.env.VITE_API_BASE_URL ?? '')
+    .trim()
+    .replace(/\/+$/, '')
   try {
-    const u = new URL(base)
-    if (u.pathname === '/' || u.pathname === '') {
-      base = `${u.origin}/api`
-    }
+    const url = new URL(base)
+    return url.pathname === '/' ? `${url.origin}/api` : base
   } catch {
-    return fallback
+    return own
   }
-
-  return base
 }

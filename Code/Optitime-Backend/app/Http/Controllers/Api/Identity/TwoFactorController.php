@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Services\AuditLogger;
 use App\Services\Identity\SessionService;
 use App\Services\Identity\TwoFactorService;
+use App\Services\System\SettingsService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -169,7 +170,7 @@ class TwoFactorController extends Controller
             if ($challenge['attempts'] >= self::CHALLENGE_MAX_ATTEMPTS) {
                 Cache::forget($key);
             } else {
-                Cache::put($key, $challenge, now()->addMinutes((int) \App\Services\System\SettingsService::value('security.two_factor_challenge_minutes')));
+                Cache::put($key, $challenge, now()->addMinutes((int) SettingsService::value('security.two_factor_challenge_minutes')));
             }
             AttemptLoginAction::recordAttempt($request, (string) ($challenge['identifier'] ?? $user->email), $user, false, '2fa_failed');
 

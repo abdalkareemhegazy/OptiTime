@@ -40,7 +40,7 @@ class ImpersonationTest extends TestCase
         $this->assertSame('root@example.edu', $session->json('impersonator.email'));
         $borrowed = $session->json('token');
 
-        $this->bearer($borrowed)->getJson('/api/coordinator/schedules')->assertOk();
+        $this->bearer($borrowed)->getJson('/api/schedule-versions')->assertOk();
         $this->bearer($borrowed)->getJson('/api/admin/users')->assertStatus(403);
         $me = $this->bearer($borrowed)->getJson('/api/auth/me')->assertOk();
         $this->assertSame('root@example.edu', $me->json('impersonator.email'));
@@ -144,6 +144,6 @@ class ImpersonationTest extends TestCase
         $newcomer = $this->makeUser('coordinator', ['must_change_password' => true]);
         $borrowed = $this->bearer($token)->postJson('/api/auth/impersonate/'.$newcomer->id)->json('token');
 
-        $this->bearer($borrowed)->getJson('/api/coordinator/schedules')->assertOk();
+        $this->bearer($borrowed)->getJson('/api/schedule-versions')->assertOk();
     }
 }

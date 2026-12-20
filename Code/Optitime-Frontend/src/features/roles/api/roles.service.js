@@ -1,4 +1,5 @@
 import { apiJson } from '@/api/client'
+import { read } from '@/api/fresh'
 
 function permissionCodes(role) {
   if (!Array.isArray(role?.permissions)) return []
@@ -8,7 +9,7 @@ function permissionCodes(role) {
 }
 
 /** One shape for the UI: `permissions` is always a list of codes. */
-export function mapRoleFromApi(role) {
+function mapRoleFromApi(role) {
   if (!role || typeof role !== 'object') return null
   return {
     id: role.id,
@@ -30,13 +31,13 @@ export function mapRoleFromApi(role) {
 }
 
 export const rolesService = {
-  async getPermissionsCatalog() {
-    const { data } = await apiJson('/admin/permissions')
+  async getPermissionsCatalog(get = read) {
+    const data = await get('/admin/permissions')
     return Array.isArray(data) ? data : []
   },
 
-  async getRoles() {
-    const { data } = await apiJson('/admin/roles')
+  async getRoles(get = read) {
+    const data = await get('/admin/roles')
     return (Array.isArray(data) ? data : []).map(mapRoleFromApi).filter(Boolean)
   },
 

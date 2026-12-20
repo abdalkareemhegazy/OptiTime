@@ -5,6 +5,7 @@ namespace Tests\Feature\Identity;
 use App\Models\AuditLog;
 use App\Services\Identity\TwoFactorService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
@@ -53,7 +54,7 @@ class TwoFactorTest extends TestCase
         $fresh = $user->fresh();
         $this->assertTrue($fresh->hasTwoFactorEnabled());
         // Stored encrypted, never as the plain secret.
-        $raw = \DB::table('users')->where('id', $user->id)->value('two_factor_secret');
+        $raw = DB::table('users')->where('id', $user->id)->value('two_factor_secret');
         $this->assertStringNotContainsString($setup->json('secret'), (string) $raw);
         $this->assertTrue(AuditLog::query()->where('action', 'auth.two_factor_enabled')->exists());
     }
@@ -192,7 +193,7 @@ class TwoFactorTest extends TestCase
         $this->assertTrue($session->json('security.two_factor_setup_required'));
         $token = $session->json('token');
 
-        $this->bearer($token)->getJson('/api/coordinator/schedules')
+        $this->bearer($token)->getJson('/api/schedule-versions')
             ->assertStatus(403)
             ->assertJsonPath('code', 'AUTH_2FA_SETUP_REQUIRED');
 
@@ -200,7 +201,7 @@ class TwoFactorTest extends TestCase
         $code = app(TwoFactorService::class)->codeAt($secret, intdiv(time(), 30));
         $this->bearer($token)->postJson('/api/auth/2fa/confirm', ['code' => $code])->assertOk();
 
-        $this->bearer($token)->getJson('/api/coordinator/schedules')->assertOk();
+        $this->bearer($token)->getJson('/api/schedule-versions')->assertOk();
 
         // And it cannot be switched off while the role requires it.
         $this->bearer($token)->deleteJson('/api/auth/2fa')

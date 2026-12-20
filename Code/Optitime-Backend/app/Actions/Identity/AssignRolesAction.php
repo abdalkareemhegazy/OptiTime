@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Models\UserRole;
 use App\Services\AuditLogger;
 use App\Services\Identity\AdminGuard;
+use App\Services\Organization\LeadershipSync;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -94,6 +95,10 @@ final class AssignRolesAction
                 $target->save();
             }
         });
+
+        // A dean or head changed from this side is changed on the faculty or
+        // department too.
+        LeadershipSync::afterRolesChanged($target);
 
         $target->forgetPermissions();
         $target->refresh();

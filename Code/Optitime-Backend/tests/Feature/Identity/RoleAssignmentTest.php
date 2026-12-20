@@ -2,11 +2,11 @@
 
 namespace Tests\Feature\Identity;
 
+use App\Authorization\RbacCatalogue;
 use App\Models\AuditLog;
 use App\Models\Department;
 use App\Models\UserRole;
 use App\Services\Identity\PermissionResolver;
-use Database\Seeders\RbacSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
@@ -34,17 +34,17 @@ class RoleAssignmentTest extends TestCase
 
     public function test_the_sixteen_roles_of_the_plan_exist_with_their_reach(): void
     {
-        $this->assertCount(16, RbacSeeder::PRESENTATION);
-        $this->assertSame(array_keys(RbacSeeder::PRESENTATION), array_keys(RbacSeeder::SCOPE_LEVELS));
-        foreach (array_keys(RbacSeeder::PRESENTATION) as $code) {
-            $this->assertArrayHasKey($code, RbacSeeder::GRANTS, "$code has a grant list");
-            $this->assertSame(RbacSeeder::SCOPE_LEVELS[$code], $this->role($code)->scope_level);
+        $this->assertCount(16, RbacCatalogue::PRESENTATION);
+        $this->assertSame(array_keys(RbacCatalogue::PRESENTATION), array_keys(RbacCatalogue::SCOPE_LEVELS));
+        foreach (array_keys(RbacCatalogue::PRESENTATION) as $code) {
+            $this->assertArrayHasKey($code, RbacCatalogue::GRANTS, "$code has a grant list");
+            $this->assertSame(RbacCatalogue::SCOPE_LEVELS[$code], $this->role($code)->scope_level);
         }
         $this->assertSame('faculty', $this->role('dean')->scope_level);
         $this->assertSame('department', $this->role('department_head')->scope_level);
         // Nobody, the administrator included, holds every permission.
-        foreach (RbacSeeder::GRANTS as $code => $grants) {
-            $this->assertNotEquals(count(RbacSeeder::codes()), count(array_unique($grants)), "$code holds everything");
+        foreach (RbacCatalogue::GRANTS as $code => $grants) {
+            $this->assertNotEquals(count(RbacCatalogue::codes()), count(array_unique($grants)), "$code holds everything");
         }
     }
 

@@ -32,7 +32,7 @@ class RunScheduledBackup extends Command
         $last = Backup::query()->where('trigger', 'scheduled')->where('status', Backup::COMPLETED)->max('started_at');
         $interval = $schedule === 'weekly' ? 7 * 24 * 60 : 24 * 60;
         // A little early is fine: the hourly run should not drift by an hour a day.
-        $due = $last === null || now()->diffInMinutes(now()->parse((string) $last)) >= $interval - 30;
+        $due = $last === null || now()->parse((string) $last)->diffInMinutes(now()) >= $interval - 30;
         if (! $due && ! $this->option('force')) {
             $this->line('No backup is due yet.');
 

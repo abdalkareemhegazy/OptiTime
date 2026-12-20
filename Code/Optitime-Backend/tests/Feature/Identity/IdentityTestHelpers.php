@@ -7,9 +7,9 @@ use App\Models\Faculty;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\Identity\TwoFactorService;
-use Database\Seeders\RbacSeeder;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Testing\TestResponse;
+use Tests\Seeders\RbacSeeder;
 
 /**
  * A small world for the identity tests: the roles, a faculty with a

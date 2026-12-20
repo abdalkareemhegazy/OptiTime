@@ -4,7 +4,11 @@ namespace App\Models;
 
 use App\Enums\ScopeType;
 use App\Enums\UserStatus;
+use App\Enums\UserType;
+use App\Observers\UserNotificationObserver;
 use App\Services\Identity\PermissionResolver;
+use App\Support\Identity\EmployeeNumbers;
+use Illuminate\Database\Eloquent\Attributes\ObservedBy;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -14,6 +18,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Laravel\Sanctum\HasApiTokens;
 
+#[ObservedBy([UserNotificationObserver::class])]
 class User extends Authenticatable
 {
     use HasApiTokens;
@@ -27,11 +32,13 @@ class User extends Authenticatable
     protected $fillable = [
         'role_id',
         'department_id',
+        'administrative_unit_id',
         'full_name',
         'name_en',
         'email',
         'phone',
         'username',
+        'employee_number',
         'user_type',
         'status',
         'locale',
@@ -75,6 +82,23 @@ class User extends Authenticatable
             $user->keepStatusInStep();
         });
 
+        // Every staff account — a teacher or any other employee — has an
+        // employee number to sign in with, from the moment it exists. What
+        // kind of account it is follows its role when nothing says otherwise,
+        // so a student made through the students screen is never numbered.
+        static::creating(function (self $user): void {
+            $user->user_type ??= $user->typeFromRole();
+            if ($user->user_type === UserType::Staff->value && blank($user->employee_number)) {
+                $user->employee_number = EmployeeNumbers::next();
+            }
+        });
+
+        static::updating(function (self $user): void {
+            if ($user->isDirty('user_type') && $user->user_type === UserType::Staff->value && blank($user->employee_number)) {
+                $user->employee_number = EmployeeNumbers::next();
+            }
+        });
+
         // Every account holds an assignment for the role it opens in, so the
         // role screens, the permission checks and the scoped queries all read
         // the same rows.
@@ -99,11 +123,26 @@ class User extends Authenticatable
         });
     }
 
+    /** A student or applicant role makes that kind of account; any other, a staff one. */
+    private function typeFromRole(): string
+    {
+        $code = $this->role_id ? Role::query()->whereKey($this->role_id)->value('code') : null;
+
+        return match ($code) {
+            'student' => UserType::Student->value,
+            'applicant' => UserType::Applicant->value,
+            default => UserType::Staff->value,
+        };
+    }
+
     /** E-mail addresses are compared without regard to case. */
     public function setEmailAttribute(?string $value): void
     {
         $this->attributes['email'] = $value === null ? null : strtolower(trim($value));
     }
+
+    /** The password is kept hashed in `password_hash`, not `password`. */
+    protected $authPasswordName = 'password_hash';
 
     public function getAuthPassword(): string
     {
@@ -123,6 +162,12 @@ class User extends Authenticatable
     public function department(): BelongsTo
     {
         return $this->belongsTo(Department::class);
+    }
+
+    /** The administrative office a staff account works in, beside any department. */
+    public function administrativeUnit(): BelongsTo
+    {
+        return $this->belongsTo(AdministrativeUnit::class);
     }
 
     /** Every role this account holds, with the reach and period of each. */
@@ -159,6 +204,12 @@ class User extends Authenticatable
         return $this->hasOne(Instructor::class);
     }
 
+    /** Their own record beyond the account (the ERD's `employees`, read through App\Support\People\PersonDetails); a student's is on `students`. */
+    public function details(): HasOne
+    {
+        return $this->hasOne(Employee::class, 'user_id');
+    }
+
     public function student(): HasOne
     {
         return $this->hasOne(Student::class, 'user_id');
@@ -167,11 +218,6 @@ class User extends Authenticatable
     public function settings(): HasOne
     {
         return $this->hasOne(UserSetting::class, 'user_id');
-    }
-
-    public function appNotifications(): HasMany
-    {
-        return $this->hasMany(AppNotification::class, 'user_id');
     }
 
     public function deviceTokens(): HasMany
@@ -204,11 +250,6 @@ class User extends Authenticatable
     public function canPermission(string $code): bool
     {
         return PermissionResolver::for($this)->allows($code);
-    }
-
-    public function hasRoleKey(string $key): bool
-    {
-        return PermissionResolver::for($this)->hasRole($key);
     }
 
     /** Forget permissions worked out earlier in this request, after a change. */
