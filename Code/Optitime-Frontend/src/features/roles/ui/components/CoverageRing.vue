@@ -87,15 +87,15 @@ html[dir='rtl'] .ring svg {
 .ring__value {
   position: relative;
   font-size: calc(var(--size) * 0.25);
-  font-weight: 800;
-  letter-spacing: -0.03em;
+  font-weight: 600;
+  letter-spacing: var(--ot-track-tight);
   color: var(--ot-text);
   font-variant-numeric: tabular-nums;
 }
 
 .ring__value small {
   font-size: 0.62em;
-  font-weight: 700;
+  font-weight: 600;
   color: var(--ot-text-faint);
 }
 </style>

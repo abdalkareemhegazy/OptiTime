@@ -287,16 +287,16 @@
                   {{ t(`${KEY}.discardText`) }}
                 </p>
                 <div class="re__foot-actions">
-                  <AppActionButton variant="quiet" @click="editor.keepEditing()">
+                  <AppButton variant="quiet" @click="editor.keepEditing()">
                     {{ t(`${KEY}.keepEditing`) }}
-                  </AppActionButton>
-                  <AppActionButton
+                  </AppButton>
+                  <AppButton
                     icon="bi bi-arrow-counterclockwise"
                     variant="danger"
                     @click="editor.discard()"
                   >
                     {{ t(`${KEY}.discard`) }}
-                  </AppActionButton>
+                  </AppButton>
                 </div>
               </div>
 
@@ -336,10 +336,10 @@
                 </p>
 
                 <div class="re__foot-actions">
-                  <AppActionButton variant="quiet" @click="editor.requestClose()">
+                  <AppButton variant="quiet" @click="editor.requestClose()">
                     {{ editor.readOnly ? t(`${KEY}.close`) : t(`${KEY}.cancel`) }}
-                  </AppActionButton>
-                  <AppActionButton
+                  </AppButton>
+                  <AppButton
                     v-if="!editor.readOnly"
                     :disabled="editor.mode === 'edit' && !editor.dirty"
                     icon="bi bi-check2"
@@ -348,7 +348,7 @@
                     @click="editor.save()"
                   >
                     {{ saveLabel }}
-                  </AppActionButton>
+                  </AppButton>
                 </div>
               </div>
             </transition>
@@ -362,19 +362,15 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import AppActionButton from '@/components/common/AppActionButton.vue'
+import AppButton from '@/components/common/AppButton.vue'
 import AppSwatchPicker from '@/components/common/AppSwatchPicker.vue'
-import {
-  ROLE_PALETTE,
-  roleIcon,
-  roleInitials,
-  roleName,
-  safeColor,
-} from '@/features/roles/lib/roleIdentity'
+import { ROLE_PALETTE, roleIcon, roleName, safeColor } from '@/features/roles/lib/roleIdentity'
 import PermissionEditor from '@/features/roles/ui/components/PermissionEditor.vue'
 import RoleEmblem from '@/features/roles/ui/components/RoleEmblem.vue'
 import SettingsInput from '@/features/user-settings/ui/components/SettingsInput.vue'
 import SettingsSwitch from '@/features/user-settings/ui/components/SettingsSwitch.vue'
+import { usePanelFocus } from '@/lib/usePanelFocus'
+import { initialsOf } from '@/lib/names'
 
 /** How far a role is meant to reach: the whole university down to one person. */
 const SCOPE_LEVELS = [
@@ -418,7 +414,7 @@ const icon = computed(() =>
     ? roleIcon(props.editor.role.code)
     : '',
 )
-const initials = computed(() => roleInitials(previewName.value))
+const initials = computed(() => initialsOf(previewName.value))
 
 const basedOn = computed(() =>
   props.editor.mode === 'duplicate' && props.editor.role
@@ -470,50 +466,9 @@ watch(
 /* ---- Focus: moves in on open, stays inside, returns on close ------------------------- */
 
 const panelEl = ref(null)
-let returnFocus = null
-
-watch(
-  () => props.editor.open,
-  (open) => {
-    if (open) returnFocus = document.activeElement
-  },
-  { flush: 'sync' },
-)
-
-function focusFirst() {
-  const panel = panelEl.value
-  if (!panel) return
-  const first = props.editor.readOnly
-    ? panel.querySelector('.re__close')
-    : panel.querySelector('input:not(:disabled)')
-  ;(first || panel).focus()
-}
-
-function restoreFocus() {
-  if (returnFocus && typeof returnFocus.focus === 'function' && document.contains(returnFocus))
-    returnFocus.focus()
-  returnFocus = null
-}
-
-function trapTab(event) {
-  const panel = panelEl.value
-  if (!panel) return
-  const focusable = [
-    ...panel.querySelectorAll(
-      'button:not(:disabled), input:not(:disabled), textarea:not(:disabled), select:not(:disabled), [tabindex="0"]',
-    ),
-  ].filter((node) => node.offsetParent !== null)
-  if (!focusable.length) return
-  const first = focusable[0]
-  const last = focusable[focusable.length - 1]
-  if (event.shiftKey && document.activeElement === first) {
-    event.preventDefault()
-    last.focus()
-  } else if (!event.shiftKey && document.activeElement === last) {
-    event.preventDefault()
-    first.focus()
-  }
-}
+const { focusFirst, restoreFocus, trapTab } = usePanelFocus(panelEl, () => props.editor.open, {
+  first: () => (props.editor.readOnly ? '' : 'input:not(:disabled)'),
+})
 </script>
 
 <style scoped>
@@ -630,9 +585,9 @@ function trapTab(event) {
 
 .re__eyebrow {
   margin: 0;
-  font-size: 0.68rem;
-  font-weight: 800;
-  letter-spacing: 0.14em;
+  font-size: var(--ot-t-xs);
+  font-weight: 600;
+  letter-spacing: var(--ot-track-wide);
   text-transform: uppercase;
   color: color-mix(in srgb, var(--role) 80%, #000);
 }
@@ -640,8 +595,8 @@ function trapTab(event) {
 .re__title {
   margin: 4px 0 0;
   font-size: clamp(1.25rem, 2.4vw, 1.6rem);
-  font-weight: 800;
-  letter-spacing: -0.03em;
+  font-weight: 700;
+  letter-spacing: var(--ot-track-tight);
   line-height: var(--ot-lh-tight);
   color: var(--ot-text);
   overflow-wrap: anywhere;
@@ -662,8 +617,8 @@ function trapTab(event) {
   height: 24px;
   padding: 0 9px;
   border-radius: var(--ot-r-pill);
-  font-size: 0.7rem;
-  font-weight: 700;
+  font-size: var(--ot-t-xs);
+  font-weight: 600;
 }
 
 .re__code {
@@ -734,7 +689,7 @@ function trapTab(event) {
   background: transparent;
   font: inherit;
   font-size: var(--ot-t-sm);
-  font-weight: 700;
+  font-weight: 600;
   color: var(--ot-text-muted);
   cursor: pointer;
   transition: color var(--ot-d-base) var(--ot-ease);
@@ -756,8 +711,8 @@ function trapTab(event) {
   border-radius: var(--ot-r-pill);
   background: color-mix(in srgb, var(--role) 14%, transparent);
   color: color-mix(in srgb, var(--role) 85%, #000);
-  font-size: 0.68rem;
-  font-weight: 800;
+  font-size: var(--ot-t-xs);
+  font-weight: 600;
   line-height: 20px;
   font-variant-numeric: tabular-nums;
 }
@@ -814,8 +769,8 @@ html[dir='rtl'] .re__tab-ink.is-permissions {
 .re__sec-title {
   margin: 0;
   font-size: var(--ot-t-md);
-  font-weight: 800;
-  letter-spacing: -0.02em;
+  font-weight: 600;
+  letter-spacing: var(--ot-track-tight);
   color: var(--ot-text);
 }
 
@@ -845,7 +800,7 @@ html[dir='rtl'] .re__tab-ink.is-permissions {
 
 .field__label {
   font-size: var(--ot-t-xs);
-  font-weight: 800;
+  font-weight: 600;
   color: var(--ot-text);
 }
 
@@ -862,17 +817,8 @@ html[dir='rtl'] .re__tab-ink.is-permissions {
 
 .field__error {
   color: #be123c;
-  font-weight: 700;
-  animation: shake 360ms var(--ot-ease);
-}
-
-@keyframes shake {
-  25% {
-    transform: translateX(-3px);
-  }
-  75% {
-    transform: translateX(3px);
-  }
+  font-weight: 600;
+  animation: ot-shake 360ms var(--ot-ease);
 }
 
 .reach {
@@ -892,7 +838,7 @@ html[dir='rtl'] .re__tab-ink.is-permissions {
   color: var(--ot-text-muted);
   font: inherit;
   font-size: var(--ot-t-xs);
-  font-weight: 700;
+  font-weight: 600;
   cursor: pointer;
   transition:
     border-color var(--ot-d-base) var(--ot-ease),
@@ -984,8 +930,8 @@ html[dir='rtl'] .re__tab-ink.is-permissions {
   position: absolute;
   bottom: 8px;
   inset-inline-end: 12px;
-  font-size: 0.66rem;
-  font-weight: 700;
+  font-size: var(--ot-t-2xs);
+  font-weight: 600;
   color: var(--ot-text-faint);
   font-variant-numeric: tabular-nums;
 }
@@ -1014,7 +960,7 @@ html[dir='rtl'] .re__tab-ink.is-permissions {
   gap: 8px 12px;
   margin: 0;
   font-size: var(--ot-t-xs);
-  font-weight: 700;
+  font-weight: 600;
   color: var(--ot-text-muted);
 }
 

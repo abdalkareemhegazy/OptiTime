@@ -134,13 +134,39 @@
                     :input-id="`${uid}-username`"
                     :invalid="Boolean(editor.errors.username)"
                     :model-value="editor.draft.username"
-                    placeholder="EMP-0042"
+                    placeholder="layla.h"
                     @update:model-value="editor.setField('username', $event)"
                   />
                   <p v-if="editor.errors.username" class="field__error">
                     {{ editor.errors.username }}
                   </p>
                   <p v-else class="field__hint">{{ t(`${KEY}.fields.usernameHint`) }}</p>
+                </div>
+
+                <div v-if="editor.staffAccount" class="field">
+                  <label class="field__label" :for="`${uid}-employee-number`">{{
+                    t(`${KEY}.fields.employeeNumber`)
+                  }}</label>
+                  <SettingsInput
+                    :disabled="editor.readOnly"
+                    dir="ltr"
+                    icon="bi bi-person-vcard"
+                    :input-id="`${uid}-employee-number`"
+                    :invalid="Boolean(editor.errors.employee_number)"
+                    :model-value="editor.draft.employee_number"
+                    placeholder="EMP-000123"
+                    @update:model-value="editor.setField('employee_number', $event)"
+                  />
+                  <p v-if="editor.errors.employee_number" class="field__error">
+                    {{ editor.errors.employee_number }}
+                  </p>
+                  <p v-else class="field__hint">
+                    {{
+                      editor.mode === 'create'
+                        ? t(`${KEY}.fields.employeeNumberHintNew`)
+                        : t(`${KEY}.fields.employeeNumberHint`)
+                    }}
+                  </p>
                 </div>
 
                 <div class="field">
@@ -231,7 +257,7 @@
                     >
                       <option value="">{{ t(`${KEY}.fields.none`) }}</option>
                       <option v-for="faculty in faculties" :key="faculty.id" :value="faculty.id">
-                        {{ entityName(faculty, locale) }}
+                        {{ localName(faculty) }}
                       </option>
                     </select>
                     <i class="bi bi-chevron-down select__chev" aria-hidden="true"></i>
@@ -252,17 +278,39 @@
                       @change="editor.setField('department_id', $event.target.value)"
                     >
                       <option value="">{{ t(`${KEY}.fields.none`) }}</option>
-                      <option
-                        v-for="option in editor.departmentOptions"
-                        :key="option.id"
-                        :value="option.id"
-                      >
-                        {{ departmentLabel(option) }}
-                      </option>
+                      <GroupedOptions :groups="departmentGroups" />
                     </select>
                     <i class="bi bi-chevron-down select__chev" aria-hidden="true"></i>
                   </div>
                   <p class="field__hint">{{ t(`${KEY}.fields.departmentHint`) }}</p>
+                </div>
+
+                <!-- The administrative office, for staff -->
+                <div v-if="editor.unitsKnown && editor.staffAccount" class="field">
+                  <label class="field__label" :for="`${uid}-unit`">{{
+                    t(`${KEY}.fields.unit`)
+                  }}</label>
+                  <div class="select">
+                    <i class="bi bi-diagram-3-fill select__icon" aria-hidden="true"></i>
+                    <select
+                      :id="`${uid}-unit`"
+                      class="select__field"
+                      :disabled="editor.readOnly"
+                      :value="editor.draft.administrative_unit_id"
+                      @change="editor.setField('administrative_unit_id', $event.target.value)"
+                    >
+                      <option value="">{{ t(`${KEY}.fields.noUnit`) }}</option>
+                      <option
+                        v-for="option in editor.unitOptions"
+                        :key="option.id"
+                        :value="option.id"
+                      >
+                        {{ option.label }}
+                      </option>
+                    </select>
+                    <i class="bi bi-chevron-down select__chev" aria-hidden="true"></i>
+                  </div>
+                  <p class="field__hint">{{ t(`${KEY}.fields.unitHint`) }}</p>
                 </div>
               </div>
             </section>
@@ -348,7 +396,6 @@
                 <p v-if="editor.errors.password" class="field__error">
                   {{ editor.errors.password }}
                 </p>
-                <PasswordStrength v-if="editor.draft.password" :password="editor.draft.password" />
                 <PasswordRules v-if="editor.draft.password" :value="editor.draft.password" />
                 <label v-if="editor.draft.password && !editor.readOnly" class="ue__check">
                   <input
@@ -446,16 +493,16 @@
                   {{ t(`${KEY}.discardText`) }}
                 </p>
                 <div class="ue__foot-actions">
-                  <AppActionButton variant="quiet" @click="editor.keepEditing()">
+                  <AppButton variant="quiet" @click="editor.keepEditing()">
                     {{ t(`${KEY}.keepEditing`) }}
-                  </AppActionButton>
-                  <AppActionButton
+                  </AppButton>
+                  <AppButton
                     icon="bi bi-arrow-counterclockwise"
                     variant="danger"
                     @click="editor.discard()"
                   >
                     {{ t(`${KEY}.discard`) }}
-                  </AppActionButton>
+                  </AppButton>
                 </div>
               </div>
 
@@ -481,10 +528,10 @@
                 </p>
 
                 <div class="ue__foot-actions">
-                  <AppActionButton variant="quiet" @click="editor.requestClose()">
+                  <AppButton variant="quiet" @click="editor.requestClose()">
                     {{ editor.readOnly ? t(`${KEY}.close`) : t(`${KEY}.cancel`) }}
-                  </AppActionButton>
-                  <AppActionButton
+                  </AppButton>
+                  <AppButton
                     v-if="!editor.readOnly"
                     :disabled="editor.mode === 'edit' && !editor.dirty"
                     icon="bi bi-check2"
@@ -493,7 +540,7 @@
                     @click="editor.save()"
                   >
                     {{ saveLabel }}
-                  </AppActionButton>
+                  </AppButton>
                 </div>
               </div>
             </transition>
@@ -505,18 +552,19 @@
 </template>
 
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import AppActionButton from '@/components/common/AppActionButton.vue'
-import { entityName } from '@/features/organization/lib/orgStructure'
+import AppButton from '@/components/common/AppButton.vue'
+import GroupedOptions from '@/components/common/GroupedOptions.vue'
+import { useOptionGroups } from '@/lib/useOptionGroups'
 import { roleName, safeColor } from '@/features/roles/lib/roleIdentity'
 import PasswordRules from '@/features/account/ui/components/PasswordRules.vue'
-import PasswordStrength from '@/features/user-settings/ui/components/PasswordStrength.vue'
 import SettingsInput from '@/features/user-settings/ui/components/SettingsInput.vue'
-import { initialsOf } from '@/features/users/lib/userDirectory'
 import RoleAssignmentsEditor from '@/features/users/ui/components/RoleAssignmentsEditor.vue'
 import UserAvatar from '@/features/users/ui/components/UserAvatar.vue'
 import UserSecurityPanel from '@/features/users/ui/components/UserSecurityPanel.vue'
+import { usePanelFocus } from '@/lib/usePanelFocus'
+import { initialsOf, localName } from '@/lib/names'
 
 const PAGE = 'pages.usersManagement'
 const KEY = 'pages.usersManagement.editor'
@@ -546,10 +594,15 @@ function nameOfRole(role) {
   return roleName(role, { t, te, locale: locale.value })
 }
 
-function departmentLabel(option) {
-  const name = entityName(option.entity, locale.value)
-  return option.faculty ? `${entityName(option.faculty, locale.value)} — ${name}` : name
-}
+/** The departments under their college, as every department list shows them. */
+const { groupChoices } = useOptionGroups()
+const departmentGroups = computed(() =>
+  groupChoices(props.editor.departmentOptions, {
+    value: (option) => option.id,
+    label: (option) => localName(option.entity),
+    heading: (option) => localName(option.faculty),
+  }),
+)
 
 // The panel takes the colour of the role the account opens in.
 const tone = computed(() => {
@@ -569,50 +622,9 @@ const saveLabel = computed(() => {
 /* ---- Focus: moves in on open, stays inside, returns on close ------------------ */
 
 const panelEl = ref(null)
-let returnFocus = null
-
-watch(
-  () => props.editor.open,
-  (open) => {
-    if (open) returnFocus = document.activeElement
-  },
-  { flush: 'sync' },
-)
-
-function focusFirst() {
-  const panel = panelEl.value
-  if (!panel) return
-  const first = props.editor.readOnly
-    ? panel.querySelector('.ue__close')
-    : panel.querySelector('input:not(:disabled)')
-  ;(first || panel).focus()
-}
-
-function restoreFocus() {
-  if (returnFocus && typeof returnFocus.focus === 'function' && document.contains(returnFocus))
-    returnFocus.focus()
-  returnFocus = null
-}
-
-function trapTab(event) {
-  const panel = panelEl.value
-  if (!panel) return
-  const focusable = [
-    ...panel.querySelectorAll(
-      'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex="0"]',
-    ),
-  ].filter((node) => node.offsetParent !== null)
-  if (!focusable.length) return
-  const first = focusable[0]
-  const last = focusable[focusable.length - 1]
-  if (event.shiftKey && document.activeElement === first) {
-    event.preventDefault()
-    last.focus()
-  } else if (!event.shiftKey && document.activeElement === last) {
-    event.preventDefault()
-    first.focus()
-  }
-}
+const { focusFirst, restoreFocus, trapTab } = usePanelFocus(panelEl, () => props.editor.open, {
+  first: () => (props.editor.readOnly ? '' : 'input:not(:disabled)'),
+})
 </script>
 
 <style scoped>
@@ -676,13 +688,7 @@ function trapTab(event) {
   background: color-mix(in srgb, var(--tone) 60%, #fff);
   filter: blur(38px);
   opacity: 0.45;
-  animation: orb 15s var(--ot-ease) infinite alternate;
-}
-
-@keyframes orb {
-  100% {
-    transform: translate3d(80px, 26px, 0) scale(1.18);
-  }
+  animation: ot-orb-d 15s var(--ot-ease) infinite alternate;
 }
 
 .ue__mesh {
@@ -711,9 +717,9 @@ function trapTab(event) {
 
 .ue__eyebrow {
   margin: 0;
-  font-size: 0.68rem;
-  font-weight: 800;
-  letter-spacing: 0.14em;
+  font-size: var(--ot-t-xs);
+  font-weight: 600;
+  letter-spacing: var(--ot-track-wide);
   text-transform: uppercase;
   color: color-mix(in srgb, var(--tone) 80%, #000);
 }
@@ -721,8 +727,8 @@ function trapTab(event) {
 .ue__title {
   margin: 4px 0 0;
   font-size: clamp(1.2rem, 2.4vw, 1.55rem);
-  font-weight: 800;
-  letter-spacing: -0.03em;
+  font-weight: 700;
+  letter-spacing: var(--ot-track-tight);
   line-height: var(--ot-lh-tight);
   color: var(--ot-text);
   overflow-wrap: anywhere;
@@ -746,8 +752,8 @@ function trapTab(event) {
   background: color-mix(in srgb, var(--ot-surface) 70%, transparent);
   border: 1px solid var(--ot-border);
   color: var(--ot-text-muted);
-  font-size: 0.7rem;
-  font-weight: 700;
+  font-size: var(--ot-t-xs);
+  font-weight: 600;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -821,8 +827,8 @@ function trapTab(event) {
 .ue__sec-title {
   margin: 0;
   font-size: var(--ot-t-md);
-  font-weight: 800;
-  letter-spacing: -0.02em;
+  font-weight: 600;
+  letter-spacing: var(--ot-track-tight);
   color: var(--ot-text);
 }
 
@@ -852,7 +858,7 @@ function trapTab(event) {
 
 .field__label {
   font-size: var(--ot-t-xs);
-  font-weight: 800;
+  font-weight: 600;
   color: var(--ot-text);
 }
 
@@ -870,17 +876,8 @@ function trapTab(event) {
 
 .field__error {
   color: #be123c;
-  font-weight: 700;
-  animation: shake 360ms var(--ot-ease);
-}
-
-@keyframes shake {
-  25% {
-    transform: translateX(-3px);
-  }
-  75% {
-    transform: translateX(3px);
-  }
+  font-weight: 600;
+  animation: ot-shake 360ms var(--ot-ease);
 }
 
 .field__note {
@@ -888,23 +885,7 @@ function trapTab(event) {
   align-items: center;
   gap: 7px;
   color: var(--ot-brand-700);
-  font-weight: 700;
-}
-
-.field--switch {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 14px 16px;
-  border-radius: var(--ot-r-md);
-  background: var(--ot-surface);
-  border: 1px solid var(--ot-border);
-}
-
-.field__switch-text {
-  display: grid;
-  gap: 3px;
+  font-weight: 600;
 }
 
 /* Select, matched to the other fields. */
@@ -1019,7 +1000,7 @@ function trapTab(event) {
 
 .status__text strong {
   font-size: var(--ot-t-sm);
-  font-weight: 800;
+  font-weight: 600;
 }
 
 .status__text small {
@@ -1069,7 +1050,7 @@ function trapTab(event) {
 
 .ue__check strong {
   font-size: var(--ot-t-sm);
-  font-weight: 800;
+  font-weight: 600;
   color: var(--ot-text);
 }
 
@@ -1145,7 +1126,7 @@ function trapTab(event) {
   background: color-mix(in srgb, var(--ot-amber) 13%, var(--ot-surface));
   color: #92400e;
   font-size: var(--ot-t-xs);
-  font-weight: 700;
+  font-weight: 600;
   line-height: var(--ot-lh-snug);
 }
 
@@ -1178,7 +1159,7 @@ function trapTab(event) {
   gap: 8px;
   margin: 0;
   font-size: var(--ot-t-xs);
-  font-weight: 700;
+  font-weight: 600;
   color: var(--ot-text-muted);
 }
 

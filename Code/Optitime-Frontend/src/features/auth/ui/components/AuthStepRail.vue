@@ -1,26 +1,16 @@
 <template>
-  <ol class="rail" :aria-label="t(labelKey)">
+  <ol class="rail" :aria-label="t(labelKey)" :style="{ '--steps': steps.length }">
     <li
       v-for="(step, index) in steps"
       :key="step.key"
       class="rail__step"
-      :class="{
-        'is-done': index < activeIndex,
-        'is-current': index === activeIndex,
-      }"
-      :aria-current="index === activeIndex ? 'step' : undefined"
+      :class="{ 'is-done': index < active, 'is-current': index === active }"
+      :aria-current="index === active ? 'step' : undefined"
     >
-      <span class="rail__node">
-        <i v-if="index < activeIndex" class="bi bi-check-lg" aria-hidden="true"></i>
-        <i v-else :class="step.icon" aria-hidden="true"></i>
-        <span v-if="index === activeIndex" class="rail__halo" aria-hidden="true"></span>
+      <span class="rail__node" aria-hidden="true">
+        <i :class="index < active ? 'bi bi-check-lg' : step.icon"></i>
       </span>
-
       <span class="rail__label">{{ t(step.labelKey) }}</span>
-
-      <span v-if="index < steps.length - 1" class="rail__track" aria-hidden="true">
-        <span class="rail__fill"></span>
-      </span>
     </li>
   </ol>
 </template>
@@ -29,6 +19,7 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+/** Where the person is in a few steps: equal columns, a line from each to the next. */
 const props = defineProps({
   current: { type: String, required: true },
   /** `[{ key, icon, labelKey }]`; defaults to the password-recovery steps. */
@@ -45,17 +36,20 @@ const props = defineProps({
 
 const { t } = useI18n()
 
-const activeIndex = computed(() => {
-  const index = props.steps.findIndex((step) => step.key === props.current)
-  return index === -1 ? 0 : index
-})
+const active = computed(() =>
+  Math.max(
+    0,
+    props.steps.findIndex((step) => step.key === props.current),
+  ),
+)
 </script>
 
 <style scoped>
 .rail {
-  display: flex;
-  align-items: flex-start;
-  gap: 0;
+  --node: var(--ot-control-sm);
+
+  display: grid;
+  grid-template-columns: repeat(var(--steps), minmax(0, 1fr));
   margin: 0;
   padding: 0;
   list-style: none;
@@ -63,129 +57,79 @@ const activeIndex = computed(() => {
 
 .rail__step {
   position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
+  display: grid;
+  justify-items: center;
   gap: var(--ot-s-2);
-  flex: 1;
-  min-width: 0;
 }
 
-.rail__step:last-child {
-  flex: 0 0 auto;
+/* The line to the next step, from the edge of one circle to the edge of the other. */
+.rail__step:not(:last-child)::before,
+.rail__step:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  inset-block-start: calc(var(--node) / 2 - 1px);
+  inset-inline-start: calc(50% + var(--node) / 2 + var(--ot-s-2));
+  inline-size: calc(100% - var(--node) - var(--ot-s-4));
+  block-size: 2px;
+  border-radius: var(--ot-r-pill);
+  background: var(--ot-border);
 }
 
-/* ---- Node ------------------------------------------------------------ */
+.rail__step:not(:last-child)::after {
+  background: var(--ot-success);
+  transform: scaleX(0);
+  transform-origin: right;
+  transition: transform var(--ot-d-stage) var(--ot-ease-out);
+}
+
+html[dir='ltr'] .rail__step:not(:last-child)::after {
+  transform-origin: left;
+}
+
+.rail__step.is-done::after {
+  transform: scaleX(1) !important;
+}
 
 .rail__node {
-  position: relative;
   display: grid;
   place-items: center;
-  width: 38px;
-  height: 38px;
+  inline-size: var(--node);
+  block-size: var(--node);
+  border: 1px solid var(--ot-border-strong);
   border-radius: 50%;
-  background: var(--ot-surface-3);
-  border: 1.5px solid var(--ot-border);
+  background: var(--ot-surface);
+  font-size: var(--ot-t-sm);
+  line-height: 1;
   color: var(--ot-text-faint);
-  font-size: 15px;
   transition:
-    background var(--ot-d-base) var(--ot-ease),
+    background-color var(--ot-d-base) var(--ot-ease),
     border-color var(--ot-d-base) var(--ot-ease),
     color var(--ot-d-base) var(--ot-ease),
-    transform var(--ot-d-base) var(--ot-ease-spring);
+    box-shadow var(--ot-d-slow) var(--ot-ease-out);
 }
 
-.rail__step.is-done .rail__node {
-  background: color-mix(in srgb, var(--ot-emerald) 14%, #ffffff);
-  border-color: color-mix(in srgb, var(--ot-emerald) 55%, transparent);
-  color: #047857;
+.is-current .rail__node {
+  border-color: var(--ot-brand-600);
+  background: var(--ot-brand-600);
+  color: var(--ot-on-brand);
+  box-shadow: 0 0 0 4px var(--ot-brand-100);
 }
 
-.rail__step.is-current .rail__node {
-  background: linear-gradient(135deg, var(--ot-brand-500), var(--ot-brand-700));
-  border-color: transparent;
-  color: #fff;
-  transform: scale(1.08);
-  box-shadow: var(--ot-shadow-glow-soft);
+.is-done .rail__node {
+  border-color: var(--ot-success);
+  background: var(--ot-success-wash);
+  color: var(--ot-success);
 }
-
-.rail__halo {
-  position: absolute;
-  inset: -6px;
-  border-radius: 50%;
-  border: 1px solid var(--ot-brand-400);
-  opacity: 0.5;
-  animation: halo 2.4s var(--ot-ease) infinite;
-}
-
-@keyframes halo {
-  0% {
-    transform: scale(0.9);
-    opacity: 0.55;
-  }
-  100% {
-    transform: scale(1.35);
-    opacity: 0;
-  }
-}
-
-/* ---- Label ------------------------------------------------------------ */
 
 .rail__label {
   font-size: var(--ot-t-xs);
-  font-weight: 700;
+  font-weight: 600;
+  line-height: var(--ot-lh-snug);
   color: var(--ot-text-faint);
   text-align: center;
-  transition: color var(--ot-d-base) var(--ot-ease);
 }
 
-.rail__step.is-current .rail__label {
+.is-current .rail__label {
   color: var(--ot-text);
-}
-
-.rail__step.is-done .rail__label {
-  color: var(--ot-text-muted);
-}
-
-/* ---- Connector -------------------------------------------------------- */
-
-.rail__track {
-  position: absolute;
-  top: 19px;
-  inset-inline-start: calc(50% + 24px);
-  width: calc(100% - 48px);
-  height: 2px;
-  border-radius: 2px;
-  background: var(--ot-border);
-  overflow: hidden;
-}
-
-.rail__fill {
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  background: linear-gradient(90deg, var(--ot-emerald), var(--ot-brand-400));
-  transform: scaleX(0);
-  transform-origin: left center;
-  transition: transform var(--ot-d-slow) var(--ot-ease-out);
-}
-
-html[dir='rtl'] .rail__fill {
-  transform-origin: right center;
-}
-
-.rail__step.is-done .rail__fill {
-  transform: scaleX(1);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .rail__halo {
-    animation: none;
-  }
-
-  .rail__node,
-  .rail__fill {
-    transition: none;
-  }
 }
 </style>

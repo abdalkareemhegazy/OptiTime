@@ -1,19 +1,19 @@
 <template>
   <div class="shell" :class="{ 'is-collapsed': isCollapsed, 'is-mobile': isMobile }">
-    <aside class="shell__sidebar" :class="{ 'is-open': isMobileSidebarOpen }">
+    <aside class="shell__sidebar" :class="{ 'is-open': isDrawerOpen }">
       <AppSidebar
         :collapsed="isCollapsed"
         :mobile-mode="isMobile"
-        :mobile-open="isMobileSidebarOpen"
+        :mobile-open="isDrawerOpen"
         :role-color="roleColor"
         :role-key="roleKey"
         :sections="visibleSections"
         :user-avatar="userAvatar"
         :user-initial="userInitial"
         :user-name="user?.name"
-        @close-mobile="closeMobileSidebar"
-        @logout="handleLogout"
-        @navigate="handleSidebarNavigate"
+        @close-mobile="closeDrawer"
+        @logout="logout"
+        @navigate="closeDrawer"
       />
     </aside>
 
@@ -27,53 +27,63 @@
         :role-color="roleColor"
         :user-avatar="userAvatar"
         :user-initial="userInitial"
-        @toggle-sidebar="handleSidebarToggle"
+        @toggle-sidebar="toggleSidebar"
       />
 
       <main class="shell__page">
-        <slot
-          :user="user"
-          :role-key="roleKey"
-          :permissions="permissions"
-          :handle-logout="handleLogout"
-        />
+        <slot />
       </main>
     </div>
 
-    <GenerationPill />
+    <GenerationPill v-if="generationSeen" />
+    <!-- On a student's birthday, once, as they come in -->
+    <BirthdayGreeting v-if="celebrations.isBirthdayToday" />
 
     <transition name="scrim">
       <button
-        v-if="isMobile && isMobileSidebarOpen"
+        v-if="isMobile && isDrawerOpen"
         type="button"
         class="shell__scrim"
         :aria-label="t('nav.sidebar.close')"
-        @click="closeMobileSidebar"
+        @click="closeDrawer"
       ></button>
     </transition>
   </div>
 </template>
 
 <script setup>
+/**
+ * The frame every signed-in page sits in: the rail, the top bar and the area
+ * that scrolls. One for the whole visit (App.vue): moving between pages
+ * changes what is inside it, and the frame holds still.
+ */
+import { computed, defineAsyncComponent } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRoute } from 'vue-router'
 import AppSidebar from '@/components/layout/AppSidebar.vue'
 import AppTopBar from '@/components/layout/AppTopBar.vue'
-import GenerationPill from '@/components/layout/GenerationPill.vue'
+import { useShell } from '@/components/layout/useShell'
 import ImpersonationBanner from '@/features/account/ui/components/ImpersonationBanner.vue'
+import { useCelebrationsStore } from '@/features/celebrations/model/celebrations.store'
 import MaintenanceBanner from '@/features/system/ui/components/MaintenanceBanner.vue'
-import { useDashboardPage } from '@/features/dashboard/model/composables/useDashboardPage'
+import { useOnce } from '@/lib/useOnce'
+import { useGenerationStore } from '@/store/generation.store'
 
-defineProps({
-  pageTitle: {
-    type: String,
-    required: true,
-  },
-})
+// Fetched on the day, and when a timetable is being generated.
+const BirthdayGreeting = defineAsyncComponent(
+  () => import('@/features/celebrations/ui/BirthdayGreeting.vue'),
+)
+const GenerationPill = defineAsyncComponent(() => import('@/components/layout/GenerationPill.vue'))
 
 const { t } = useI18n()
+const route = useRoute()
+const celebrations = useCelebrationsStore()
+const generation = useGenerationStore()
+const generationSeen = useOnce(() => generation.run.active)
+const pageTitle = computed(() => (route.meta.titleKey ? t(route.meta.titleKey) : ''))
+
 const {
   user,
-  permissions,
   roleColor,
   roleKey,
   visibleSections,
@@ -81,23 +91,11 @@ const {
   userAvatar,
   isCollapsed,
   isMobile,
-  isMobileSidebarOpen,
-  toggleSidebarCollapse,
-  openMobileSidebar,
-  closeMobileSidebar,
-  handleSidebarNavigate,
-  handleLogout,
-} = useDashboardPage()
-
-/** One control, two meanings: collapse on desktop, drawer on mobile. */
-function handleSidebarToggle() {
-  if (isMobile.value) {
-    if (isMobileSidebarOpen.value) closeMobileSidebar()
-    else openMobileSidebar()
-    return
-  }
-  toggleSidebarCollapse()
-}
+  isDrawerOpen,
+  toggleSidebar,
+  closeDrawer,
+  logout,
+} = useShell()
 </script>
 
 <style scoped>
@@ -154,7 +152,10 @@ function handleSidebarToggle() {
   min-width: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: clamp(14px, 1.8vw, 26px);
+  /* Kept as a variable: what sticks to the top of the page goes up past it. */
+  --page-pad: clamp(14px, 1.8vw, 26px);
+
+  padding: var(--page-pad);
   scrollbar-width: thin;
   scrollbar-color: var(--ot-border-strong) transparent;
 }
@@ -179,6 +180,10 @@ function handleSidebarToggle() {
   width: min(84vw, 296px);
   transform: translateX(-102%);
   transition: transform 300ms var(--ot-ease-out);
+}
+
+/* Its shadow comes with it: a closed drawer's fell across the edge of the page. */
+.shell.is-mobile .shell__sidebar.is-open {
   box-shadow: var(--ot-shadow-xl);
 }
 
@@ -201,7 +206,7 @@ html[dir='rtl'] .shell.is-mobile .shell__sidebar.is-open {
   z-index: 55;
   border: none;
   padding: 0;
-  background: rgba(12, 14, 38, 0.45);
+  background: var(--ot-scrim);
   backdrop-filter: blur(3px);
   -webkit-backdrop-filter: blur(3px);
   cursor: pointer;

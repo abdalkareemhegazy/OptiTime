@@ -35,17 +35,13 @@
       :index="1"
       :label="t('account.twoFactor.codesLeft', { count: status.recoveryCodesLeft })"
     >
-      <AppActionButton
-        icon="bi bi-arrow-repeat"
-        :loading="regenerating"
-        @click="confirm = 'regenerate'"
-      >
+      <AppButton icon="bi bi-arrow-repeat" :loading="regenerating" @click="confirm = 'regenerate'">
         {{ t('account.twoFactor.regenerate') }}
-      </AppActionButton>
+      </AppButton>
     </SettingsRow>
 
     <template #actions>
-      <AppActionButton
+      <AppButton
         v-if="!status.enabled"
         icon="bi bi-shield-plus"
         :loading="loading"
@@ -53,8 +49,8 @@
         @click="setupOpen = true"
       >
         {{ t('account.twoFactor.enable') }}
-      </AppActionButton>
-      <AppActionButton
+      </AppButton>
+      <AppButton
         v-else-if="!status.required"
         icon="bi bi-shield-x"
         :loading="disabling"
@@ -62,12 +58,12 @@
         @click="confirm = 'disable'"
       >
         {{ t('account.twoFactor.disable') }}
-      </AppActionButton>
+      </AppButton>
     </template>
   </SettingsCard>
 
   <AppDialog :open="setupOpen" :title="t('account.twoFactor.setupTitle')" @close="closeSetup">
-    <TwoFactorSetupFlow v-if="setupOpen" :email="authStore.user?.email || ''" @done="finishSetup" />
+    <TwoFactorSetupFlow v-if="setupOpen" @done="finishSetup" />
   </AppDialog>
 
   <AppDialog
@@ -77,11 +73,11 @@
   >
     <div class="tfc__codes">
       <p class="tfc__codes-hint">{{ t('account.twoFactor.recoveryHint') }}</p>
-      <RecoveryCodes :codes="freshCodes" :email="authStore.user?.email || ''" />
+      <RecoveryCodes :codes="freshCodes" />
       <div class="tfc__codes-foot">
-        <AppActionButton icon="bi bi-check2-all" variant="primary" @click="freshCodes = []">
+        <AppButton icon="bi bi-check2-all" variant="primary" @click="freshCodes = []">
           {{ t('account.twoFactor.done') }}
-        </AppActionButton>
+        </AppButton>
       </div>
     </div>
   </AppDialog>
@@ -107,10 +103,11 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useToast } from 'vue-toastification'
-import AppActionButton from '@/components/common/AppActionButton.vue'
+import { useReading } from '@/api/useFresh'
+import AppButton from '@/components/common/AppButton.vue'
 import AppConfirmDialog from '@/components/common/AppConfirmDialog.vue'
 import AppDialog from '@/components/common/AppDialog.vue'
 import RecoveryCodes from '@/features/account/ui/components/RecoveryCodes.vue'
@@ -120,6 +117,7 @@ import SettingsCard from '@/features/user-settings/ui/components/SettingsCard.vu
 import SettingsRow from '@/features/user-settings/ui/components/SettingsRow.vue'
 import { describeApiError } from '@/lib/apiErrors'
 import { useAuthStore } from '@/store/auth.store'
+import { dateFormat } from '@/lib/formats'
 
 defineProps({
   revealed: { type: Boolean, default: false },
@@ -130,13 +128,12 @@ const { t, locale } = useI18n()
 const toast = useToast()
 const authStore = useAuthStore()
 
-const status = reactive({
-  enabled: false,
-  required: false,
-  confirmedAt: null,
-  recoveryCodesLeft: 0,
-})
-const loading = ref(true)
+const { data, loading, error, reload } = useReading((get) => authService.twoFactorStatus(get))
+const status = computed(
+  () => data.value ?? { enabled: false, required: false, confirmedAt: null, recoveryCodesLeft: 0 },
+)
+watch(error, (problem) => problem && toast.error(describeApiError(problem)))
+
 const setupOpen = ref(false)
 const confirm = ref('')
 const disabling = ref(false)
@@ -144,10 +141,10 @@ const regenerating = ref(false)
 const freshCodes = ref([])
 
 const enabledHint = computed(() => {
-  if (!status.confirmedAt) return ''
-  const date = new Date(status.confirmedAt)
+  if (!status.value.confirmedAt) return ''
+  const date = new Date(status.value.confirmedAt)
   if (Number.isNaN(date.getTime())) return ''
-  const formatted = new Intl.DateTimeFormat(locale.value === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', {
+  const formatted = dateFormat(locale.value, {
     day: 'numeric',
     month: 'long',
     year: 'numeric',
@@ -156,29 +153,18 @@ const enabledHint = computed(() => {
 })
 
 const note = computed(() =>
-  status.required ? t('account.twoFactor.required') : t('account.stepUp.validFor'),
+  status.value.required ? t('account.twoFactor.required') : t('account.stepUp.validFor'),
 )
-
-async function load() {
-  loading.value = true
-  try {
-    Object.assign(status, await authService.twoFactorStatus())
-  } catch (error) {
-    toast.error(describeApiError(error))
-  } finally {
-    loading.value = false
-  }
-}
 
 function closeSetup() {
   setupOpen.value = false
-  load()
+  reload()
 }
 
 async function finishSetup() {
   setupOpen.value = false
   toast.success(t('account.twoFactor.enabled'))
-  await load()
+  await reload()
 }
 
 async function disable() {
@@ -189,7 +175,7 @@ async function disable() {
     const user = await authService.disableTwoFactor()
     if (user) authStore.applySession(user)
     toast.success(t('account.twoFactor.disabled'))
-    await load()
+    await reload()
   } catch (error) {
     if (error?.code !== 'AUTH_STEP_UP_REQUIRED') toast.error(describeApiError(error))
   } finally {
@@ -202,15 +188,13 @@ async function regenerate() {
   regenerating.value = true
   try {
     freshCodes.value = await authService.regenerateRecoveryCodes()
-    await load()
+    await reload()
   } catch (error) {
     if (error?.code !== 'AUTH_STEP_UP_REQUIRED') toast.error(describeApiError(error))
   } finally {
     regenerating.value = false
   }
 }
-
-onMounted(load)
 </script>
 
 <style scoped>

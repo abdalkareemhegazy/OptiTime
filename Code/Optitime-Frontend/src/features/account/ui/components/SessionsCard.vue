@@ -23,7 +23,7 @@
           <span class="sc__pulse" aria-hidden="true"></span>
           {{ t('account.sessions.current') }}
         </span>
-        <AppActionButton
+        <AppButton
           v-else
           icon="bi bi-x-circle"
           :loading="ending === session.id"
@@ -31,7 +31,7 @@
           @click="endOne(session)"
         >
           {{ t('account.sessions.end') }}
-        </AppActionButton>
+        </AppButton>
       </div>
     </SettingsRow>
 
@@ -45,7 +45,7 @@
     </SettingsRow>
 
     <template #actions>
-      <AppActionButton
+      <AppButton
         :disabled="otherCount === 0"
         icon="bi bi-box-arrow-right"
         :loading="endingOthers"
@@ -53,7 +53,7 @@
         @click="confirmOthers = true"
       >
         {{ t('account.sessions.endOthers') }}
-      </AppActionButton>
+      </AppButton>
     </template>
   </SettingsCard>
 
@@ -69,10 +69,11 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useToast } from 'vue-toastification'
-import AppActionButton from '@/components/common/AppActionButton.vue'
+import { useReading } from '@/api/useFresh'
+import AppButton from '@/components/common/AppButton.vue'
 import AppConfirmDialog from '@/components/common/AppConfirmDialog.vue'
 import { authService } from '@/features/auth/api/auth.service'
 import SettingsCard from '@/features/user-settings/ui/components/SettingsCard.vue'
@@ -89,8 +90,10 @@ defineProps({
 const { t, locale } = useI18n()
 const toast = useToast()
 
-const sessions = ref([])
-const loading = ref(true)
+const { data, loading, error, reload } = useReading((get) => authService.listSessions(get))
+const sessions = computed(() => data.value ?? [])
+watch(error, (problem) => problem && toast.error(describeApiError(problem)))
+
 const ending = ref('')
 const endingOthers = ref(false)
 const confirmOthers = ref(false)
@@ -116,23 +119,12 @@ function hintFor(session) {
   return parts.join(' · ')
 }
 
-async function load() {
-  loading.value = true
-  try {
-    sessions.value = await authService.listSessions()
-  } catch (error) {
-    toast.error(describeApiError(error))
-  } finally {
-    loading.value = false
-  }
-}
-
 async function endOne(session) {
   ending.value = session.id
   try {
     await authService.endSession(session.id)
     toast.success(t('account.sessions.ended'))
-    await load()
+    await reload()
   } catch (error) {
     toast.error(describeApiError(error))
   } finally {
@@ -146,15 +138,13 @@ async function endOthers() {
   try {
     const count = await authService.logoutAll({ keepCurrent: true })
     toast.success(t('account.sessions.endedMany', { count }))
-    await load()
+    await reload()
   } catch (error) {
     toast.error(describeApiError(error))
   } finally {
     endingOthers.value = false
   }
 }
-
-onMounted(load)
 </script>
 
 <style scoped>

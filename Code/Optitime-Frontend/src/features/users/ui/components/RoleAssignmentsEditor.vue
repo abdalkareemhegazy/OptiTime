@@ -26,7 +26,7 @@
 
           <div class="ra__top">
             <label class="ra__select">
-              <span class="visually-hidden">{{ t(`${KEY}.role`) }}</span>
+              <span class="ot-visually-hidden">{{ t(`${KEY}.role`) }}</span>
               <span class="ra__swatch" aria-hidden="true"></span>
               <select
                 :disabled="editor.readOnly || editor.isLockedRow(row)"
@@ -91,7 +91,7 @@
             </div>
 
             <label v-if="row.scope_type !== 'global'" class="ra__select ra__select--target">
-              <span class="visually-hidden">{{ t(`${KEY}.scopes.${row.scope_type}`) }}</span>
+              <span class="ot-visually-hidden">{{ t(`${KEY}.scopes.${row.scope_type}`) }}</span>
               <i
                 :class="row.scope_type === 'faculty' ? 'bi bi-bank' : 'bi bi-diagram-3'"
                 class="ra__icon"
@@ -105,21 +105,21 @@
                 <option value="">{{ t(`${KEY}.pick.${row.scope_type}`) }}</option>
                 <template v-if="row.scope_type === 'faculty'">
                   <option v-for="faculty in faculties" :key="faculty.id" :value="faculty.id">
-                    {{ entityName(faculty, locale) }}
+                    {{ localName(faculty) }}
                   </option>
                 </template>
                 <template v-else>
                   <optgroup
                     v-for="faculty in faculties"
                     :key="faculty.id"
-                    :label="entityName(faculty, locale)"
+                    :label="localName(faculty)"
                   >
                     <option
                       v-for="department in faculty.departments || []"
                       :key="department.id"
                       :value="department.id"
                     >
-                      {{ entityName(department, locale) }}
+                      {{ localName(department) }}
                     </option>
                   </optgroup>
                 </template>
@@ -182,8 +182,8 @@
 
 <script setup>
 import { useI18n } from 'vue-i18n'
-import { entityName } from '@/features/organization/lib/orgStructure'
 import { roleName, safeColor } from '@/features/roles/lib/roleIdentity'
+import { localName } from '@/lib/names'
 
 const KEY = 'pages.usersManagement.editor.roles'
 
@@ -311,7 +311,7 @@ function scopeNote(row) {
   background: transparent;
   font: inherit;
   font-size: var(--ot-t-sm);
-  font-weight: 700;
+  font-weight: 600;
   color: var(--ot-text);
   appearance: none;
   outline: none;
@@ -359,7 +359,7 @@ function scopeNote(row) {
   color: var(--ot-text-muted);
   font: inherit;
   font-size: var(--ot-t-xs);
-  font-weight: 800;
+  font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
 }
@@ -423,7 +423,7 @@ function scopeNote(row) {
   color: var(--ot-text-muted);
   font: inherit;
   font-size: var(--ot-t-xs);
-  font-weight: 700;
+  font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
   transition:
@@ -453,8 +453,8 @@ function scopeNote(row) {
 .ra__date {
   display: grid;
   gap: 4px;
-  font-size: 0.68rem;
-  font-weight: 800;
+  font-size: var(--ot-t-xs);
+  font-weight: 600;
   color: var(--ot-text-faint);
 }
 
@@ -484,7 +484,7 @@ function scopeNote(row) {
   background: color-mix(in srgb, var(--ot-warning) 14%, transparent);
   color: color-mix(in srgb, var(--ot-warning) 70%, #7c2d12);
   font-size: var(--ot-t-xs);
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .ra__note,
@@ -494,7 +494,7 @@ function scopeNote(row) {
   gap: 6px;
   margin: 0;
   font-size: var(--ot-t-xs);
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .ra__note {
@@ -517,7 +517,7 @@ function scopeNote(row) {
   color: var(--ot-brand-500);
   font: inherit;
   font-size: var(--ot-t-sm);
-  font-weight: 800;
+  font-weight: 600;
   cursor: pointer;
   transition:
     background var(--ot-d-base) var(--ot-ease),
@@ -544,7 +544,7 @@ function scopeNote(row) {
     var(--ot-surface-2) 70%
   );
   background-size: 200% 100%;
-  animation: ra-shimmer 1.2s linear infinite;
+  animation: ot-shimmer 1.2s linear infinite;
 }
 
 .ra__failed {
@@ -554,7 +554,7 @@ function scopeNote(row) {
   margin: 0;
   color: #be123c;
   font-size: var(--ot-t-sm);
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .ra-row-enter-active,
@@ -568,12 +568,6 @@ function scopeNote(row) {
 .ra-row-leave-to {
   opacity: 0;
   transform: translateY(-8px) scale(0.98);
-}
-
-@keyframes ra-shimmer {
-  to {
-    background-position: -200% 0;
-  }
 }
 
 @media (max-width: 560px) {

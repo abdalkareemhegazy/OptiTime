@@ -1,61 +1,50 @@
 <template>
-  <div class="rc">
-    <ol class="rc__grid" dir="ltr">
-      <li v-for="(code, index) in codes" :key="code" class="rc__code" :style="{ '--i': index }">
-        <span class="rc__n">{{ index + 1 }}</span>
+  <div class="codes">
+    <ol class="codes__list" dir="ltr">
+      <li v-for="(code, index) in codes" :key="code" :style="{ '--i': index }">
         <code>{{ code }}</code>
       </li>
     </ol>
-    <div class="rc__actions">
-      <button type="button" class="rc__btn" @click="copyAll">
-        <i :class="copied ? 'bi bi-clipboard-check' : 'bi bi-clipboard'" aria-hidden="true"></i>
-        {{ copied ? t('account.twoFactor.copied') : t('account.twoFactor.copyAll') }}
-      </button>
-      <button type="button" class="rc__btn" @click="download">
-        <i class="bi bi-download" aria-hidden="true"></i>
-        {{ t('account.twoFactor.download') }}
-      </button>
+    <div class="codes__actions">
+      <AppButton
+        :icon="copied ? 'bi bi-clipboard-check' : 'bi bi-clipboard'"
+        size="small"
+        @click="copy(asText())"
+      >
+        {{ t(`${KEY}.${copied ? 'copied' : 'copyAll'}`) }}
+      </AppButton>
+      <AppButton icon="bi bi-download" size="small" @click="download">
+        {{ t(`${KEY}.download`) }}
+      </AppButton>
     </div>
   </div>
 </template>
 
 <script setup>
-import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import AppButton from '@/components/common/AppButton.vue'
+import { toYmd } from '@/lib/clock'
+import { useCopied } from '@/lib/copyText'
+import { useAuthStore } from '@/store/auth.store'
 
+/** The codes that open the account without its phone, to copy or to keep as a file. */
 const props = defineProps({
   codes: { type: Array, required: true },
-  email: { type: String, default: '' },
 })
 
+const KEY = 'account.twoFactor'
 const { t } = useI18n()
-const copied = ref(false)
+const authStore = useAuthStore()
+const { copied, copy } = useCopied()
 
 function asText() {
-  return [
-    t('account.twoFactor.fileTitle'),
-    props.email ? t('account.twoFactor.fileAccount', { email: props.email }) : '',
-    new Date().toISOString().slice(0, 10),
-    '',
-    ...props.codes,
-  ]
-    .filter((line, index) => line !== '' || index === 3)
-    .join('\n')
-}
-
-async function copyAll() {
-  try {
-    await navigator.clipboard.writeText(asText())
-    copied.value = true
-    window.setTimeout(() => (copied.value = false), 2000)
-  } catch {
-    copied.value = false
-  }
+  const email = authStore.user?.email
+  const head = [t(`${KEY}.fileTitle`), email && t(`${KEY}.fileAccount`, { email }), toYmd()]
+  return [...head.filter(Boolean), '', ...props.codes, ''].join('\n')
 }
 
 function download() {
-  const blob = new Blob([asText() + '\n'], { type: 'text/plain;charset=utf-8' })
-  const url = URL.createObjectURL(blob)
+  const url = URL.createObjectURL(new Blob([asText()], { type: 'text/plain;charset=utf-8' }))
   const link = document.createElement('a')
   link.href = url
   link.download = 'optitime-recovery-codes.txt'
@@ -67,85 +56,55 @@ function download() {
 </script>
 
 <style scoped>
-.rc {
+.codes {
   display: grid;
   gap: var(--ot-s-3);
 }
 
-.rc__grid {
+.codes__list {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
+  gap: var(--ot-s-1) var(--ot-s-6);
   margin: 0;
-  padding: var(--ot-s-3);
-  list-style: none;
-  border-radius: var(--ot-r-md);
-  background: color-mix(in srgb, var(--ot-surface-2) 70%, transparent);
+  padding: var(--ot-s-4) var(--ot-s-5);
   border: 1px dashed var(--ot-border-strong);
+  border-radius: var(--ot-r-md);
+  background: var(--ot-surface-2);
+  list-style: none;
+  counter-reset: code;
 }
 
-.rc__code {
+.codes__list li {
   display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 7px 10px;
-  border-radius: var(--ot-r-sm);
-  background: var(--ot-surface);
-  box-shadow: var(--ot-shadow-sm);
-  animation: rc-in 420ms var(--ot-ease-out) both calc(var(--i) * 45ms);
+  align-items: baseline;
+  gap: var(--ot-s-2);
+  counter-increment: code;
+  animation: ot-settle var(--ot-d-slow) var(--ot-ease-out) both;
+  animation-delay: calc(var(--i) * var(--ot-stagger));
 }
 
-.rc__code code {
-  font-family: ui-monospace, 'SFMono-Regular', Consolas, monospace;
-  font-size: 13px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
+.codes__list li::before {
+  content: counter(code);
+  inline-size: 1.6em;
+  font-size: var(--ot-t-2xs);
+  color: var(--ot-text-faint);
+  text-align: end;
+}
+
+.codes__list code {
+  font: 600 var(--ot-t-sm) / 2 var(--ot-font-en);
+  font-variant-numeric: tabular-nums;
   color: var(--ot-text);
 }
 
-.rc__n {
-  width: 18px;
-  font-size: 10px;
-  font-weight: 700;
-  color: var(--ot-text-faint);
-}
-
-.rc__actions {
+.codes__actions {
   display: flex;
+  justify-content: center;
   gap: var(--ot-s-2);
 }
 
-.rc__btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 7px 12px;
-  border: 1px solid var(--ot-border);
-  border-radius: var(--ot-r-pill);
-  background: var(--ot-surface);
-  color: var(--ot-text-muted);
-  font-size: var(--ot-t-xs);
-  font-weight: 700;
-  cursor: pointer;
-  transition:
-    border-color var(--ot-d-base) var(--ot-ease),
-    color var(--ot-d-base) var(--ot-ease);
-}
-
-.rc__btn:hover {
-  border-color: var(--ot-brand-500);
-  color: var(--ot-brand-500);
-}
-
-@keyframes rc-in {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .rc__code {
+  .codes__list li {
     animation: none;
   }
 }

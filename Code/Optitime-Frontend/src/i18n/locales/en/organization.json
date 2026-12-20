@@ -1,0 +1,625 @@
+{
+  "pages": {
+    "organization": {
+      "title": "Organisational structure",
+      "line": "The faculties and their departments, the administrative units, and who leads each",
+      "kinds": {
+        "faculty": "Faculty",
+        "department": "Department",
+        "unit": "Administrative unit"
+      },
+      "new": {
+        "faculty": "New faculty",
+        "department": "New department",
+        "unit": "New unit"
+      },
+      "sides": {
+        "label": "The two sides of the structure",
+        "academic": "Faculties and departments",
+        "units": "Administrative units"
+      },
+      "views": {
+        "label": "View",
+        "list": "List",
+        "chart": "Chart"
+      },
+      "chart": {
+        "label": "{side} chart",
+        "institution": "The institution",
+        "hint": "The institution at the top, and each part under the one it belongs to. Press any to open its details.",
+        "hintNarrowed": "What does not match your choice stays faded in its place. Press any to open its details.",
+        "facultiesOne": "1 faculty",
+        "facultiesTwo": "{count} faculties",
+        "faculties": "{count} faculties",
+        "facultiesMany": "{count} faculties",
+        "facultiesHundred": "{count} faculties",
+        "facultiesZero": "No faculties",
+        "unitsOne": "1 administrative unit",
+        "unitsTwo": "{count} administrative units",
+        "units": "{count} administrative units",
+        "unitsMany": "{count} administrative units",
+        "unitsHundred": "{count} administrative units",
+        "unitsZero": "No administrative units"
+      },
+      "search": {
+        "academic": "Search by code, name or leader",
+        "units": "Search by code, name or manager"
+      },
+      "branch": {
+        "academic": "Faculty",
+        "units": "Branch"
+      },
+      "shownOne": "1 entry",
+      "shownTwo": "{count} entries",
+      "shown": "{count} entries",
+      "shownMany": "{count} entries",
+      "shownHundred": "{count} entries",
+      "departmentsOne": "1 department",
+      "departmentsTwo": "{count} departments",
+      "departments": "{count} departments",
+      "departmentsMany": "{count} departments",
+      "departmentsHundred": "{count} departments",
+      "departmentsZero": "No departments",
+      "programsOne": "1 programme",
+      "programsTwo": "{count} programmes",
+      "programs": "{count} programmes",
+      "programsMany": "{count} programmes",
+      "programsHundred": "{count} programmes",
+      "programsZero": "No programmes",
+      "studentsOne": "1 student",
+      "studentsTwo": "{count} students",
+      "students": "{count} students",
+      "studentsMany": "{count} students",
+      "studentsHundred": "{count} students",
+      "studentsZero": "No students",
+      "teachersOne": "1 teacher",
+      "teachersTwo": "{count} teachers",
+      "teachers": "{count} teachers",
+      "teachersMany": "{count} teachers",
+      "teachersHundred": "{count} teachers",
+      "teachersZero": "No teachers",
+      "coursesOne": "1 course",
+      "coursesTwo": "{count} courses",
+      "courses": "{count} courses",
+      "coursesMany": "{count} courses",
+      "coursesHundred": "{count} courses",
+      "coursesZero": "No courses",
+      "childrenOne": "1 unit under it",
+      "childrenTwo": "{count} units under it",
+      "children": "{count} units under it",
+      "childrenMany": "{count} units under it",
+      "childrenHundred": "{count} units under it",
+      "childrenZero": "No units under it",
+      "membersOne": "1 member of staff",
+      "membersTwo": "{count} staff",
+      "members": "{count} staff",
+      "membersMany": "{count} staff",
+      "membersHundred": "{count} staff",
+      "membersZero": "Nobody",
+      "yearsOne": "1 year",
+      "yearsTwo": "{count} years",
+      "years": "{count} years",
+      "yearsMany": "{count} years",
+      "yearsHundred": "{count} years",
+      "hoursOne": "1 credit hour",
+      "hoursTwo": "{count} credit hours",
+      "hours": "{count} credit hours",
+      "hoursMany": "{count} credit hours",
+      "hoursHundred": "{count} credit hours",
+      "head": {
+        "none": "Nothing in the structure yet",
+        "noneText": "Start with the faculties, their departments and the administrative units, then name who leads each.",
+        "ready": "Every open one is led",
+        "readyText": "Everyone named holds the post now, and no acting term ends within thirty days.",
+        "lapsedOne": "1 post has lapsed",
+        "lapsedTwo": "{count} posts have lapsed",
+        "lapsed": "{count} posts have lapsed",
+        "lapsedMany": "{count} posts have lapsed",
+        "lapsedHundred": "{count} posts have lapsed",
+        "lapsedText": "An acting term ended, or a role or an account was stopped. Press the reason to see them, then name who holds each post.",
+        "vacantOne": "1 post is vacant",
+        "vacantTwo": "{count} posts are vacant",
+        "vacant": "{count} posts are vacant",
+        "vacantMany": "{count} posts are vacant",
+        "vacantHundred": "{count} posts are vacant",
+        "vacantText": "An open faculty, department or unit with nobody leading it. Press the reason to see them, then name who leads each.",
+        "underClosedOne": "1 open one under a closed one",
+        "underClosedTwo": "{count} open ones under a closed one",
+        "underClosed": "{count} open ones under a closed one",
+        "underClosedMany": "{count} open ones under a closed one",
+        "underClosedHundred": "{count} open ones under a closed one",
+        "underClosedText": "An open department in a closed faculty, or an open unit under a closed unit: close it too, or reopen what is above it.",
+        "endingSoonOne": "1 acting term ends within thirty days",
+        "endingSoonTwo": "{count} acting terms end within thirty days",
+        "endingSoon": "{count} acting terms end within thirty days",
+        "endingSoonMany": "{count} acting terms end within thirty days",
+        "endingSoonHundred": "{count} acting terms end within thirty days",
+        "endingSoonText": "Renew the term or name who holds the post before it ends, so it is not left vacant."
+      },
+      "figures": {
+        "label": "By state",
+        "all": "All",
+        "allNote": "Open or closed",
+        "readyNote": "Open, and each one led",
+        "lackingNote": "Open, and something is missing",
+        "closedNote": "Nothing new is added; what is in them stays"
+      },
+      "states": {
+        "ready": "Complete",
+        "lacking": "Needs attention",
+        "closed": "Closed"
+      },
+      "badge": {
+        "ready": {
+          "faculty": "Complete",
+          "department": "Complete",
+          "unit": "Complete"
+        },
+        "lacking": {
+          "faculty": "Needs attention",
+          "department": "Needs attention",
+          "unit": "Needs attention"
+        },
+        "closed": {
+          "faculty": "Closed",
+          "department": "Closed",
+          "unit": "Closed"
+        }
+      },
+      "reasons": {
+        "title": "What is missing",
+        "lapsed": "A lapsed post",
+        "vacant": "A vacant post",
+        "underClosed": "Under a closed one",
+        "endingSoon": "An acting term ending soon",
+        "one": {
+          "lapsed": "Post lapsed",
+          "vacant": "Post vacant",
+          "underClosed": "Under a closed one",
+          "endingSoon": "Term ends soon"
+        }
+      },
+      "guide": {
+        "title": "How the organisational structure page works",
+        "intro": "The whole institution is here: the faculties with their departments on one side, and the administrative units one under another on the other. Each is led: a faculty by its dean, a department by its head, a unit by its manager, named from its details.",
+        "steps": {
+          "sides": {
+            "title": "Choose the side",
+            "text": "“Faculties and departments” shows each faculty with its departments under it; “Administrative units” shows each unit with those under it, a step in for each level."
+          },
+          "chart": {
+            "title": "See it as a chart",
+            "text": "Under “View”, beside the search, choose “Chart”: the institution at the top, then the faculties with their departments under each, or the administrative units each under the one it belongs to, each with who leads it. Search and filters still apply: what does not match stays faded in its place. Press any to open its details."
+          },
+          "add": {
+            "title": "Add to the structure",
+            "text": "From the top of the page: “New faculty”, “New department” and “New unit”. From a faculty's or a unit's details, add a department to it or a unit directly under it. The code follows the English name until you write it yourself."
+          },
+          "lead": {
+            "title": "Name who leads",
+            "text": "Open one, then its leadership tab, and choose from the staff: its own people first, each saying what they lead already. A dean or a head is named standing, or acting until a date, and you confirm who you are, since it gives a role. What each role allows is set on the roles page."
+          },
+          "people": {
+            "title": "Place the staff in the units",
+            "text": "In a unit's “Staff” tab, find a member of staff and place them there, or take them out. Each one found says where they work now, so a move is seen before it is made."
+          },
+          "find": {
+            "title": "Search and narrow",
+            "text": "Search by code, name or leader, and choose a faculty or a branch from “Filter”. The figures at the top count by state, and “What is missing” gathers the reasons: press one to keep only its entries."
+          },
+          "close": {
+            "title": "Close rather than delete",
+            "text": "In “Overview”: “Close”, and nothing new is added while what is in it stays; “Reopen” brings it back. Nothing that holds courses, people or units under it is deleted."
+          }
+        },
+        "termsTitle": "States",
+        "terms": {
+          "ready": "Open, and led by someone who holds the post now.",
+          "lacking": "Open, and the post is vacant or lapsed, or it is under a closed one, or an acting term ends soon.",
+          "closed": "Nothing new is added; everything in it stays."
+        }
+      },
+      "empty": {
+        "errorTitle": "The structure could not be loaded",
+        "errorText": "Check the connection, then try again.",
+        "retry": "Try again",
+        "searchTitle": "Nothing matches",
+        "searchText": "Try another word, or clear the filters.",
+        "none": {
+          "academic": "No faculties yet",
+          "academicText": "Add the first faculty, then its departments: everything in the system is built on them.",
+          "units": "No administrative units yet",
+          "unitsText": "Add the top unit first, such as the presidency, then those under it."
+        }
+      },
+      "facts": {
+        "code": "Code",
+        "name": "Name",
+        "leader": "Leadership",
+        "programs": "Programmes",
+        "students": "Students",
+        "teachers": "Teachers",
+        "courses": "Courses",
+        "children": "Units under it",
+        "members": "Staff",
+        "state": "State"
+      },
+      "openDetails": "Open the details of {name}",
+      "leader": {
+        "post": {
+          "faculty": "Dean",
+          "department": "Head of department",
+          "unit": "Manager"
+        },
+        "actingUntil": "Acting until {date}",
+        "lapsed": {
+          "faculty": "Deanship lapsed",
+          "department": "Headship lapsed",
+          "unit": "Account stopped from signing in"
+        },
+        "vacant": {
+          "faculty": "No dean",
+          "department": "No head",
+          "unit": "No manager"
+        }
+      },
+      "details": {
+        "tabs": {
+          "label": "Details",
+          "about": "Overview",
+          "under": {
+            "faculty": "Departments",
+            "unit": "Units under it"
+          },
+          "staff": {
+            "unit": "Staff"
+          },
+          "leader": {
+            "faculty": "Dean",
+            "department": "Head",
+            "unit": "Manager"
+          }
+        },
+        "edit": {
+          "faculty": "Edit the faculty",
+          "department": "Edit the department",
+          "unit": "Edit the unit"
+        },
+        "lacks": {
+          "lapsed": {
+            "faculty": "The deanship has lapsed: the acting term ended, or the role or the account was stopped. Name who holds it in the “Dean” tab.",
+            "department": "The headship has lapsed: the acting term ended, or the role or the account was stopped. Name who holds it in the “Head” tab.",
+            "unit": "The manager's account is stopped from signing in. Name who manages the unit in the “Manager” tab."
+          },
+          "vacant": {
+            "faculty": "Nobody is dean. Name one in the “Dean” tab.",
+            "department": "Nobody heads the department. Name the head in the “Head” tab.",
+            "unit": "Nobody manages the unit. Name the manager in the “Manager” tab."
+          },
+          "underClosed": {
+            "faculty": "The faculty is open under a closed one.",
+            "department": "The department is open in a closed faculty. Close it too, or reopen the faculty.",
+            "unit": "A unit above this one is closed while this one is open. Close it too, or reopen what is above it."
+          },
+          "endingSoon": {
+            "faculty": "The acting dean's term ends within thirty days. Renew it, or name who holds it before it ends.",
+            "department": "The acting head's term ends within thirty days. Renew it, or name who holds it before it ends.",
+            "unit": "The manager's term ends within thirty days."
+          }
+        },
+        "facts": {
+          "above": {
+            "department": "Faculty",
+            "unit": "Under"
+          },
+          "years": "Length of study",
+          "hours": "Hours to graduate",
+          "building": "Building",
+          "email": "E-mail",
+          "phone": "Phone",
+          "departments": "Departments",
+          "programs": "Programmes",
+          "students": "Students",
+          "teachers": "Teachers",
+          "courses": "Courses",
+          "members": "Staff",
+          "children": "Units under it",
+          "altName": "Arabic name"
+        },
+        "notSaid": "Not set",
+        "atTop": "The top of the structure",
+        "close": "Close",
+        "reopen": "Reopen",
+        "delete": "Delete",
+        "closeHint": {
+          "faculty": "A closed faculty's courses go into no new timetable and nothing is added to it; everything in it stays.",
+          "department": "A closed department's courses go into no new timetable and nothing is added to it; everything in it stays.",
+          "unit": "No unit is added under a closed unit and nobody is placed in it; its staff and the units under it stay."
+        },
+        "under": {
+          "none": {
+            "faculty": "No departments in this faculty yet",
+            "unit": "No units under this one"
+          },
+          "noneText": {
+            "faculty": "Add its departments, so students can enrol in them and their courses be offered.",
+            "unit": "Add a unit under it if it has branches."
+          }
+        },
+        "staff": {
+          "failed": "The unit's staff could not be loaded.",
+          "none": "Nobody works in this unit yet",
+          "noneText": "Find a member of staff below and place them here.",
+          "takeOut": "Take out",
+          "find": "Place a member of staff here",
+          "findHint": "Type at least two letters of the name or e-mail.",
+          "place": "Place here",
+          "noneFound": "No member of staff by that name or e-mail.",
+          "inUnit": "In {unit} now",
+          "inNone": "In no unit",
+          "placed": "{name} is in {unit} now",
+          "takenOut": "{name} is out of {unit} now"
+        },
+        "leader": {
+          "outside": "The unit is managed by someone from outside it.",
+          "name": {
+            "faculty": "Name the dean",
+            "department": "Name the head",
+            "unit": "Name the manager"
+          },
+          "change": {
+            "faculty": "Change or renew",
+            "department": "Change or renew",
+            "unit": "Change"
+          },
+          "remove": {
+            "faculty": "Leave the deanship vacant",
+            "department": "Leave the headship vacant",
+            "unit": "Leave the unit without a manager"
+          },
+          "confirmRemove": {
+            "faculty": "The deanship is left vacant and {name} loses the dean's role in this faculty.",
+            "department": "The headship is left vacant and {name} loses the head's role in this department.",
+            "unit": "{name} no longer manages the unit; no role changes."
+          },
+          "removeConfirm": "Leave it vacant",
+          "readOnly": {
+            "faculty": "Naming the dean takes the “Appoint the dean” permission, given on the roles page.",
+            "department": "Naming the head takes the “Appoint the head” permission, given on the roles page.",
+            "unit": "Naming the manager takes the “Appoint the manager” permission, given on the roles page."
+          },
+          "pick": {
+            "faculty": "Who is dean?",
+            "department": "Who heads the department?",
+            "unit": "Who manages the unit?"
+          },
+          "pickHint": {
+            "faculty": "The faculty's own people first, then teachers. Whoever you choose is given the dean's role in this faculty, and you confirm who you are.",
+            "department": "The department's own people first, then teachers. Whoever you choose is given the head's role in it, and you confirm who you are.",
+            "unit": "The unit's own staff first. Managing a unit gives no role."
+          },
+          "find": "Search by name or e-mail",
+          "acting": "Acting until a date",
+          "actingHint": "The post ends on the date chosen, and is pointed out thirty days before.",
+          "until": "The term ends on",
+          "untilFirst": "Choose the date the term ends first.",
+          "choose": "Choose",
+          "renew": "Renew",
+          "findFailed": "The search failed. Try again.",
+          "noneFound": "Nobody by that name or e-mail.",
+          "leads": {
+            "faculty": "Dean of {name}",
+            "department": "Head of {name}",
+            "unit": "Manager of {name}"
+          },
+          "named": {
+            "faculty": "Dean of {unit}: {name}",
+            "department": "Head of {unit}: {name}",
+            "unit": "Manager of {unit}: {name}"
+          },
+          "removed": {
+            "faculty": "{unit} has no dean now",
+            "department": "{unit} has no head now",
+            "unit": "{unit} has no manager now"
+          }
+        },
+        "duties": {
+          "title": {
+            "faculty": "What the deanship allows",
+            "department": "What the headship allows",
+            "unit": "What managing allows"
+          },
+          "reach": {
+            "faculty": "The dean role's permissions, in {unit} and its departments only.",
+            "department": "The head role's permissions, in {unit} only."
+          },
+          "holdersZero": "Nobody holds the role now.",
+          "holdersOne": "1 person holds it now.",
+          "holdersTwo": "{count} people hold it now.",
+          "holders": "{count} people hold it now.",
+          "holdersMany": "{count} people hold it now.",
+          "holdersHundred": "{count} people hold it now.",
+          "manager": "Managing a unit gives no role: what its manager may do comes from the roles they hold.",
+          "roleClosed": "The role is switched off, so it allows nothing until it is switched on on the roles page.",
+          "none": "No permissions in this role yet.",
+          "toRoles": "Set the role's permissions"
+        },
+        "history": {
+          "title": "Appointments",
+          "failed": "The appointments could not be loaded.",
+          "none": "No appointments recorded yet.",
+          "by": "by {name}",
+          "until": "until {date}",
+          "named": {
+            "faculty": "{after} named dean",
+            "department": "{after} named head",
+            "unit": "{after} named manager"
+          },
+          "replaced": {
+            "faculty": "Dean: {before} replaced by {after}",
+            "department": "Head: {before} replaced by {after}",
+            "unit": "Manager: {before} replaced by {after}"
+          },
+          "renewed": {
+            "faculty": "{after}'s deanship renewed",
+            "department": "{after}'s headship renewed",
+            "unit": "{after} kept as manager"
+          },
+          "removed": {
+            "faculty": "Deanship left vacant by {before}",
+            "department": "Headship left vacant by {before}",
+            "unit": "{before} no longer manager"
+          }
+        }
+      },
+      "file": {
+        "create": {
+          "faculty": "Add the faculty",
+          "department": "Add the department",
+          "unit": "Add the unit"
+        },
+        "titles": {
+          "create": {
+            "faculty": "New faculty",
+            "department": "New department",
+            "unit": "New unit"
+          },
+          "edit": {
+            "faculty": "Editing a faculty",
+            "department": "Editing a department",
+            "unit": "Editing a unit"
+          }
+        },
+        "untitled": {
+          "faculty": "A faculty with no name yet",
+          "department": "A department with no name yet",
+          "unit": "A unit with no name yet"
+        },
+        "groups": {
+          "look": "Colour",
+          "lookHint": "The faculty and its departments are known by it in timetables and pages.",
+          "study": "Study and place",
+          "studyHint": "Its programmes' length and hours are suggested from these when they are added.",
+          "faculty": "Faculty",
+          "parent": "Its place in the structure",
+          "parentHint": "The unit it is under, or the top of the structure.",
+          "reach": "Place and contact"
+        },
+        "codeHint": {
+          "faculty": "Small English letters, digits and dashes, starting with a letter.",
+          "department": "Two to four capital English letters; it goes into the university numbers of the department's students.",
+          "unit": "Capital English letters, digits and dashes."
+        },
+        "color": "The faculty's colour",
+        "customColor": "Another colour",
+        "years": "Years of study",
+        "hours": "Hours to graduate",
+        "hoursHint": "Zero if they differ between its programmes.",
+        "building": "Building",
+        "noBuilding": "No building set",
+        "faculty": "Faculty",
+        "chooseFaculty": "Choose the faculty",
+        "moving": "The department moves to the other faculty with its courses, programmes and students.",
+        "parent": "Under",
+        "atTop": "The top of the structure (under no unit)",
+        "email": "E-mail",
+        "phone": "Phone",
+        "open": {
+          "faculty": "The faculty is open",
+          "department": "The department is open",
+          "unit": "The unit is open"
+        },
+        "openHint": {
+          "faculty": "A closed faculty's courses go into no new timetable and nothing is added to it; everything in it stays.",
+          "department": "A closed department's courses go into no new timetable and nothing is added to it; everything in it stays.",
+          "unit": "No unit is added under a closed unit and nobody is placed in it; its staff and the units under it stay."
+        },
+        "errors": {
+          "nameRequired": "Write the name.",
+          "codeRequired": "Write the code.",
+          "codeFormat": {
+            "faculty": "Small English letters, digits and dashes, starting with a letter; two at least.",
+            "department": "Two to four capital English letters.",
+            "unit": "Capital English letters, digits and dashes; two to {max}."
+          },
+          "codeTaken": "This code is in use.",
+          "hoursRange": "From 0 to {max}.",
+          "yearsRange": "From 1 to {max}.",
+          "facultyRequired": "Choose the faculty.",
+          "tooDeep": "The structure would be deeper than {max} levels.",
+          "emailFormat": "This e-mail is not valid.",
+          "phoneFormat": "This phone number is not valid."
+        }
+      },
+      "toasts": {
+        "created": {
+          "faculty": "Faculty added",
+          "department": "Department added",
+          "unit": "Unit added"
+        },
+        "saved": {
+          "faculty": "Changes saved",
+          "department": "Changes saved",
+          "unit": "Changes saved"
+        },
+        "opened": "{name} reopened",
+        "closed": "{name} closed",
+        "deleted": "{name} deleted"
+      },
+      "errors": {
+        "network": "The server could not be reached, and nothing was saved.",
+        "inUse": "It still holds courses, people or units under it, so it is not deleted. Close it instead.",
+        "cycle": "A unit is not put under itself or under a unit that is under it.",
+        "tooDeep": "The structure would be deeper than allowed.",
+        "leaderIneligible": "Only a staff account that can sign in leads anything.",
+        "memberIneligible": "Only staff work in units.",
+        "stepUp": "Nobody was named: who you are was not confirmed.",
+        "forbidden": "Your role does not allow this here.",
+        "missing": "It is not there any more. Reload the page.",
+        "codeTaken": "Another one has this code.",
+        "colorInvalid": "Choose a valid colour.",
+        "hoursInvalid": "The hours to graduate are not valid.",
+        "yearsInvalid": "The years of study are not valid.",
+        "facultyInvalid": "Choose a faculty that exists.",
+        "parentInvalid": "Choose a unit that exists.",
+        "buildingInvalid": "Choose a building that exists.",
+        "emailInvalid": "This e-mail is not valid.",
+        "phoneInvalid": "This phone number is not valid.",
+        "endsInvalid": "An acting term ends after today.",
+        "save": "It could not be saved. Try again.",
+        "delete": "It could not be deleted. Try again."
+      },
+      "deleteDialog": {
+        "title": {
+          "faculty": "Delete this faculty?",
+          "department": "Delete this department?",
+          "unit": "Delete this unit?"
+        },
+        "text": {
+          "faculty": "It holds no courses and no people. This cannot be undone.",
+          "department": "It holds no courses and no people. This cannot be undone.",
+          "unit": "Nobody works in it and no unit is under it. This cannot be undone."
+        },
+        "blockedTitle": {
+          "faculty": "This faculty cannot be deleted",
+          "department": "This department cannot be deleted",
+          "unit": "This unit cannot be deleted"
+        },
+        "blockedText": {
+          "faculty": "It still holds what is built on it:",
+          "department": "It still holds what is built on it:",
+          "unit": "People still work in it, or units are under it:"
+        },
+        "people": "Students and staff in it",
+        "goes": {
+          "faculty": "Deleted with it: {what}.",
+          "department": "Deleted with it: {what}.",
+          "unit": "{what}."
+        },
+        "closeAdvice": "Closing is the alternative: nothing new is added, and everything stays where it is.",
+        "closeInstead": "Close it instead",
+        "confirm": "Delete for good"
+      }
+    }
+  }
+}
