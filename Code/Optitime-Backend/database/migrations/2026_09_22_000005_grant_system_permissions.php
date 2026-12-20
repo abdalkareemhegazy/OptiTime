@@ -1,7 +1,7 @@
 <?php
 
-use Database\Seeders\PermissionNames;
-use Database\Seeders\RbacSeeder;
+use App\Authorization\PermissionNames;
+use App\Authorization\RbacCatalogue;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -29,7 +29,7 @@ return new class extends Migration
     {
         $now = now();
         $ids = [];
-        foreach (RbacSeeder::CATALOGUE['system'] as $code) {
+        foreach (RbacCatalogue::CATALOGUE['system'] as $code) {
             [$module, $action] = explode('.', $code, 2);
             [$nameAr, $nameEn] = PermissionNames::for($code);
             $values = [
@@ -39,7 +39,7 @@ return new class extends Migration
                 'name_en' => $nameEn,
                 'description' => 'system: '.$code,
                 'is_system' => true,
-                'is_sensitive' => in_array($code, RbacSeeder::SENSITIVE, true),
+                'is_sensitive' => in_array($code, RbacCatalogue::SENSITIVE, true),
             ];
             $existing = DB::table('permissions')->where('code', $code)->value('id');
             if ($existing) {
@@ -68,7 +68,7 @@ return new class extends Migration
 
     public function down(): void
     {
-        $codes = array_diff(RbacSeeder::CATALOGUE['system'], ['system_backups.create']);
+        $codes = array_diff(RbacCatalogue::CATALOGUE['system'], ['system_backups.create']);
         DB::table('permissions')->whereIn('code', $codes)->delete();
     }
 };

@@ -1,228 +1,6 @@
 import { apiJson } from '@/api/client'
+import { read } from '@/api/fresh'
 import { getStoredToken } from '@/lib/authSession'
-import { sleep } from '@/utils/sleep'
-
-export const DEMO_CREDENTIALS = Object.freeze({
-  email: 'demo@optitime.com',
-  password: 'password123',
-})
-
-const DEMO_USERS = Object.freeze({
-  admin: {
-    id: 'demo-admin',
-    name: 'Demo Admin',
-    email: DEMO_CREDENTIALS.email,
-    role: {
-      key: 'admin',
-      name: 'System admin',
-      color: '#e63946',
-    },
-    permissions: [
-      'dashboard.view',
-      'roles.create',
-      'roles.update',
-      'roles.delete',
-      'roles.view',
-      'faculties.create',
-      'faculties.update',
-      'faculties.delete',
-      'faculties.view',
-      'users.create',
-      'users.update',
-      'users.delete',
-      'users.view',
-      'specializations.create',
-      'specializations.update',
-      'specializations.delete',
-      'specializations.view',
-      'semesters.create',
-      'semesters.update',
-      'semesters.delete',
-      'semesters.view',
-      'schedule_settings.view',
-      'audit_logs.view',
-      'profile.view',
-      'profile.update',
-      'notifications.view',
-      'notifications.update',
-    ],
-  },
-  coordinator: {
-    id: 'demo-coordinator',
-    name: 'Demo Coordinator',
-    email: DEMO_CREDENTIALS.email,
-    role: {
-      key: 'coordinator',
-      name: 'Resource coordinator',
-      color: '#4361ee',
-    },
-    permissions: [
-      'dashboard.view',
-      'notifications.view',
-      'notifications.update',
-      'profile.view',
-      'profile.update',
-      'schedules.view',
-      'schedules.update',
-      'schedules.create',
-      'schedules.delete',
-      'schedules.publish',
-      'schedule.generate',
-      'lecture_requests.view',
-      'lecture_requests.update',
-      'resources.view',
-      'resources.create',
-      'resources.update',
-      'resources.delete',
-      'coordinator_rooms.view',
-      'coordinator_rooms.create',
-      'coordinator_rooms.update',
-      'coordinator_rooms.delete',
-      'coordinator_courses.view',
-      'coordinator_courses.create',
-      'coordinator_courses.update',
-      'coordinator_courses.delete',
-      'courses.view',
-      'courses.create',
-      'courses.update',
-      'courses.delete',
-    ],
-  },
-  instructor: {
-    id: 'demo-instructor',
-    name: 'Demo Instructor',
-    email: DEMO_CREDENTIALS.email,
-    instructor: {
-      id: 'demo-instructor-profile',
-      user_id: 'demo-instructor',
-      min_work_hours_per_week: 10,
-      max_work_hours_per_week: 40,
-    },
-    role: {
-      key: 'instructor',
-      name: 'Instructor',
-      color: '#2dc653',
-    },
-    permissions: [
-      'dashboard.view',
-      'notifications.view',
-      'notifications.update',
-      'profile.view',
-      'profile.update',
-      'instructor_availability.view',
-      'instructor_availability.create',
-      'instructor_availability.update',
-      'instructor_availability.delete',
-      'instructor.schedule.view',
-      'instructor.schedule.export',
-      'instructor.requests.view',
-      'instructor.requests.create',
-      'instructor.requests.update',
-      'instructor.requests.delete',
-    ],
-  },
-  student: {
-    id: 'student-demo',
-    name: 'Demo Student',
-    email: DEMO_CREDENTIALS.email,
-    role: {
-      key: 'student',
-      name: 'Student',
-      color: '#f8961e',
-    },
-    permissions: [
-      'dashboard.view',
-      'notifications.view',
-      'notifications.update',
-      'profile.view',
-      'profile.update',
-      'student.schedule.view',
-      'student.schedule.export',
-      'student.grades.view',
-      'student.grades.export',
-    ],
-  },
-  executive: {
-    id: 'demo-management',
-    name: 'Demo Management',
-    email: DEMO_CREDENTIALS.email,
-    role: {
-      key: 'executive',
-      name: 'Management',
-      color: '#0f766e',
-    },
-    permissions: [
-      'dashboard.view',
-      'courses.view',
-      'semesters.view',
-      'notifications.view',
-      'notifications.update',
-      'profile.view',
-      'profile.update',
-      'reports.classroom_occupancy',
-      'reports.study_hours',
-      'reports.lab_utilization',
-      'reports.peak_periods',
-      'reports.resource_utilization',
-      'reports.compliance',
-    ],
-  },
-  exam_officer: {
-    id: 'demo-exams',
-    name: 'Demo Exams',
-    email: DEMO_CREDENTIALS.email,
-    role: {
-      key: 'exam_officer',
-      name: 'Exams office',
-      color: '#dc2626',
-    },
-    permissions: [
-      'dashboard.view',
-      'notifications.view',
-      'notifications.update',
-      'profile.view',
-      'profile.update',
-      'exam_sessions.view',
-      'exam_sessions.update',
-      'exam_grades.view',
-      'exam_grades.update',
-      'exam_grades.export',
-    ],
-  },
-})
-
-function isAuthDemoEnabled() {
-  return import.meta.env.VITE_AUTH_DEMO === 'true'
-}
-
-function getDelay() {
-  const envValue = Number(import.meta.env.VITE_AUTH_DELAY_MS)
-  return Number.isFinite(envValue) && envValue >= 0 ? envValue : 1000
-}
-
-function createAuthError(code, message) {
-  return { code, message }
-}
-
-const forgotPasswordOtpStore = new Map()
-
-function normalizeEmail(email) {
-  return String(email ?? '')
-    .trim()
-    .toLowerCase()
-}
-
-function getOrCreateForgotPasswordEntry(email) {
-  const normalizedEmail = normalizeEmail(email)
-  const existing = forgotPasswordOtpStore.get(normalizedEmail)
-  if (existing) return existing
-
-  const created = {
-    code: '123456',
-  }
-  forgotPasswordOtpStore.set(normalizedEmail, created)
-  return created
-}
 
 function mapApiInstructorToApp(apiInstructor) {
   if (!apiInstructor || typeof apiInstructor !== 'object') return null
@@ -285,6 +63,9 @@ export function mapApiUserToAppUser(apiUser) {
     email: apiUser.email,
     phone: apiUser.phone ?? '',
     username: apiUser.username ?? '',
+    // What the person signs in with besides the e-mail.
+    employee_number: apiUser.employee_number ?? '',
+    university_number: apiUser.university_number ?? '',
     avatar_url: apiUser.avatar_url ?? '',
     created_at: apiUser.created_at ?? null,
     role,
@@ -320,7 +101,7 @@ function mapRoleAssignment(raw) {
  * of permissions, the security state the router reacts to, and who is really
  * at the keys when an administrator is signed in as somebody else.
  */
-export function mapSessionToAppUser(payload) {
+function mapSessionToAppUser(payload) {
   if (!payload?.user || typeof payload.user !== 'object') return null
 
   const base = mapApiUserToAppUser(payload.user)
@@ -340,6 +121,8 @@ export function mapSessionToAppUser(payload) {
     last_login_at: api.last_login_at ?? null,
     password_updated_at: api.password_updated_at ?? null,
     student: api.student ?? null,
+    // "MM-DD" on a student's account, for the birthday greeting; the year stays on the server.
+    birthday: api.birthday ?? null,
     roles,
     permissions: allPermissions,
     allPermissions,
@@ -364,40 +147,22 @@ function mapAuthPayload(data) {
   const token = data?.token
   const user = mapSessionToAppUser(data)
   if (!token || !user) {
-    throw createAuthError('INVALID_CREDENTIALS', 'Invalid response')
+    throw new Error('Signing in gave no account')
   }
   return { token, user }
 }
 
 export const authService = {
-  isDemoMode: () => isAuthDemoEnabled(),
-
   /**
    * Signs in with an e-mail, a university number or an employee number.
    * Resolves to `{ status: 'signed_in', token, user }` or, when the account
    * uses two-factor sign-in, `{ status: 'two_factor', challengeToken, expiresIn }`.
    */
   async login(credentials) {
-    const identifier = String(credentials.identifier ?? credentials.email ?? '').trim()
-
-    if (isAuthDemoEnabled()) {
-      await sleep(getDelay())
-      const email = normalizeEmail(identifier)
-      const password = credentials.password
-      if (email === DEMO_CREDENTIALS.email && password === DEMO_CREDENTIALS.password) {
-        return {
-          status: 'signed_in',
-          token: 'demo-token',
-          user: { ...DEMO_USERS.admin, name: 'Demo User' },
-        }
-      }
-      throw createAuthError('INVALID_CREDENTIALS', 'Invalid credentials')
-    }
-
     const { data } = await apiJson('/auth/login', {
       method: 'POST',
       skipAuthRedirect: true,
-      json: { identifier, password: credentials.password },
+      json: { identifier: credentials.identifier.trim(), password: credentials.password },
     })
 
     if (data?.requires_2fa) {
@@ -423,29 +188,8 @@ export const authService = {
     return mapAuthPayload(data)
   },
 
-  async loginAsDemoRole(role) {
-    if (!isAuthDemoEnabled()) {
-      throw createAuthError('DEMO_DISABLED', 'Demo login is disabled')
-    }
-
-    await sleep(450)
-    const user = DEMO_USERS[role]
-    if (!user) {
-      throw createAuthError('INVALID_ROLE', 'Invalid credentials')
-    }
-    return { status: 'signed_in', token: `demo-token-${role}`, user: { ...user } }
-  },
-
   async logout() {
-    if (isAuthDemoEnabled()) {
-      return
-    }
-
-    const token = getStoredToken()
-    if (!token || token.startsWith('demo-token')) {
-      return
-    }
-
+    if (!getStoredToken()) return
     try {
       await apiJson('/auth/logout', { method: 'POST', skipAuthRedirect: true })
     } catch {
@@ -463,14 +207,6 @@ export const authService = {
   },
 
   async fetchCurrentUser() {
-    if (isAuthDemoEnabled()) {
-      const token = getStoredToken()
-      if (!token?.startsWith('demo-token')) return null
-      const role = token === 'demo-token' ? 'admin' : token.replace('demo-token-', '')
-      const user = DEMO_USERS[role] ?? DEMO_USERS.admin
-      return { ...user }
-    }
-
     const { data } = await apiJson('/auth/me', { skipAuthRedirect: true })
     return mapSessionToAppUser(data)
   },
@@ -488,17 +224,16 @@ export const authService = {
     return mapSessionToAppUser(data)
   },
 
-  async listSessions() {
-    const { data } = await apiJson('/auth/sessions', { skipLoading: true })
-    return Array.isArray(data) ? data : []
+  listSessions(get = read) {
+    return get('/auth/sessions')
   },
 
   async endSession(id) {
     await apiJson(`/auth/sessions/${encodeURIComponent(id)}`, { method: 'DELETE' })
   },
 
-  async twoFactorStatus() {
-    const { data } = await apiJson('/auth/2fa', { skipLoading: true })
+  async twoFactorStatus(get = read) {
+    const data = await get('/auth/2fa')
     return {
       enabled: Boolean(data?.enabled),
       required: Boolean(data?.required),
@@ -574,13 +309,7 @@ export const authService = {
   },
 
   async requestPasswordReset(email) {
-    if (isAuthDemoEnabled()) {
-      await sleep(getDelay())
-      getOrCreateForgotPasswordEntry(email)
-      return { delivered: true }
-    }
-
-    const { data } = await apiJson('/auth/forgot-password/request-otp', {
+    const { data } = await apiJson('/auth/forgot-password', {
       method: 'POST',
       skipAuthRedirect: true,
       json: {
@@ -592,26 +321,7 @@ export const authService = {
   },
 
   async resetPassword({ email, otp, password }) {
-    if (isAuthDemoEnabled()) {
-      await sleep(getDelay())
-
-      const normalizedEmail = normalizeEmail(email)
-      const entry = forgotPasswordOtpStore.get(normalizedEmail)
-      const normalizedCode = String(otp ?? '').trim()
-
-      if (!entry || normalizedCode !== entry.code) {
-        throw createAuthError('RESET_NOT_ALLOWED', 'Reset password request is invalid')
-      }
-
-      if (typeof password !== 'string' || password.length < 8) {
-        throw createAuthError('WEAK_PASSWORD', 'Password is too weak')
-      }
-
-      forgotPasswordOtpStore.delete(normalizedEmail)
-      return { success: true }
-    }
-
-    const { data } = await apiJson('/auth/forgot-password/reset', {
+    const { data } = await apiJson('/auth/reset-password', {
       method: 'POST',
       skipAuthRedirect: true,
       json: {

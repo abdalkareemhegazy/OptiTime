@@ -5,7 +5,6 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 /**
@@ -21,8 +20,6 @@ class StoredFile extends Model
     use SoftDeletes;
 
     protected $table = 'files';
-
-    public const SCAN_PENDING = 'pending';
 
     public const SCAN_CLEAN = 'clean';
 
@@ -49,11 +46,6 @@ class StoredFile extends Model
     protected $casts = [
         'size_bytes' => 'integer',
     ];
-
-    public function fileable(): MorphTo
-    {
-        return $this->morphTo();
-    }
 
     public function uploader(): BelongsTo
     {

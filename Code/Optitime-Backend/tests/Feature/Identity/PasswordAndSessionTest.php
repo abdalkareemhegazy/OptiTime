@@ -5,6 +5,7 @@ namespace Tests\Feature\Identity;
 use App\Models\AccessToken;
 use App\Models\PasswordHistory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
@@ -102,7 +103,7 @@ class PasswordAndSessionTest extends TestCase
             ->assertJsonPath('security.must_change_password', true)
             ->json('token');
 
-        $this->bearer($token)->getJson('/api/coordinator/schedules')
+        $this->bearer($token)->getJson('/api/schedule-versions')
             ->assertStatus(403)
             ->assertJsonPath('code', 'AUTH_PASSWORD_CHANGE_REQUIRED');
         // Who am I, and the way out, stay open.
@@ -111,7 +112,7 @@ class PasswordAndSessionTest extends TestCase
         $this->changePassword($token, 'temporary-pass-1', 'my-own-pass-4')
             ->assertOk()
             ->assertJsonPath('security.must_change_password', false);
-        $this->bearer($token)->getJson('/api/coordinator/schedules')->assertOk();
+        $this->bearer($token)->getJson('/api/schedule-versions')->assertOk();
     }
 
     public function test_a_password_an_administrator_sets_is_temporary_unless_it_is_their_own(): void
@@ -214,7 +215,7 @@ class PasswordAndSessionTest extends TestCase
         $this->postJson('/api/auth/forgot-password', ['email' => 'forgetful@example.edu'])->assertOk();
         // The code is only in the e-mail; the test reads the hash's row and
         // replaces it with a known one.
-        \DB::table('auth_otps')->where('email', 'forgetful@example.edu')->update(['otp_hash' => Hash::make('123456')]);
+        DB::table('auth_otps')->where('email', 'forgetful@example.edu')->update(['otp_hash' => Hash::make('123456')]);
 
         $this->postJson('/api/auth/reset-password', [
             'email' => 'forgetful@example.edu',
@@ -230,7 +231,7 @@ class PasswordAndSessionTest extends TestCase
     public function test_the_forgot_password_answer_is_the_same_for_unknown_addresses(): void
     {
         $this->postJson('/api/auth/forgot-password', ['email' => 'nobody@example.edu'])->assertOk()->assertJsonPath('sent', true);
-        $this->assertSame(0, \DB::table('auth_otps')->count());
+        $this->assertSame(0, DB::table('auth_otps')->count());
     }
 
     public function test_language_and_theme_follow_the_account(): void
@@ -244,7 +245,7 @@ class PasswordAndSessionTest extends TestCase
         $this->bearer($token)->putJson('/api/me/preferences', ['theme' => 'neon'])->assertStatus(422);
 
         // With no Accept-Language, the account's language is used.
-        $this->bearer($token)->getJson('/api/coordinator/schedules/not-a-uuid')
+        $this->bearer($token)->getJson('/api/semesters/not-a-uuid')
             ->assertHeader('Content-Language', 'en');
     }
 }

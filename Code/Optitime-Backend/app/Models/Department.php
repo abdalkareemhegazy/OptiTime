@@ -28,6 +28,15 @@ class Department extends Model
         return $this->belongsTo(Faculty::class);
     }
 
+    /**
+     * The head. Named through `AssignLeaderAction`, which also gives them the
+     * `department_head` role over this department, so it is not mass-assignable.
+     */
+    public function head(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'head_user_id');
+    }
+
     public function courses(): HasMany
     {
         return $this->hasMany(Course::class);
@@ -36,5 +45,11 @@ class Department extends Model
     public function users(): HasMany
     {
         return $this->hasMany(User::class);
+    }
+
+    /** The degrees this department awards. */
+    public function programs(): HasMany
+    {
+        return $this->hasMany(Program::class);
     }
 }

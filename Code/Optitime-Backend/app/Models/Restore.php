@@ -44,11 +44,6 @@ class Restore extends Model
         return $this->belongsTo(Backup::class);
     }
 
-    public function safetyBackup(): BelongsTo
-    {
-        return $this->belongsTo(Backup::class, 'safety_backup_id');
-    }
-
     public function initiator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'initiated_by');

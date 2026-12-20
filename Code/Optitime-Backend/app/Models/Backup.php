@@ -26,9 +26,6 @@ class Backup extends Model
 
     public const TYPES = ['full', 'database', 'files'];
 
-    /** Who or what asked for it. */
-    public const TRIGGERS = ['manual', 'scheduled', 'pre_restore', 'legacy'];
-
     protected $fillable = [
         'type',
         'trigger',

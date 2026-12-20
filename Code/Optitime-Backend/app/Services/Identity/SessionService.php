@@ -3,12 +3,16 @@
 namespace App\Services\Identity;
 
 use App\Enums\ScopeType;
+use App\Exceptions\BusinessRuleException;
 use App\Models\AccessToken;
 use App\Models\Department;
 use App\Models\Faculty;
 use App\Models\User;
 use App\Models\UserRole;
+use App\Services\System\SettingsService;
+use App\Support\Students\StudentDetails;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 use Laravel\Sanctum\Contracts\HasAbilities;
@@ -103,6 +107,10 @@ final class SessionService
                 'email' => $user->email,
                 'phone' => $user->phone,
                 'username' => $user->username,
+                // What the person signs in with besides the e-mail: an
+                // employee's number, or a student's university number.
+                'employee_number' => $user->employee_number,
+                'university_number' => $user->student?->university_number,
                 'user_type' => $user->user_type,
                 'status' => $user->status,
                 'locale' => $user->locale,
@@ -127,7 +135,10 @@ final class SessionService
                     'permissions' => array_map(fn (string $code) => ['code' => $code], $permissions),
                 ] : null,
                 'instructor' => $user->instructor,
+                // Without the student's personal record, which the model keeps hidden.
                 'student' => $user->student,
+                // "MM-DD", for the greeting on a student's birthday; the year stays on the server.
+                'birthday' => StudentDetails::birthday($user->student),
             ],
             'roles' => $roles,
             'permissions' => $permissions,
@@ -159,7 +170,7 @@ final class SessionService
     }
 
     /** When this device last confirmed who it is, while that confirmation still counts. */
-    public function steppedUpAt(User $user): ?\Illuminate\Support\Carbon
+    public function steppedUpAt(User $user): ?Carbon
     {
         return $this->hasSteppedUp($user) ? now()->setTimestamp((int) Cache::get($this->stepUpKey($user))) : null;
     }
@@ -168,12 +179,12 @@ final class SessionService
      * For an action that asks for step-up only in some cases (a route that
      * always asks uses the `step_up` middleware).
      *
-     * @throws \App\Exceptions\BusinessRuleException AUTH_STEP_UP_REQUIRED
+     * @throws BusinessRuleException AUTH_STEP_UP_REQUIRED
      */
     public function assertSteppedUp(User $user): void
     {
         if (! $this->hasSteppedUp($user)) {
-            throw \App\Exceptions\BusinessRuleException::of('AUTH_STEP_UP_REQUIRED', 403, details: [
+            throw BusinessRuleException::of('AUTH_STEP_UP_REQUIRED', 403, details: [
                 'method' => $user->hasTwoFactorEnabled() ? 'two_factor' : 'password',
             ]);
         }
@@ -186,14 +197,9 @@ final class SessionService
         return is_int($at) && $at >= now()->subMinutes(self::stepUpMinutes())->timestamp;
     }
 
-    public function forgetStepUp(User $user): void
-    {
-        Cache::forget($this->stepUpKey($user));
-    }
-
     public static function stepUpMinutes(): int
     {
-        return max(1, (int) \App\Services\System\SettingsService::value('security.step_up_minutes'));
+        return max(1, (int) SettingsService::value('security.step_up_minutes'));
     }
 
     /** One confirmation covers one device, not every device the person uses. */
@@ -241,7 +247,7 @@ final class SessionService
                     'starts_at' => $assignment->starts_at,
                     'ends_at' => $assignment->ends_at,
                     'is_primary' => (string) $role->id === (string) $user->role_id,
-                    'permissions' => $role->permissions->pluck('code')->sort()->values()->all(),
+                    'permissions' => $role->permissions()->pluck('permissions.code')->sort()->values()->all(),
                 ];
             })
             // The role the account opens in comes first.

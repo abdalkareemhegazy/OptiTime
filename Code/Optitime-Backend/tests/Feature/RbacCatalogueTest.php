@@ -2,11 +2,12 @@
 
 namespace Tests\Feature;
 
+use App\Authorization\RbacCatalogue;
 use App\Models\Permission;
 use App\Models\Role;
-use Database\Seeders\RbacSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Route;
+use Tests\Seeders\RbacSeeder;
 use Tests\TestCase;
 
 /**
@@ -29,8 +30,17 @@ class RbacCatalogueTest extends TestCase
      * `schedule.generate` guards the generation endpoints through
      * `AllowSchedulingAccess`, which waves local and testing through so a
      * developer can run a generation without signing in as a coordinator.
+     *
+     * The three exports are offered by the screens: a week or a grade report
+     * is drawn in the browser from what the view permission already reads, so
+     * no address asks for them.
      */
-    private const ENFORCED_ELSEWHERE = ['schedule.generate'];
+    private const ENFORCED_ELSEWHERE = [
+        'schedule.generate',
+        'instructor.schedule.export',
+        'student.schedule.export',
+        'student.grades.export',
+    ];
 
     /** @return array<int, string> */
     private function enforcedByRouter(): array
@@ -42,7 +52,10 @@ class RbacCatalogueTest extends TestCase
                     continue;
                 }
                 if (preg_match('/(?:^permission|EnsurePermission):(.+)$/', $middleware, $match)) {
-                    $codes[] = trim($match[1]);
+                    // `permission:first,second` lets any one of them through.
+                    foreach (explode(',', $match[1]) as $code) {
+                        $codes[] = trim($code);
+                    }
                 }
             }
         }
@@ -53,8 +66,9 @@ class RbacCatalogueTest extends TestCase
 
     public function test_every_permission_a_route_asks_for_is_in_the_catalogue(): void
     {
-        $catalogue = RbacSeeder::codes();
-        $missing = array_values(array_diff($this->enforcedByRouter(), $catalogue));
+        $catalogue = RbacCatalogue::codes();
+        // A code a migration replaced is accepted beside its replacements until it runs.
+        $missing = array_values(array_diff($this->enforcedByRouter(), $catalogue, RbacCatalogue::RETIRED));
 
         $this->assertSame(
             [],
@@ -67,7 +81,7 @@ class RbacCatalogueTest extends TestCase
     public function test_every_permission_in_the_catalogue_guards_something(): void
     {
         $enforced = array_merge($this->enforcedByRouter(), self::ENFORCED_ELSEWHERE);
-        $idle = array_values(array_diff(RbacSeeder::codes(), $enforced));
+        $idle = array_values(array_diff(RbacCatalogue::codes(), $enforced));
 
         $this->assertSame(
             [],
@@ -81,7 +95,7 @@ class RbacCatalogueTest extends TestCase
     {
         $this->seed(RbacSeeder::class);
 
-        $codes = RbacSeeder::codes();
+        $codes = RbacCatalogue::codes();
         $this->assertSame(count($codes), Permission::query()->count());
         $this->assertSame(
             [],
@@ -95,13 +109,13 @@ class RbacCatalogueTest extends TestCase
     {
         $this->seed(RbacSeeder::class);
 
-        foreach (array_keys(RbacSeeder::GRANTS) as $code) {
+        foreach (array_keys(RbacCatalogue::GRANTS) as $code) {
             $this->assertNotNull(
                 Role::query()->where('code', $code)->first(),
                 "a grant list is written for the role {$code}, which does not exist",
             );
         }
-        foreach (array_keys(RbacSeeder::PRESENTATION) as $code) {
+        foreach (array_keys(RbacCatalogue::PRESENTATION) as $code) {
             $role = Role::query()->where('code', $code)->firstOrFail();
             $this->assertTrue($role->is_system, "{$code} should be a system role");
         }
@@ -109,8 +123,8 @@ class RbacCatalogueTest extends TestCase
 
     public function test_a_grant_never_names_a_permission_that_does_not_exist(): void
     {
-        $catalogue = RbacSeeder::codes();
-        foreach (RbacSeeder::GRANTS as $role => $codes) {
+        $catalogue = RbacCatalogue::codes();
+        foreach (RbacCatalogue::GRANTS as $role => $codes) {
             $unknown = array_values(array_diff($codes, $catalogue));
             $this->assertSame([], $unknown, "{$role} is granted codes that do not exist: ".implode(', ', $unknown));
         }
@@ -124,8 +138,7 @@ class RbacCatalogueTest extends TestCase
      * puts a link in the navigation that can only fail.
      */
     private const SELF_REFERENTIAL = [
-        'instructor_availability.view', 'instructor_availability.create',
-        'instructor_availability.update', 'instructor_availability.delete',
+        'instructor_availability.view', 'instructor_availability.update',
         'instructor.schedule.view', 'instructor.schedule.export',
         'instructor.requests.view', 'instructor.requests.create',
         'instructor.requests.update', 'instructor.requests.delete',
@@ -142,12 +155,12 @@ class RbacCatalogueTest extends TestCase
 
         $this->assertSame(
             [],
-            array_values(array_diff(RbacSeeder::GRANTS['admin'], $held)),
+            array_values(array_diff(RbacCatalogue::GRANTS['admin'], $held)),
             'the administrator is missing something its own screens need',
         );
         $this->assertSame(
             [],
-            array_values(array_diff($held, RbacSeeder::GRANTS['admin'])),
+            array_values(array_diff($held, RbacCatalogue::GRANTS['admin'])),
             'the administrator holds something no grant list asks for',
         );
     }
@@ -162,7 +175,7 @@ class RbacCatalogueTest extends TestCase
         // Somebody else's work: the coordinator's board, the exams office's
         // mark sheets, management's readings.
         foreach (['examinations', 'reporting'] as $group) {
-            foreach (RbacSeeder::CATALOGUE[$group] as $code) {
+            foreach (RbacCatalogue::CATALOGUE[$group] as $code) {
                 $this->assertNotContains($code, $held, "the administrator should not hold {$code}");
             }
         }
@@ -179,7 +192,7 @@ class RbacCatalogueTest extends TestCase
         // hold these; anyone else following the link gets a refusal.
         $allowed = ['instructor' => 'instructor.', 'student' => 'student.'];
 
-        foreach (RbacSeeder::GRANTS as $role => $codes) {
+        foreach (RbacCatalogue::GRANTS as $role => $codes) {
             foreach (array_intersect($codes, self::SELF_REFERENTIAL) as $code) {
                 $prefix = $allowed[$role] ?? null;
                 $ownsIt = $prefix !== null
@@ -213,7 +226,7 @@ class RbacCatalogueTest extends TestCase
             Permission::query()->where('code', 'coordinator_rooms.view')->first(),
             'a withdrawn permission must not stay on the roles screen guarding nothing',
         );
-        $this->assertSame(count(RbacSeeder::codes()), Permission::query()->count());
+        $this->assertSame(count(RbacCatalogue::codes()), Permission::query()->count());
     }
 
     public function test_a_permission_somebody_added_by_hand_is_left_alone(): void
@@ -249,7 +262,7 @@ class RbacCatalogueTest extends TestCase
         // The grants, though, are brought back into line.
         $this->assertSame(
             [],
-            array_values(array_diff(RbacSeeder::GRANTS['coordinator'], $fresh->permissions->pluck('code')->all())),
+            array_values(array_diff(RbacCatalogue::GRANTS['coordinator'], $fresh->permissions->pluck('code')->all())),
         );
     }
 }

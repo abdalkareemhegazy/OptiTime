@@ -1,36 +1,49 @@
 import { apiJson } from '@/api/client'
+import { codeText } from '@/lib/names'
+
+/** The editor's draft as the server reads an account. */
+function payloadFrom(draft, { includePassword, includeRole, includeUnit }) {
+  const payload = {
+    full_name: draft.name.trim(),
+    name_en: draft.name_en.trim() || null,
+    email: draft.email.trim().toLowerCase(),
+    phone: draft.phone.trim() || null,
+    username: draft.username.trim() || null,
+    department_id: draft.department_id || null,
+  }
+  // Left blank, the server issues the next number (or keeps the one it has).
+  const number = codeText(draft.employee_number)
+  if (number) payload.employee_number = number
+  // Sent only when the editor could offer the units: without them, a left
+  // blank field would take a staff member out of the unit they are in.
+  if (includeUnit) payload.administrative_unit_id = draft.administrative_unit_id || null
+  // A locked account is only unlocked on purpose, never by saving the form.
+  if (draft.status !== 'locked') payload.status = draft.status
+  // On an existing account the roles are saved with their reach, separately.
+  if (includeRole) payload.role_id = draft.role_id
+  if (includePassword && draft.password) {
+    payload.password = draft.password
+    payload.must_change_password = Boolean(draft.must_change_password)
+  }
+  return payload
+}
 
 export const usersService = {
-  async getUsers() {
-    const { data } = await apiJson('/admin/users')
-    return Array.isArray(data) ? data : []
-  },
-
-  /** Roles as the directory needs them: code, both names, colour and reach. */
-  async getRoles() {
-    const { data } = await apiJson('/admin/roles')
-    return (Array.isArray(data) ? data : []).map((role) => ({
-      id: role.id,
-      code: role.code ?? '',
-      name_ar: role.name_ar ?? '',
-      name_en: role.name_en ?? '',
-      sidebar_color: role.sidebar_color ?? '',
-      scope_level: role.scope_level ?? 'global',
-      requires_two_factor: Boolean(role.requires_two_factor),
-      is_active: role.is_active !== false,
-      is_system: Boolean(role.is_system),
-      users_count: Number(role.users_count) || 0,
-      assignments_count: Number(role.assignments_count) || 0,
-    }))
-  },
-
-  async createUser(body) {
-    const { data } = await apiJson('/admin/users', { method: 'POST', json: body })
+  async getUser(id) {
+    const { data } = await apiJson(`/admin/users/${id}`, { skipLoading: true })
     return data
   },
 
-  async updateUser(id, body) {
-    const { data } = await apiJson(`/admin/users/${id}`, { method: 'PUT', json: body })
+  /** Makes an account, or saves one's fields; its roles are saved apart (saveUserRoles). */
+  async saveUser(id, draft, { withUnit = false } = {}) {
+    const { data } = await apiJson(id ? `/admin/users/${id}` : '/admin/users', {
+      method: id ? 'PUT' : 'POST',
+      json: payloadFrom(draft, {
+        includePassword: !id || Boolean(draft.password),
+        includeRole: !id,
+        includeUnit: withUnit,
+      }),
+    })
     return data
   },
 

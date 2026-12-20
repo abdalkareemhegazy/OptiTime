@@ -5,9 +5,11 @@ namespace App\Services\System\Imports;
 use App\Enums\UserStatus;
 use App\Enums\UserType;
 use App\Models\Role;
+use App\Models\Student;
 use App\Models\User;
 use App\Models\UserSetting;
 use App\Services\Identity\PasswordPolicy;
+use App\Support\Identity\EmployeeNumbers;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Validator;
@@ -52,7 +54,8 @@ final class UserImporter extends Importer
             'full_name' => ['required' => true, 'synonyms' => ['name', 'name ar', 'arabic name', 'الاسم', 'الاسم الكامل'], 'example' => 'ليلى حسن'],
             'name_en' => ['synonyms' => ['english name', 'name en', 'الاسم بالانجليزية'], 'example' => 'Layla Hasan'],
             'email' => ['required' => true, 'synonyms' => ['e-mail', 'mail', 'البريد', 'البريد الالكتروني'], 'example' => 'layla@example.edu'],
-            'username' => ['synonyms' => ['user name', 'login', 'employee number', 'اسم المستخدم', 'الرقم الوظيفي'], 'example' => 'layla.h'],
+            'username' => ['synonyms' => ['user name', 'login', 'اسم المستخدم'], 'example' => 'layla.h'],
+            'employee_number' => ['synonyms' => ['employee number', 'employee id', 'staff number', 'staff id', 'الرقم الوظيفي', 'رقم الموظف'], 'example' => ''],
             'phone' => ['synonyms' => ['mobile', 'phone number', 'الهاتف', 'الجوال'], 'example' => ''],
             'role_code' => ['required' => true, 'synonyms' => ['role', 'الدور', 'رمز الدور'], 'example' => 'coordinator'],
             'department_code' => ['synonyms' => ['department', 'dept', 'القسم', 'رمز القسم'], 'example' => ''],
@@ -76,6 +79,19 @@ final class UserImporter extends Importer
         $context->remember('roles', $roles);
         $context->remember('emails', User::query()->pluck('id', 'email')->mapWithKeys(fn ($id, $email) => [mb_strtolower((string) $email) => $id])->all());
         $context->remember('usernames', User::query()->whereNotNull('username')->pluck('id', 'username')->mapWithKeys(fn ($id, $u) => [mb_strtolower((string) $u) => $id])->all());
+        // Everything typed into the sign-in box: numbers must not collide with any.
+        $signins = [];
+        foreach (User::query()->get(['id', 'username', 'employee_number']) as $row) {
+            foreach ([$row->username, $row->employee_number] as $name) {
+                if ($name) {
+                    $signins[mb_strtolower((string) $name)] = $row->id;
+                }
+            }
+        }
+        foreach (Student::query()->get(['user_id', 'university_number']) as $row) {
+            $signins[mb_strtolower((string) $row->university_number)] = $row->user_id;
+        }
+        $context->remember('signins', $signins);
     }
 
     public function check(array $values, ImportContext $context): array
@@ -137,6 +153,21 @@ final class UserImporter extends Importer
             $errors['password'] = 'password_weak';
         }
 
+        // Left empty, the next number is issued; given, it is kept in capitals
+        // and must not be what somebody else signs in with.
+        $number = EmployeeNumbers::normalize($values['employee_number'] ?? '');
+        $data['employee_number'] = $number === '' ? null : $number;
+        if ($number !== '') {
+            if (mb_strlen($number) < 3 || mb_strlen($number) > EmployeeNumbers::MAX || ! preg_match(EmployeeNumbers::PATTERN, $number)) {
+                $errors['employee_number'] = 'employee_number_format';
+            } else {
+                $holder = $context->lookup('signins', mb_strtolower($number));
+                if ($holder && (! $existing || (string) $holder !== (string) $existing->id)) {
+                    $errors['employee_number'] = 'already_exists';
+                }
+            }
+        }
+
         if ($data['username'] && ! isset($errors['username'])) {
             $owner = $context->lookup('usernames', mb_strtolower($data['username']));
             if ($owner && (! $existing || (string) $owner !== (string) $existing->id)) {
@@ -168,6 +199,7 @@ final class UserImporter extends Importer
             'name_en' => $data['name_en'],
             'email' => $data['email'],
             'username' => $data['username'],
+            'employee_number' => $data['employee_number'],
             'phone' => $data['phone'],
             'user_type' => UserType::Staff->value,
             'status' => $data['status'] ?? UserStatus::Active->value,
@@ -181,6 +213,9 @@ final class UserImporter extends Importer
         if ($user->username) {
             $context->remember('usernames', $context->lookupAll('usernames') + [mb_strtolower((string) $user->username) => $user->id]);
         }
+        if ($user->employee_number) {
+            $context->remember('signins', $context->lookupAll('signins') + [mb_strtolower((string) $user->employee_number) => $user->id]);
+        }
 
         return $user;
     }
@@ -192,6 +227,7 @@ final class UserImporter extends Importer
             'full_name' => $data['full_name'],
             'name_en' => $data['name_en'],
             'username' => $data['username'],
+            'employee_number' => $data['employee_number'],
             'phone' => $data['phone'],
             'department_id' => $data['department_id'],
         ], fn ($v) => $v !== null));

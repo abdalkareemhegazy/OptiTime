@@ -1,6 +1,6 @@
 <?php
 
-use Database\Seeders\RbacSeeder;
+use App\Authorization\RbacCatalogue;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Support\Facades\DB;
 
@@ -13,7 +13,7 @@ return new class extends Migration
 {
     public function up(): void
     {
-        foreach (RbacSeeder::PRESENTATION as $code => [$nameAr, $nameEn, $color]) {
+        foreach (RbacCatalogue::PRESENTATION as $code => [$nameAr, $nameEn, $color]) {
             $role = DB::table('roles')->where('code', $code)->first();
             if (! $role) {
                 continue;
