@@ -28,6 +28,8 @@ const FIELD_KEYS = {
   department_id: 'departmentInvalid',
   full_name: 'nameInvalid',
   username: 'usernameTaken',
+  // Its shape is checked before sending, so a refusal means somebody signs in with it.
+  employee_number: 'employeeNumberTaken',
   phone: 'phoneInvalid',
 }
 

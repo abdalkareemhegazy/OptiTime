@@ -21,6 +21,11 @@ export function useCatalogLabels() {
     resourceName: (resource) =>
       lookup(`${KEY}.resources.${resource.i18n}.name`, humanize(resource.key)),
     resourceHint: (resource) => lookup(`${KEY}.resources.${resource.i18n}.hint`, ''),
-    actionName: (action) => lookup(`${KEY}.verbs.${i18nKey(action)}`, humanize(action)),
+    /** A thing's own word for the verb where it has one (a teacher's «manage» is their teaching profile), else the common one. */
+    actionName: (action, resource) =>
+      lookup(
+        `${KEY}.resources.${resource?.i18n}.verbs.${i18nKey(action)}`,
+        lookup(`${KEY}.verbs.${i18nKey(action)}`, humanize(action)),
+      ),
   }
 }

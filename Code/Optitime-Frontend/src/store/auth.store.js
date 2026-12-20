@@ -1,8 +1,7 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
+import { forgetAll } from '@/api/fresh'
 import { authService } from '@/features/auth/api/auth.service'
-import { useResourcesStore } from '@/features/resources/model/stores/resources.store'
-import { useRoomsStore } from '@/features/rooms/model/stores/rooms.store'
 import { ACTIVE_ROLE_STORAGE_KEY } from '@/constants/storageKeys'
 import { loadAuthSession, saveAuthSession } from '@/lib/authSession'
 
@@ -140,16 +139,11 @@ export const useAuthStore = defineStore('auth', () => {
     codeSentAt: 0,
   })
 
-  function clearEntityCaches() {
-    useRoomsStore().resetCache()
-    useResourcesStore().resetCache()
-  }
-
   function setUser(userData) {
     if (!userData) {
       user.value = null
       saveAuthSession(null, null)
-      clearEntityCaches()
+      forgetAll()
       return
     }
 
@@ -179,6 +173,22 @@ export const useAuthStore = defineStore('auth', () => {
   function hasAnyPermission(permissionList) {
     if (!Array.isArray(permissionList) || permissionList.length === 0) return true
     return permissionList.some((permission) => hasPermission(permission))
+  }
+
+  /**
+   * Whether the role the interface is acting as holds a permission over the
+   * whole institution, not over one faculty or department. A dean may look at
+   * timetables, but only a global viewer is offered the coordinator's board.
+   */
+  function holdsEverywhere(permission) {
+    const list = roles.value
+    if (!list.length) return hasPermission(permission)
+    const acting = list.length > 1 && activeRole.value ? [activeRole.value] : list
+    return acting.some(
+      (assignment) =>
+        (assignment.scopeType ?? assignment.scope_type ?? 'global') === 'global' &&
+        (assignment.permissions ?? []).includes(permission),
+    )
   }
 
   /**
@@ -219,7 +229,7 @@ export const useAuthStore = defineStore('auth', () => {
    * `{ status: 'two_factor', challengeToken, expiresIn }`.
    */
   async function login(credentials) {
-    clearEntityCaches()
+    forgetAll()
     const result = await authService.login(credentials)
     if (result.status === 'two_factor') return result
     applyAuthenticatedUser(result.token, result.user)
@@ -232,21 +242,10 @@ export const useAuthStore = defineStore('auth', () => {
     return { status: 'signed_in' }
   }
 
-  async function loginAsDemoRole(key) {
-    clearEntityCaches()
-    const { token, user: loggedInUser } = await authService.loginAsDemoRole(key)
-    return applyAuthenticatedUser(token, loggedInUser)
-  }
-
   /** Reloads who is signed in from `/auth/me` (after a reload, or a change). */
   async function restoreSession() {
     const { token, user: stored } = loadAuthSession()
     if (!token || !stored) return
-
-    if (authService.isDemoMode() && String(token).startsWith('demo-token')) {
-      user.value = normalizeUser(stored)
-      return
-    }
 
     try {
       const fresh = await authService.fetchCurrentUser()
@@ -278,14 +277,14 @@ export const useAuthStore = defineStore('auth', () => {
 
   async function startImpersonation(userId) {
     const { token, user: target } = await authService.startImpersonation(userId)
-    clearEntityCaches()
+    forgetAll()
     applyAuthenticatedUser(token, target)
     return target
   }
 
   async function stopImpersonation() {
     const restored = await authService.stopImpersonation()
-    clearEntityCaches()
+    forgetAll()
     if (!restored) {
       user.value = null
       saveAuthSession(null, null)
@@ -364,7 +363,7 @@ export const useAuthStore = defineStore('auth', () => {
   function dropSession() {
     user.value = null
     saveAuthSession(null, null)
-    clearEntityCaches()
+    forgetAll()
   }
 
   async function logout() {
@@ -391,11 +390,11 @@ export const useAuthStore = defineStore('auth', () => {
     patchCurrentUser,
     hasPermission,
     hasAnyPermission,
+    holdsEverywhere,
     can,
     switchRole,
     login,
     verifyTwoFactor,
-    loginAsDemoRole,
     restoreSession,
     applySession,
     changePassword,

@@ -1,13 +1,15 @@
 import { z } from 'zod'
-import { passwordMeetsRules } from '@/features/account/lib/passwordRules'
+import { passwordProblem } from '@/features/account/lib/passwordRules'
+
+const KEY = 'pages.forgotPassword.errors'
 
 export function createForgotPasswordEmailSchema(t) {
   return z.object({
     email: z
       .string()
       .trim()
-      .min(1, t('pages.forgotPassword.errors.emailRequired'))
-      .email(t('pages.forgotPassword.errors.emailInvalid')),
+      .min(1, t(`${KEY}.emailRequired`))
+      .email(t(`${KEY}.emailInvalid`)),
   })
 }
 
@@ -15,30 +17,22 @@ export function createForgotPasswordCodeSchema(t) {
   return z.object({
     code: z
       .string()
-      .trim()
-      .min(1, t('pages.forgotPassword.errors.codeRequired'))
-      .length(6, t('pages.forgotPassword.errors.codeInvalid')),
+      .min(1, t(`${KEY}.codeRequired`))
+      .length(6, t(`${KEY}.codeInvalid`)),
   })
 }
 
 export function createForgotPasswordResetSchema(t) {
   return z
-    .object({
-      code: z
-        .string()
-        .trim()
-        .min(1, t('pages.forgotPassword.errors.codeRequired'))
-        .length(6, t('pages.forgotPassword.errors.codeInvalid')),
-      password: z
-        .string()
-        .min(1, t('pages.forgotPassword.errors.passwordRequired'))
-        .min(8, t('pages.forgotPassword.errors.passwordMin'))
-        // The server's rule: a letter and a digit as well.
-        .refine(passwordMeetsRules, t('pages.forgotPassword.errors.passwordRules')),
-      confirmPassword: z.string().min(1, t('pages.forgotPassword.errors.confirmPasswordRequired')),
-    })
-    .refine((data) => data.password === data.confirmPassword, {
-      path: ['confirmPassword'],
-      message: t('pages.forgotPassword.errors.passwordMismatch'),
+    .object({ password: z.string(), confirmPassword: z.string() })
+    .superRefine(({ password, confirmPassword }, context) => {
+      const say = (path, message) =>
+        message && context.addIssue({ code: 'custom', path: [path], message })
+
+      say('password', password ? passwordProblem(t, password) : t(`${KEY}.passwordRequired`))
+      if (!confirmPassword) say('confirmPassword', t(`${KEY}.confirmPasswordRequired`))
+      else if (confirmPassword !== password) {
+        say('confirmPassword', t('account.password.errors.mismatch'))
+      }
     })
 }

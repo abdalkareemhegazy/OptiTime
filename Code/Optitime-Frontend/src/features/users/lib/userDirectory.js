@@ -1,7 +1,7 @@
-import { passwordMeetsRules } from '@/features/account/lib/passwordRules'
 /**
- * The people directory: how an account row is built, named, grouped, searched
- * and ordered. One place so the list, the editor and the dialogs agree.
+ * The people directory: how an account row is built and named, in one place so
+ * the list, the editor and the dialogs agree. (The server finds, narrows,
+ * orders and counts them.)
  *
  * Instructors and students keep their own pages, because their accounts carry
  * profile data this screen does not edit (specialization and teaching hours, or
@@ -11,38 +11,17 @@ import { passwordMeetsRules } from '@/features/account/lib/passwordRules'
  */
 
 import { roleIcon, roleName, safeColor } from '@/features/roles/lib/roleIdentity'
+import { relativeFormat } from '@/lib/formats'
+import { initialsOf, localName } from '@/lib/names'
 
 /** Roles whose accounts are created and re-assigned on their own pages. */
 export const PROFILE_ROLES = Object.freeze(['instructor', 'student'])
 
 export const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
-export const MIN_PASSWORD_LENGTH = 8
+
 /** A sign-in number (university or employee): letters, digits, dot, dash, underscore. */
 export const USERNAME_PATTERN = /^[A-Za-z0-9._-]{3,50}$/
 export const PHONE_PATTERN = /^[0-9+\-\s()]{5,20}$/
-
-/** The states an account can be in, in the order the editor offers them. */
-export const ACCOUNT_STATUSES = Object.freeze([
-  'active',
-  'inactive',
-  'suspended',
-  'pending_activation',
-  'locked',
-])
-/** Set by the server after too many wrong passwords, never by hand. */
-export const AUTOMATIC_STATUSES = Object.freeze(['locked'])
-
-function text(value) {
-  return String(value ?? '').trim()
-}
-
-export function initialsOf(name) {
-  const words = text(name).split(/\s+/).filter(Boolean)
-  if (!words.length) return '?'
-  const letters =
-    words.length === 1 ? [...words[0]].slice(0, 2) : [[...words[0]][0], [...words[1]][0]]
-  return letters.join('').toUpperCase()
-}
 
 /** One API row plus the structure lists, flattened into what the page needs. */
 export function mapUser(apiUser, departmentIndex) {
@@ -58,6 +37,8 @@ export function mapUser(apiUser, departmentIndex) {
     roleCode: apiUser.role?.code ?? '',
     departmentId,
     facultyId: place?.facultyId ?? '',
+    // The administrative office a staff account works in (Phase 3, step 4).
+    unitId: apiUser.administrative_unit_id ?? '',
     isActive: apiUser.is_active !== false,
     status: apiUser.status ?? (apiUser.is_active === false ? 'inactive' : 'active'),
     isLocked: apiUser.is_locked === true,
@@ -72,6 +53,8 @@ export function mapUser(apiUser, departmentIndex) {
     nameEn: apiUser.name_en ?? '',
     phone: apiUser.phone ?? '',
     username: apiUser.username ?? '',
+    // What a staff account signs in with besides the e-mail.
+    employeeNumber: apiUser.employee_number ?? '',
     userType: apiUser.user_type ?? 'staff',
     // Every role the account holds, the primary one included.
     assignments: Array.isArray(apiUser.role_assignments) ? apiUser.role_assignments : [],
@@ -88,12 +71,12 @@ export function mapUser(apiUser, departmentIndex) {
 export function buildDepartmentIndex(faculties, locale) {
   const index = new Map()
   for (const faculty of faculties || []) {
-    const facultyName = pickName(faculty, locale)
+    const facultyName = localName(faculty, locale)
     for (const department of faculty.departments || []) {
       index.set(department.id, {
         facultyId: faculty.id,
         facultyName,
-        departmentName: pickName(department, locale),
+        departmentName: localName(department, locale),
         color: safeColor(faculty.color),
       })
     }
@@ -101,14 +84,10 @@ export function buildDepartmentIndex(faculties, locale) {
   return index
 }
 
-function pickName(entity, locale) {
-  const own = text(locale === 'ar' ? entity?.name_ar : entity?.name_en)
-  return own || text(locale === 'ar' ? entity?.name_en : entity?.name_ar) || text(entity?.code)
-}
-
 /** Everything a row, the editor header and the dialogs display. */
-export function decorateUser(user, { locale, t, te, currentUserId, departmentIndex }) {
+export function decorateUser(user, { locale, t, te, currentUserId, departmentIndex, unitIndex }) {
   const place = departmentIndex.get(user.departmentId) ?? null
+  const unit = unitIndex?.get(user.unitId) ?? null
   const role = user.role
   return {
     id: user.id,
@@ -124,6 +103,8 @@ export function decorateUser(user, { locale, t, te, currentUserId, departmentInd
     roleActive: role ? role.is_active !== false : true,
     facultyName: place?.facultyName ?? '',
     departmentName: place?.departmentName ?? '',
+    unitCode: unit?.code ?? '',
+    unitName: unit ? localName(unit, locale) : '',
     isActive: user.isActive,
     status: user.status,
     isLocked: user.isLocked,
@@ -141,85 +122,6 @@ export function decorateUser(user, { locale, t, te, currentUserId, departmentInd
     teaching: user.teaching,
     lastLoginAt: user.lastLoginAt,
   }
-}
-
-const SORTERS = {
-  name: (a, b) => a.name.localeCompare(b.name),
-  role: (a, b) => a.roleName.localeCompare(b.roleName) || a.name.localeCompare(b.name),
-  lastLogin: (a, b) => time(b.lastLoginAt) - time(a.lastLoginAt) || a.name.localeCompare(b.name),
-  newest: (a, b) => time(b.user.createdAt) - time(a.user.createdAt),
-}
-
-function time(value) {
-  return value ? new Date(value).getTime() || 0 : 0
-}
-
-/**
- * @param {Array} views  decorated rows
- * @param {{query?: string, scope?: string, status?: string, role?: string, sort?: string}} options
- *   scope: all | staff | instructor | student
- *   status: all | active | inactive | locked | suspended | never
- */
-export function filterUsers(
-  views,
-  { query = '', scope = 'staff', status = 'all', role = '', sort = 'name' } = {},
-) {
-  const needle = query.trim().toLowerCase()
-  const result = views.filter((view) => {
-    if (scope === 'staff' && view.hasProfile) return false
-    if ((scope === 'instructor' || scope === 'student') && view.roleCode !== scope) return false
-    if (status === 'active' && view.status !== 'active') return false
-    if (status === 'inactive' && view.isActive) return false
-    if (status === 'locked' && !(view.isLocked || view.status === 'locked')) return false
-    if (status === 'suspended' && view.status !== 'suspended') return false
-    if (status === 'never' && view.lastLoginAt) return false
-    if (role && view.roleCode !== role) return false
-    if (!needle) return true
-    return [
-      view.name,
-      view.user.nameEn,
-      view.email,
-      view.user.username,
-      view.user.phone,
-      view.roleName,
-      view.facultyName,
-      view.departmentName,
-    ].some((value) =>
-      String(value || '')
-        .toLowerCase()
-        .includes(needle),
-    )
-  })
-  return result.sort(SORTERS[sort] || SORTERS.name)
-}
-
-export function directoryTotals(views) {
-  return views.reduce(
-    (totals, view) => ({
-      all: totals.all + 1,
-      staff: totals.staff + (view.hasProfile ? 0 : 1),
-      instructors: totals.instructors + (view.roleCode === 'instructor' ? 1 : 0),
-      students: totals.students + (view.roleCode === 'student' ? 1 : 0),
-      active: totals.active + (view.isActive ? 1 : 0),
-      inactive: totals.inactive + (view.isActive ? 0 : 1),
-      never: totals.never + (view.lastLoginAt ? 0 : 1),
-      locked: totals.locked + (view.isLocked || view.status === 'locked' ? 1 : 0),
-      suspended: totals.suspended + (view.status === 'suspended' ? 1 : 0),
-      twoFactor: totals.twoFactor + (view.twoFactor ? 1 : 0),
-    }),
-    {
-      all: 0,
-      staff: 0,
-      instructors: 0,
-      students: 0,
-      active: 0,
-      inactive: 0,
-      never: 0,
-      locked: 0,
-      suspended: 0,
-      twoFactor: 0,
-    },
-  )
 }
 
 /** "Never", "just now", "3 days ago" — in the reading language, Latin digits. */
@@ -241,18 +143,13 @@ export function lastSeenLabel(value, { locale, t, now = Date.now() }) {
   if (magnitude < 45) return t('pages.usersManagement.row.justNow')
   const [, unit, divisor] = steps.find(([limit]) => magnitude < limit)
   try {
-    const formatter = new Intl.RelativeTimeFormat(locale === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', {
+    const formatter = relativeFormat(locale, {
       numeric: 'auto',
     })
     return formatter.format(Math.round(seconds / divisor), unit)
   } catch {
     return new Date(at).toISOString().slice(0, 10)
   }
-}
-
-/** The server's rule: the minimum length (a setting), a letter and a digit. */
-export function passwordAcceptable(value) {
-  return passwordMeetsRules(value)
 }
 
 const PASSWORD_ALPHABET = {

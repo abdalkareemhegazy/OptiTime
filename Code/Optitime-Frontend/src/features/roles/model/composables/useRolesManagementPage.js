@@ -6,13 +6,13 @@ import {
   roleAltName,
   roleBlurb,
   roleIcon,
-  roleInitials,
   roleName,
   safeColor,
   sortRoles,
 } from '@/features/roles/lib/roleIdentity'
 import { useRolesStore } from '@/features/roles/model/stores/roles.store'
 import { useAuthStore } from '@/store/auth.store'
+import { initialsOf } from '@/lib/names'
 
 export function useRolesManagementPage() {
   const store = useRolesStore()
@@ -42,7 +42,7 @@ export function useRolesManagementPage() {
         altName: roleAltName(role, i18n),
         blurb: roleBlurb(role, i18n),
         icon: roleIcon(role.code),
-        initials: roleInitials(name),
+        initials: initialsOf(name),
         color: safeColor(role.sidebar_color),
         granted,
         coverage: coverageOf(granted, catalog.value),

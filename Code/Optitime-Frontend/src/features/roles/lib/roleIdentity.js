@@ -7,12 +7,14 @@
  * correctly even before the data is cleaned up.
  */
 
+import { text } from '@/lib/names'
+
 /**
  * The sixteen system roles of the v2 plan, in order of reach: the whole
  * institution first, then a faculty, a department, and finally the roles that
  * act only on their holder's own records.
  */
-export const SYSTEM_ORDER = [
+const SYSTEM_ORDER = [
   'admin',
   'executive',
   'academics_officer',
@@ -78,10 +80,6 @@ export function safeColor(value) {
   return HEX.test(String(value || '')) ? value : DEFAULT_ROLE_COLOR
 }
 
-function text(value) {
-  return String(value ?? '').trim()
-}
-
 function isPlaceholder(value, code) {
   const name = text(value).toLowerCase()
   return !name || name === String(code || '').toLowerCase()
@@ -113,14 +111,6 @@ export function roleBlurb(role, { t, te }) {
 
 export function roleIcon(code) {
   return ROLE_ICONS[code] || ''
-}
-
-export function roleInitials(name) {
-  const words = text(name).split(/\s+/).filter(Boolean)
-  if (!words.length) return '?'
-  const letters =
-    words.length === 1 ? [...words[0]].slice(0, 2) : [[...words[0]][0], [...words[1]][0]]
-  return letters.join('').toUpperCase()
 }
 
 export function sortRoles(roles) {

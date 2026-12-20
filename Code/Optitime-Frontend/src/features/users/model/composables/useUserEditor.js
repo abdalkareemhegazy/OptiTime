@@ -1,6 +1,8 @@
-import { passwordMinLength } from '@/features/account/lib/passwordRules'
+import { EMPLOYEE_NUMBER_PATTERN } from '@/lib/employeeNumbers'
+import { passwordProblem } from '@/features/account/lib/passwordRules'
 import { computed, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { parentOptions } from '@/features/organization/lib/units'
 import { useToast } from 'vue-toastification'
 import { usersService } from '@/features/users/api/users.service'
 import {
@@ -9,11 +11,11 @@ import {
   PROFILE_ROLES,
   USERNAME_PATTERN,
   generatePassword,
-  passwordAcceptable,
 } from '@/features/users/lib/userDirectory'
 import { userErrorKey } from '@/features/users/lib/userErrors'
-import { useUsersStore } from '@/features/users/model/stores/users.store'
 import { useAuthStore } from '@/store/auth.store'
+import { copyText } from '@/lib/copyText'
+import { codeText } from '@/lib/names'
 
 const KEY = 'pages.usersManagement.editor'
 
@@ -35,11 +37,13 @@ function emptyDraft() {
     email: '',
     phone: '',
     username: '',
+    employee_number: '',
     password: '',
     must_change_password: true,
     role_id: '',
     faculty_id: '',
     department_id: '',
+    administrative_unit_id: '',
     status: 'active',
   }
 }
@@ -68,11 +72,11 @@ function dayOf(value) {
  * may not switch off, demote or delete their own account; an instructor's or
  * student's role belongs to their own page; a role is only given a reach at
  * its level or wider; the role an account opens in is one of those it holds.
+ * `onSaved` is called once something was.
  */
-export function useUserEditor({ assignableRoles, roles, faculties, canUpdate }) {
-  const store = useUsersStore()
+export function useUserEditor({ assignableRoles, roles, faculties, units, canUpdate, onSaved }) {
   const authStore = useAuthStore()
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const toast = useToast()
 
   const open = ref(false)
@@ -123,6 +127,12 @@ export function useUserEditor({ assignableRoles, roles, faculties, canUpdate }) 
     return SCOPES_BY_LEVEL[level] ?? ['global']
   }
 
+  /** The units a staff account can work in, indented by where they sit. */
+  const unitsKnown = computed(() => (units?.value || []).length > 0)
+  const unitOptions = computed(() => parentOptions(units?.value || [], locale.value, ''))
+  // Only staff work in a unit; a student's account never shows the field.
+  const staffAccount = computed(() => (view.value?.user?.userType ?? 'staff') === 'staff')
+
   const departmentOptions = computed(() => {
     const list = faculties.value || []
     if (draft.faculty_id) {
@@ -130,6 +140,7 @@ export function useUserEditor({ assignableRoles, roles, faculties, canUpdate }) 
       return (faculty?.departments ?? []).map((department) => ({
         id: department.id,
         entity: department,
+        faculty,
       }))
     }
     return list.flatMap((faculty) =>
@@ -171,12 +182,14 @@ export function useUserEditor({ assignableRoles, roles, faculties, canUpdate }) 
         email: user.email,
         phone: user.phone,
         username: user.username,
+        employee_number: user.employeeNumber || '',
         password: '',
         // A new password given to somebody else is temporary; one's own is not.
         must_change_password: !target.isSelf,
         role_id: user.roleId,
         faculty_id: user.facultyId,
         department_id: user.departmentId,
+        administrative_unit_id: user.unitId || '',
         status: user.status,
       },
       canUpdate.value ? 'edit' : 'view',
@@ -225,6 +238,7 @@ export function useUserEditor({ assignableRoles, roles, faculties, canUpdate }) 
 
   function setField(field, value) {
     if (readOnly.value) return
+    if (field === 'employee_number') value = codeText(value)
     if (field === 'role_id' && roleLocked.value) return
     if (field === 'status' && statusLocked.value) return
     if (field === 'faculty_id') {
@@ -327,16 +341,10 @@ export function useUserEditor({ assignableRoles, roles, faculties, canUpdate }) 
   }
 
   async function copyPassword() {
-    if (!draft.password) return false
-    try {
-      await navigator.clipboard.writeText(draft.password)
-      toast.success(t(`${KEY}.passwordCopied`))
-      return true
-    } catch {
-      // Clipboard access can be refused; the password stays visible to copy by hand.
-      passwordShown.value = true
-      return false
-    }
+    if (!draft.password) return
+    if (await copyText(draft.password)) toast.success(t(`${KEY}.passwordCopied`))
+    // Refused: the password stays visible to copy by hand.
+    else passwordShown.value = true
   }
 
   /* ---- Validation --------------------------------------------------------- */
@@ -367,6 +375,10 @@ export function useUserEditor({ assignableRoles, roles, faculties, canUpdate }) 
     const email = draft.email.trim()
     if (!email) found.email = t(`${KEY}.errors.emailRequired`)
     else if (!EMAIL_PATTERN.test(email)) found.email = t(`${KEY}.errors.emailFormat`)
+    const number = codeText(draft.employee_number)
+    if (number && !EMPLOYEE_NUMBER_PATTERN.test(number)) {
+      found.employee_number = t(`${KEY}.errors.employeeNumberFormat`)
+    }
     if (draft.username.trim() && !USERNAME_PATTERN.test(draft.username.trim())) {
       found.username = t(`${KEY}.errors.usernameFormat`)
     }
@@ -377,8 +389,9 @@ export function useUserEditor({ assignableRoles, roles, faculties, canUpdate }) 
 
     const needsPassword = mode.value === 'create'
     if (needsPassword && !draft.password) found.password = t(`${KEY}.errors.passwordRequired`)
-    else if (draft.password && !passwordAcceptable(draft.password)) {
-      found.password = t(`${KEY}.errors.passwordRules`, { count: passwordMinLength() })
+    else if (draft.password) {
+      const problem = passwordProblem(t, draft.password)
+      if (problem) found.password = problem
     }
     if (mode.value === 'edit' && Object.keys(assignmentErrors.value).length) {
       found.assignments = t(`${KEY}.roles.errors.fixRows`)
@@ -398,7 +411,7 @@ export function useUserEditor({ assignableRoles, roles, faculties, canUpdate }) 
   const visibleErrors = computed(() => {
     if (attempted.value) return errors.value
     const eager = {}
-    for (const field of ['email', 'username', 'phone']) {
+    for (const field of ['email', 'username', 'employee_number', 'phone']) {
       if (draft[field] && errors.value[field]) eager[field] = errors.value[field]
     }
     return eager
@@ -455,20 +468,24 @@ export function useUserEditor({ assignableRoles, roles, faculties, canUpdate }) 
     serverError.value = ''
     try {
       if (mode.value === 'create') {
-        await store.saveUser(null, draft)
+        await usersService.saveUser(null, draft, { withUnit: unitsKnown.value })
       } else {
         if (profileDirty.value) {
-          await store.saveUser(view.value.id, draft, { refreshAfter: !rolesDirty.value })
+          await usersService.saveUser(view.value.id, draft, { withUnit: unitsKnown.value })
           baseline.value = snapshot(draft)
         }
         if (rolesDirty.value) {
-          await store.saveRoles(view.value.id, assignments.value, primaryRoleId.value)
+          await usersService.saveUserRoles(view.value.id, {
+            assignments: assignments.value,
+            primaryRoleId: primaryRoleId.value,
+          })
           rolesBaseline.value = rolesSnapshot()
         }
       }
       toast.success(
         t(`pages.usersManagement.toasts.${mode.value === 'edit' ? 'saved' : 'created'}`),
       )
+      onSaved()
       // Changing your own name, e-mail or roles should show up in the shell at once.
       if (isSelf.value) await authStore.restoreSession()
       open.value = false
@@ -494,6 +511,9 @@ export function useUserEditor({ assignableRoles, roles, faculties, canUpdate }) 
     roleOptions,
     extraRoleOptions,
     departmentOptions,
+    unitsKnown,
+    unitOptions,
+    staffAccount,
     assignments,
     primaryRoleId,
     rolesLoading,
