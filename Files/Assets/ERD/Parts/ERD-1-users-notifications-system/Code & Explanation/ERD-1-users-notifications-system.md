@@ -164,10 +164,10 @@
 
 #### 18. `files` — الملفات
 
-كل ملف يُرفع إلى النظام بمكان تخزينه ونوعه وحجمه وبصمته، وتشير إليه جداول كثيرة كالمستندات والعقود ومحتوى المواد.
+كل ملف يُرفع إلى النظام بمكان تخزينه ونوعه وحجمه وبصمته. وتحفظ جداول الأقسام الأخرى معرّف ملفها المرفق (كالمستندات والعقود ومحتوى المواد) دون خط.
 
 - **يرتبط بـ:** لا يشير إلى أي جدول.
-- **الجداول التي تشير إليه (9):** `announcement_files`، `imports`، `exports`، `course_materials`، `official_transcripts`، `application_documents`، `contracts`، `library_items`، `knowledge_document_versions`.
+- **الجداول التي تشير إليه (3):** `announcement_files`، `imports`، `exports`.
 
 #### 19. `audit_logs` — سجل التدقيق
 
