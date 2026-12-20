@@ -1,0 +1,1414 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>شعار OptiTime: خمس أفكار تخبر الوقت</title>
+<style>
+@font-face {
+  font-family: 'Noto Kufi Arabic';
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('../../../Code/optitime-frontend/src/assets/fonts/kufi-arabic.woff2') format('woff2');
+  unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF, U+200C-200E;
+}
+@font-face {
+  font-family: 'IBM Plex Sans';
+  font-weight: 400 700;
+  font-display: swap;
+  src: url('../../../Code/optitime-frontend/src/assets/fonts/plex-sans-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+2000-206F;
+}
+
+:root {
+  --brand-50: #eef3fa;
+  --brand-100: #dbe5f3;
+  --brand-300: #8eaad3;
+  --brand-600: #2a4f8a;
+  --brand-700: #213f70;
+  --brand-900: #152843;
+  --seal: #a0712a;
+  --seal-ink: #7d5810;
+  --seal-wash: #f6efe1;
+  --bg: #f3f5f8;
+  --surface: #ffffff;
+  --sunk: #f8f9fb;
+  --text: #172238;
+  --muted: #56627a;
+  --faint: #8a94a8;
+  --line: #e3e8ef;
+  --rule: rgba(33, 63, 112, 0.06);
+  --s1: 4px;
+  --s2: 8px;
+  --s3: 12px;
+  --s4: 16px;
+  --s5: 20px;
+  --s6: 24px;
+  --s8: 32px;
+  --s10: 40px;
+  --s12: 48px;
+  --r-sm: 10px;
+  --r-md: 16px;
+  --r-lg: 24px;
+  --t-xs: 12px;
+  --t-sm: 13.5px;
+  --t-base: 15px;
+  --t-md: 17px;
+  --t-lg: 22px;
+  --t-xl: 30px;
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --font: 'Noto Kufi Arabic', 'IBM Plex Sans', system-ui, sans-serif;
+  --font-en: 'IBM Plex Sans', 'Noto Kufi Arabic', system-ui, sans-serif;
+  --shadow: 0 1px 2px rgba(23, 34, 56, 0.05), 0 12px 32px -18px rgba(23, 34, 56, 0.28);
+}
+
+body.night {
+  --bg: #0c1424;
+  --surface: #111b30;
+  --sunk: #0e1729;
+  --text: #e7ecf5;
+  --muted: #a6b1c6;
+  --faint: #76839b;
+  --line: rgba(255, 255, 255, 0.09);
+  --rule: rgba(255, 255, 255, 0.035);
+  --seal-wash: rgba(203, 177, 138, 0.14);
+  --seal-ink: #d8bc8a;
+  --brand-50: rgba(142, 170, 211, 0.12);
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 16px 40px -20px rgba(0, 0, 0, 0.7);
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+  font-size: var(--t-base);
+  line-height: 1.85;
+  transition: background 400ms var(--ease), color 400ms var(--ease);
+}
+
+.wrap {
+  inline-size: min(1180px, 100% - var(--s8));
+  margin-inline: auto;
+}
+
+/* ---- The head of the study ---- */
+
+.top {
+  padding-block: var(--s12) var(--s8);
+}
+
+.top__eyebrow {
+  margin: 0 0 var(--s2);
+  font-family: var(--font-en);
+  font-size: var(--t-sm);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--seal);
+}
+
+.top__title {
+  margin: 0;
+  font-size: var(--t-xl);
+  font-weight: 800;
+  line-height: 1.35;
+  text-wrap: balance;
+}
+
+.top__intro {
+  max-inline-size: 70ch;
+  margin: var(--s3) 0 0;
+  font-size: var(--t-md);
+  color: var(--muted);
+}
+
+.tests {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
+  gap: var(--s3);
+  margin: var(--s6) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tests li {
+  padding: var(--s3) var(--s4);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  font-size: var(--t-sm);
+  line-height: 1.7;
+}
+
+.tests b {
+  display: block;
+  font-size: var(--t-base);
+}
+
+/* ---- The controls of time ---- */
+
+.bar {
+  position: sticky;
+  z-index: 5;
+  inset-block-start: var(--s3);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s3);
+  margin-block-end: var(--s8);
+  padding: var(--s3) var(--s4);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(10px);
+}
+
+.bar__now {
+  display: grid;
+  margin-inline-end: auto;
+  line-height: 1.3;
+}
+
+.bar__now small {
+  font-size: var(--t-xs);
+  color: var(--faint);
+}
+
+.bar__clock {
+  font-family: var(--font-en);
+  font-size: var(--t-lg);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  direction: ltr;
+  text-align: end;
+}
+
+.seg {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--sunk);
+  border: 1px solid var(--line);
+}
+
+.seg button,
+.flip {
+  border: 0;
+  border-radius: 999px;
+  padding: 6px 14px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--t-sm);
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 200ms var(--ease), color 200ms var(--ease);
+}
+
+.seg button[aria-pressed='true'] {
+  background: var(--brand-700);
+  color: #fff;
+}
+
+.flip {
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.flip[aria-pressed='true'] {
+  border-color: var(--seal);
+  background: var(--seal-wash);
+  color: var(--seal-ink);
+}
+
+.hour {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  font-size: var(--t-sm);
+  color: var(--muted);
+}
+
+.hour input {
+  inline-size: 160px;
+  accent-color: var(--brand-700);
+}
+
+/* ---- A proposal ---- */
+
+.idea {
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr);
+  gap: var(--s8);
+  margin-block-end: var(--s8);
+  padding: var(--s8);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  opacity: 0;
+  transform: translateY(18px);
+  transition: opacity 700ms var(--ease), transform 700ms var(--ease), background 400ms var(--ease);
+}
+
+.idea.is-in {
+  opacity: 1;
+  transform: none;
+}
+
+.idea.is-current {
+  border-style: dashed;
+}
+
+/* The stage is the system's ruled paper, its gold margin down the side. */
+.stage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  align-self: start;
+  aspect-ratio: 1;
+  border-radius: var(--r-md);
+  background:
+    linear-gradient(var(--rule) 1px, transparent 1px) 0 0 / 100% 28px,
+    var(--sunk);
+  border: 1px solid var(--line);
+  overflow: hidden;
+}
+
+.stage::after {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 22px;
+  inline-size: 4px;
+  border-inline: 1px solid color-mix(in srgb, var(--seal) 45%, transparent);
+}
+
+.idea__head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s4);
+}
+
+.idea__no {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: 44px;
+  block-size: 44px;
+  border-radius: 50%;
+  background: var(--seal-wash);
+  color: var(--seal-ink);
+  font-family: var(--font-en);
+  font-size: var(--t-lg);
+  font-weight: 700;
+}
+
+.idea__name {
+  margin: 0;
+  font-size: var(--t-lg);
+  font-weight: 800;
+  line-height: 1.4;
+}
+
+.idea__latin {
+  margin-inline-start: var(--s2);
+  font-family: var(--font-en);
+  font-size: var(--t-sm);
+  font-weight: 500;
+  color: var(--faint);
+}
+
+.idea__pitch {
+  margin: var(--s1) 0 0;
+  font-size: var(--t-md);
+  color: var(--muted);
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s4) var(--s6);
+  margin: var(--s6) 0 0;
+}
+
+.facts div {
+  min-inline-size: 0;
+}
+
+.facts .is-wide {
+  grid-column: 1 / -1;
+}
+
+.facts dt {
+  font-size: var(--t-sm);
+  font-weight: 700;
+  color: var(--text);
+}
+
+.facts dd {
+  margin: 0;
+  font-size: var(--t-sm);
+  line-height: 1.9;
+  color: var(--muted);
+}
+
+.facts .is-for dt { color: #3f7d65; }
+.facts .is-against dt { color: #a8453e; }
+body.night .facts .is-for dt { color: #7cc3a5; }
+body.night .facts .is-against dt { color: #e19089; }
+
+/* ---- Where it will be ---- */
+
+.places {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--s3);
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.place {
+  display: grid;
+  grid-template-rows: 96px auto;
+  gap: var(--s2);
+  margin: 0;
+  min-inline-size: 0;
+}
+
+.place > div {
+  display: grid;
+  place-items: center;
+  min-inline-size: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--sunk);
+  overflow: hidden;
+}
+
+.place figcaption {
+  font-size: var(--t-xs);
+  color: var(--faint);
+  text-align: center;
+}
+
+.tabs {
+  align-content: end;
+  justify-items: start;
+  padding-inline: var(--s2);
+  background: #dfe4ec !important;
+}
+
+body.night .tabs { background: #1c2437 !important; }
+
+.tabs__tab {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  inline-size: 100%;
+  max-inline-size: 200px;
+  padding: 9px 10px;
+  border-radius: 9px 9px 0 0;
+  background: var(--surface);
+  font-size: 11.5px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.tabs__tab span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.side {
+  justify-items: start;
+  padding-inline: var(--s3);
+  background: var(--surface) !important;
+}
+
+.side__head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-inline-size: 0;
+}
+
+.side__head b,
+.sign b,
+.home span,
+.word {
+  font-family: var(--font-en);
+}
+
+.side__head b {
+  display: block;
+  font-size: 14px;
+  line-height: 1.3;
+}
+
+.side__head small {
+  display: block;
+  font-size: 10.5px;
+  line-height: 1.5;
+  color: var(--faint);
+  white-space: nowrap;
+}
+
+.sign {
+  align-content: center;
+  gap: 6px;
+  background:
+    radial-gradient(circle at 50% 0%, var(--brand-50), transparent 70%),
+    var(--surface) !important;
+}
+
+.sign b {
+  font-size: 13px;
+}
+
+.home {
+  align-content: center;
+  gap: 5px;
+  background: linear-gradient(160deg, #6d8fbf, #2c3e63 60%, #1b2843) !important;
+}
+
+.home span {
+  font-size: 11px;
+  color: #fff;
+}
+
+.home .mk svg {
+  border-radius: 13px;
+  box-shadow: 0 6px 14px -6px rgba(0, 0, 0, 0.55);
+}
+
+.notice {
+  padding: var(--s2);
+}
+
+.notice__card {
+  inline-size: 100%;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: 0 4px 14px -8px rgba(23, 34, 56, 0.35);
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.notice__top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--faint);
+}
+
+.notice__badge {
+  display: grid;
+  place-items: center;
+  inline-size: 18px;
+  block-size: 18px;
+  border-radius: 50%;
+  background: var(--brand-700);
+}
+
+.notice__card b {
+  display: block;
+  font-size: 11.5px;
+}
+
+/* ---- The sizes ---- */
+
+.sizes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--s5);
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: var(--s4) var(--s5);
+  border-radius: var(--r-md);
+  background: var(--sunk);
+  border: 1px solid var(--line);
+}
+
+.sizes figure {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  margin: 0;
+}
+
+.sizes figcaption {
+  font-size: 11px;
+  color: var(--faint);
+}
+
+.sizes .on-dark {
+  display: grid;
+  place-items: center;
+  inline-size: 56px;
+  block-size: 56px;
+  border-radius: 12px;
+  background: var(--brand-900);
+}
+
+.mk {
+  display: inline-grid;
+  line-height: 0;
+}
+
+.mk svg {
+  overflow: visible;
+}
+
+/* ---- The end ---- */
+
+.end {
+  margin-block: var(--s8) var(--s12);
+  padding: var(--s8);
+  border-radius: var(--r-lg);
+  background: linear-gradient(150deg, var(--brand-700), var(--brand-900));
+  color: #eef3fa;
+}
+
+.end h2 {
+  margin: 0 0 var(--s2);
+  font-size: var(--t-lg);
+}
+
+.end p {
+  max-inline-size: 75ch;
+  margin: var(--s2) 0 0;
+  color: #c9d6ea;
+}
+
+.end b {
+  color: #fff;
+}
+
+.end code {
+  font-family: var(--font-en);
+  font-size: var(--t-sm);
+  color: #e0c48f;
+}
+
+/* The sheet: the six at a glance, for a picture. */
+body.is-sheet .top,
+body.is-sheet .bar,
+body.is-sheet .idea,
+body.is-sheet .end {
+  display: none;
+}
+
+.sheet {
+  display: none;
+}
+
+body.is-sheet .sheet {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 28px;
+  padding: 40px 44px 36px;
+}
+
+.sheet figure {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  margin: 0;
+}
+
+.sheet figcaption {
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.sheet figcaption small {
+  display: block;
+  font-family: var(--font-en);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--faint);
+  text-align: center;
+}
+
+@media (max-width: 900px) {
+  .idea {
+    grid-template-columns: minmax(0, 1fr);
+    padding: var(--s5);
+    gap: var(--s5);
+  }
+
+  .stage {
+    inline-size: min(300px, 100%);
+    justify-self: center;
+  }
+
+  .places {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .facts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .bar__now {
+    inline-size: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .idea {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <p class="top__eyebrow">OptiTime · LOGO</p>
+    <h1 class="top__title">شعار يخبر الوقت: خمس أفكار للاختيار</h1>
+    <p class="top__intro">
+      طلبت شعارًا خارجًا عن المألوف، يبني على فكرة شعار صفحة الدخول الذي يخبر الوقت الحقيقي.
+      هذه خمس أفكار، والشعار الحالي معها للمقارنة. كلها حيّة: كل واحد منها يخبرك بالوقت الآن،
+      وتستطيع أن تسرّع اليوم أو تختار ساعة لترى كيف يتغير نهارًا وليلًا، وكيف يبدو حين ينتظر النظام.
+    </p>
+    <ul class="tests">
+      <li><b>يخبر الوقت الحقيقي</b>كما يفعل شعار صفحة الدخول.</li>
+      <li><b>ليس ساعة عادية</b>ولا يشبه أيقونات التطبيقات المألوفة.</li>
+      <li><b>يُقرأ في 16 بكسل</b>في تبويب المتصفح، ويعمل بلون واحد في شارة الإشعار.</li>
+      <li><b>من ألوان النظام</b>الأزرق الأكاديمي والذهبي، بلا أبعاد ثلاثية.</li>
+      <li><b>حركته هادئة</b>وتتغير حين ينتظر النظام شيئًا.</li>
+    </ul>
+  </header>
+
+  <div class="bar" role="group" aria-label="الوقت الذي تخبر به الشعارات">
+    <div class="bar__now">
+      <small id="when">الوقت الآن</small>
+      <span class="bar__clock" id="clock">--:--:--</span>
+    </div>
+    <div class="seg" role="group" aria-label="مرور الوقت">
+      <button type="button" data-mode="real" aria-pressed="true">الوقت الحقيقي</button>
+      <button type="button" data-mode="lapse" aria-pressed="false">يوم في دقيقة</button>
+    </div>
+    <label class="hour">اختر ساعة
+      <input id="hour" type="range" min="0" max="1439" step="5" value="600">
+    </label>
+    <button type="button" class="flip" id="busy" aria-pressed="false">حين ينتظر النظام</button>
+    <button type="button" class="flip" id="night" aria-pressed="false">صفحة ليلية</button>
+  </div>
+
+  <main id="ideas"></main>
+
+  <section class="end">
+    <h2>رأيي، وكيف تختار</h2>
+    <p id="verdict"></p>
+    <p>
+      اكتب لي رقم الشعار الذي اخترته، أو ما تريد تغييره فيه، فأضعه مكان الساعة في كل مكان:
+      صفحة الدخول، ورأس القائمة، وتبويب المتصفح الذي يخبر الوقت، وأيقونات التطبيق والإشعارات.
+    </p>
+    <p>
+      وفي هذا المجلد أيضًا مجلد <code dir="ltr">marks</code>، وفيه كل شعار رسمًا (SVG) بثلاث صور: كاملًا، ومبسّطًا
+      للأحجام الصغيرة، وبلون واحد؛ ومجلد <code dir="ltr">previews</code> وفيه صورة كل شعار؛ والملف
+      <code dir="ltr">logos.png</code> وفيه الستة معًا.
+    </p>
+  </section>
+</div>
+<div class="sheet" id="sheet"></div>
+
+<script>
+/* ===================================================================
+   The marks. Each draws itself into an <svg> once and returns how it
+   moves: update(time, state), called on every frame.
+   time:  { h, m, s, day (minutes since midnight), hourDeg, minuteDeg,
+            secondDeg, weekday (0 Sunday … 6 Saturday), date }
+   state: { busy, busyT (seconds since the waiting began) }
+   options: { tile (its blue square), small (for 16–32 px), mono (one colour) }
+   =================================================================== */
+
+const NS = 'http://www.w3.org/2000/svg'
+const INK = '#ffffff'
+const GOLD = '#dcc08d'
+const DEEP = '#1f3d6c'
+let uid = 0
+
+function make(name, attrs, parent) {
+  const node = document.createElementNS(NS, name)
+  for (const key in attrs) node.setAttribute(key, attrs[key])
+  if (parent) parent.appendChild(node)
+  return node
+}
+
+const rad = (deg) => (deg * Math.PI) / 180
+const f = (n) => Math.round(n * 100) / 100
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v))
+/** A point r from the centre, at a turn measured clockwise from the top. */
+const at = (cx, cy, r, deg) => [cx + r * Math.sin(rad(deg)), cy - r * Math.cos(rad(deg))]
+/** 1 in daylight, 0 at night, fading over an hour around six. */
+const dayLight = (day) => clamp(Math.min(day - 360, 1080 - day) / 50 + 0.5, 0, 1)
+
+function mix(from, to, k) {
+  const a = from.match(/\w\w/g).map((x) => parseInt(x, 16))
+  const b = to.match(/\w\w/g).map((x) => parseInt(x, 16))
+  return '#' + a.map((x, i) => Math.round(x + (b[i] - x) * k).toString(16).padStart(2, '0')).join('')
+}
+
+function tile(svg, size, radius, o) {
+  if (!o.tile) return
+  const id = `tile${++uid}`
+  const defs = make('defs', {}, svg)
+  const grad = make('linearGradient', { id, x1: 0.2, y1: 0, x2: 0.8, y2: 1 }, defs)
+  make('stop', { offset: 0, 'stop-color': '#2a4f8a' }, grad)
+  make('stop', { offset: 1, 'stop-color': '#152843' }, grad)
+  const shine = make('radialGradient', { id: `${id}s`, cx: 0.25, cy: 0.12, r: 0.8 }, defs)
+  make('stop', { offset: 0, 'stop-color': '#ffffff', 'stop-opacity': 0.16 }, shine)
+  make('stop', { offset: 0.6, 'stop-color': '#ffffff', 'stop-opacity': 0 }, shine)
+  make('rect', { width: size, height: size, rx: radius, fill: `url(#${id})` }, svg)
+  make('rect', { width: size, height: size, rx: radius, fill: `url(#${id}s)` }, svg)
+}
+
+function glowOf(svg, color) {
+  const id = `glow${++uid}`
+  const defs = make('defs', {}, svg)
+  const grad = make('radialGradient', { id }, defs)
+  make('stop', { offset: 0, 'stop-color': color, 'stop-opacity': 0.75 }, grad)
+  make('stop', { offset: 1, 'stop-color': color, 'stop-opacity': 0 }, grad)
+  return `url(#${id})`
+}
+
+/** A cell of a ring: from a0 to a1 degrees, between two radii. */
+function sector(cx, cy, rin, rout, a0, a1) {
+  const [x0, y0] = at(cx, cy, rout, a0)
+  const [x1, y1] = at(cx, cy, rout, a1)
+  const [x2, y2] = at(cx, cy, rin, a1)
+  const [x3, y3] = at(cx, cy, rin, a0)
+  const large = a1 - a0 > 180 ? 1 : 0
+  return `M${f(x0)} ${f(y0)}A${rout} ${rout} 0 ${large} 1 ${f(x1)} ${f(y1)}L${f(x2)} ${f(y2)}A${rin} ${rin} 0 ${large} 0 ${f(x3)} ${f(y3)}Z`
+}
+
+/** The moon tonight: its age in days since the new moon. */
+function moonAge(date) {
+  const month = 29.530588853
+  const days = (date.getTime() - Date.UTC(2000, 0, 6, 18, 14)) / 86400000
+  return ((days % month) + month) % month
+}
+
+/** The lit part of the moon as it is seen from Damascus: lit on the right while it grows. */
+function moonLit(cx, cy, r, age) {
+  const phase = age / 29.530588853
+  const lit = (1 - Math.cos(phase * 2 * Math.PI)) / 2
+  const growing = phase < 0.5
+  const rx = Math.abs(1 - 2 * lit) * r
+  const outer = growing ? 1 : 0
+  const inner = growing === lit < 0.5 ? 0 : 1
+  return `M${f(cx)} ${f(cy - r)}A${r} ${r} 0 0 ${outer} ${f(cx)} ${f(cy + r)}A${f(rx)} ${r} 0 0 ${inner} ${f(cx)} ${f(cy - r)}Z`
+}
+
+const IDEAS = [
+  /* ------------------------------------------------------------- 0 */
+  {
+    key: 'clock',
+    name: 'الساعة',
+    latin: 'The clock · the current mark',
+    portrait: '2026-12-08T10:08:00',
+    current: true,
+    pitch: 'الشعار الذي على صفحة الدخول اليوم: ساعة تخبر الوقت، ونقطة ذهبية تعدّ الثواني.',
+    facts: {
+      story: 'ساعة حائط بسيطة على مربع أزرق، واضحة من أول نظرة. صارت مع هذا التحديث في كل مكان من النظام: صفحة الدخول، ورأس القائمة، وتبويب المتصفح، وأيقونات التطبيق.',
+      reads: 'عقربا الساعات والدقائق كما في أي ساعة.',
+      light: 'لا يتغير بين النهار والليل.',
+      waits: 'يدور العقربان بسرعة.',
+      for: 'يُفهم فورًا، ويُقرأ في 16 بكسل.',
+      against: 'مألوف: أيقونة ساعة تشبه آلاف التطبيقات، ولا شيء فيه يخص الجامعة أو الجدول.',
+    },
+    build(svg, o) {
+      svg.setAttribute('viewBox', '0 0 48 48')
+      tile(svg, 48, 14.4, o)
+      const g = make('g', { fill: 'none', stroke: INK, 'stroke-linecap': 'round' }, svg)
+      make('circle', { cx: 24, cy: 24, r: 15.5, fill: o.tile ? 'rgba(255,255,255,0.12)' : 'none', 'stroke-width': o.small ? 2.6 : 2.2 }, g)
+      for (let h = 1; h <= 12; h++) {
+        if (o.small && h % 3) continue
+        make('line', { x1: 24, y1: 11.5, x2: 24, y2: h % 3 ? 12.6 : 13.8, 'stroke-width': o.small ? 1.6 : 1, opacity: 0.6, transform: `rotate(${h * 30} 24 24)` }, g)
+      }
+      const hour = make('line', { x1: 24, y1: 25.5, x2: 24, y2: 17.2, 'stroke-width': o.small ? 3.4 : 2.8 }, g)
+      const minute = make('line', { x1: 24, y1: 26, x2: 24, y2: 14.4, 'stroke-width': o.small ? 2.8 : 2.2 }, g)
+      make('circle', { cx: 24, cy: 24, r: 1.5, fill: INK, stroke: 'none' }, g)
+      const second = make('circle', { cx: 24, cy: 5, r: o.small ? 2.4 : 1.9, fill: o.mono ? INK : GOLD, stroke: 'none' }, g)
+      return (t, st) => {
+        const spin = st.busy ? st.busyT : 0
+        hour.setAttribute('transform', `rotate(${f(t.hourDeg + spin * 100)} 24 24)`)
+        minute.setAttribute('transform', `rotate(${f(t.minuteDeg + spin * 327)} 24 24)`)
+        second.setAttribute('transform', `rotate(${f(o.small ? 0 : t.secondDeg)} 24 24)`)
+      }
+    },
+  },
+
+  /* ------------------------------------------------------------- 1 */
+  {
+    key: 'astrolabe',
+    name: 'الأسطرلاب',
+    latin: 'The astrolabe',
+    portrait: '2026-12-08T10:08:00',
+    pitch: 'أداة العرب الأسطورية لقراءة الوقت من السماء، تدور شبكته مع يومك الحقيقي.',
+    facts: {
+      story: 'الأسطرلاب أشهر أدوات الفلك عند العرب: به عُرف الوقت ليلًا ونهارًا من الشمس والنجوم. يعلو جسمَه المستدير «الكرسي» و«العروة» التي يُعلَّق منها، وعلى وجهه «العنكبوت»: شبكة مخرّمة تحمل النجوم وتدور. ومن صانعيه في حلب في القرن العاشر مريم الأسطرلابية. وفي اسمه نفسه جرس الأسطورة.',
+      reads: 'الشمس الذهبية على العنكبوت تقف حيث الشمس في السماء: يسارًا عند الشروق، وفي الأعلى ظهرًا، ويمينًا عند الغروب، وفي الأسفل منتصف الليل. و«المسطرة» تشير إلى الدقائق.',
+      light: 'نهارًا تتوهج الشمس، وليلًا تخبو وتلمع رؤوس النجوم على العنكبوت.',
+      waits: 'يدور العنكبوت وتدور المسطرة، كفلكيٍّ يحسب.',
+      for: 'لا شعار يشبهه: صورته دائرة يعلوها كرسي، تُعرف حتى في 16 بكسل، وتصل الجامعة بتراث علمي عربي.',
+      against: 'أغنى من غيره بالتفاصيل، فيُبسَّط في الأحجام الصغيرة، وقد يُظن فيها ساعة إيقاف؛ والوقت فيه يُقرأ بعد أن يُعرف معناه.',
+    },
+    build(svg, o) {
+      svg.setAttribute('viewBox', '0 0 64 64')
+      tile(svg, 64, 18, o)
+      const cx = 32
+      const cy = 35
+      const R = 18.5
+      const gold = o.mono ? INK : GOLD
+      const root = make('g', { fill: 'none', stroke: INK, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, svg)
+      // The ring it hangs by, and its throne.
+      make('circle', { cx, cy: 8.3, r: 2.3, 'stroke-width': o.small ? 2.4 : 1.6 }, root)
+      make('path', { d: 'M25.2 18.8C25.2 14.6 29 13.4 32 10.7C35 13.4 38.8 14.6 38.8 18.8Z', fill: INK, stroke: 'none' }, root)
+      if (!o.small && !o.mono) make('circle', { cx, cy: 15.6, r: 1.15, fill: DEEP, stroke: 'none' }, root)
+      // Its body and the hours of the day round its rim.
+      make('circle', { cx, cy, r: R, fill: o.tile ? 'rgba(255,255,255,0.08)' : 'none', 'stroke-width': o.small ? 3.4 : 2.4 }, root)
+      if (!o.small) {
+        const ticks = make('g', { 'stroke-width': 0.9 }, root)
+        for (let i = 0; i < 24; i++) {
+          const [x1, y1] = at(cx, cy, R - 1.7, i * 15)
+          const [x2, y2] = at(cx, cy, R - (i % 6 ? 3 : 4.4), i * 15)
+          make('line', { x1: f(x1), y1: f(y1), x2: f(x2), y2: f(y2), opacity: i % 6 ? 0.38 : 0.8 }, ticks)
+        }
+      }
+      // The rete: it turns once a day, the sun on it where the sun is.
+      const rete = make('g', {}, root)
+      const stars = []
+      if (!o.small) {
+        make('circle', { cx, cy: cy - 4.4, r: 8.6, 'stroke-width': 1.5, opacity: 0.92 }, rete)
+        make('path', { d: `M${cx - 13.4} ${cy + 3.6}Q${cx} ${cy + 11.2} ${cx + 13.4} ${cy + 3.6}`, 'stroke-width': 1.3, opacity: 0.85 }, rete)
+        for (const [r, a] of [[14.1, 124], [11.8, 180], [14.1, 236]]) {
+          const tip = at(cx, cy, r, a)
+          const base = at(cx, cy, r - 3.4, a)
+          const px = Math.cos(rad(a)) * 1.25
+          const py = Math.sin(rad(a)) * 1.25
+          make('path', { d: `M${f(base[0] + px)} ${f(base[1] + py)}L${f(tip[0])} ${f(tip[1])}L${f(base[0] - px)} ${f(base[1] - py)}Z`, fill: INK, stroke: 'none', opacity: 0.85 }, rete)
+          stars.push(make('circle', { cx: f(tip[0]), cy: f(tip[1]), r: 1.05, fill: gold, stroke: 'none' }, rete))
+        }
+      }
+      const [sx, sy] = at(cx, cy, 13, 0)
+      const rays = make('g', { stroke: gold, 'stroke-width': 0.9 }, rete)
+      if (!o.small) {
+        for (let i = 0; i < 8; i++) {
+          const [x1, y1] = at(sx, sy, 3.7, i * 45)
+          const [x2, y2] = at(sx, sy, 4.9, i * 45)
+          make('line', { x1: f(x1), y1: f(y1), x2: f(x2), y2: f(y2) }, rays)
+        }
+      }
+      const sun = make('circle', { cx: sx, cy: f(sy), r: o.small ? 3.6 : 2.7, fill: gold, stroke: 'none' }, rete)
+      // The rule: the minutes.
+      const rule = make('g', {}, root)
+      const w = o.small ? 2 : 1.35
+      make('path', { d: `M${cx} ${cy - (R - 2.2)}L${cx + w} ${cy}L${cx} ${cy + R - 8}L${cx - w} ${cy}Z`, fill: INK, stroke: 'none' }, rule)
+      if (!o.small) make('circle', { cx, cy: cy - (R - 4.8), r: 0.95, fill: gold, stroke: 'none' }, rule)
+      make('circle', { cx, cy, r: o.small ? 2.6 : 2, fill: INK, stroke: 'none' }, root)
+      if (!o.small && !o.mono) make('circle', { cx, cy, r: 0.8, fill: DEEP, stroke: 'none' }, root)
+      return (t, st) => {
+        const day = t.day + (st.busy ? st.busyT * 600 : 0)
+        rete.setAttribute('transform', `rotate(${f(((day - 720) / 1440) * 360)} ${cx} ${cy})`)
+        rule.setAttribute('transform', `rotate(${f(t.minuteDeg + (st.busy ? st.busyT * 300 : 0))} ${cx} ${cy})`)
+        const light = dayLight(((day % 1440) + 1440) % 1440)
+        sun.setAttribute('opacity', f(0.42 + 0.58 * light))
+        rays.setAttribute('opacity', f(light))
+        stars.forEach((star, i) => star.setAttribute('opacity', f(0.55 + 0.45 * (1 - light) * (0.72 + 0.28 * Math.sin(t.s * 1.3 + i * 1.7)))))
+      }
+    },
+  },
+
+  /* ------------------------------------------------------------- 2 */
+  {
+    key: 'octagram',
+    name: 'النجمة الثمانية',
+    latin: 'The eight-pointed star',
+    portrait: '2026-12-08T10:00:00',
+    pitch: 'نجمة من مربعين تدور مع الدقائق، وحين ينتظر النظام ينفكّ مربعاها ويدوران كالمشكال.',
+    facts: {
+      story: 'النجمة الثمانية من مربعين متراكبين زخرفةٌ تزيّن مباني دمشق وحلب والأندلس، وهي في الهندسة الإسلامية صورة للنظام والتوازن، وهما ما يصنعه النظام بالجدول. هنا تدور النجمة كاملة مع الدقائق، وتمشي خرزة على الخاتم حولها مع الساعات.',
+      reads: 'رأس النجمة ذو الجوهرة الذهبية يشير إلى الدقائق، والخرزة البيضاء على الخاتم إلى الساعة، بين اثنتي عشرة نقطة.',
+      light: 'لا يتغير بين النهار والليل.',
+      waits: 'ينفكّ المربعان ويدوران في اتجاهين متعاكسين، فتتوالد النجوم كالمشكال، ثم يلتقيان نجمةً من جديد.',
+      for: 'هندسي وهادئ وجميل في كل حجم؛ في 16 بكسل نجمة واضحة لا تشبه أيقونة ساعة.',
+      against: 'لا يُقرأ وقتًا من النظرة الأولى؛ والنجمة الثمانية زخرفة شائعة، فتفرّده في دورانها وانفكاكها أكثر من صورتها.',
+    },
+    build(svg, o) {
+      svg.setAttribute('viewBox', '0 0 64 64')
+      tile(svg, 64, 18, o)
+      const c = 32
+      const d = o.small ? 22 : 18.2
+      const gold = o.mono ? INK : GOLD
+      const root = make('g', { 'stroke-linejoin': 'round' }, svg)
+      if (!o.small) {
+        make('circle', { cx: c, cy: c, r: 26.6, fill: 'none', stroke: INK, 'stroke-width': 0.9, opacity: 0.3 }, root)
+        for (let i = 0; i < 12; i++) {
+          const [x, y] = at(c, c, 26.6, i * 30)
+          make('circle', { cx: f(x), cy: f(y), r: i % 3 ? 0.7 : 1.2, fill: INK, opacity: i % 3 ? 0.45 : 0.85 }, root)
+        }
+      }
+      const square = (fill, stroke) => make('polygon', { fill, stroke, 'stroke-width': o.small ? 0 : 1.9 }, root)
+      const back = square(o.small ? gold : 'rgba(220,192,141,0.12)', gold)
+      const front = square(o.small ? INK : 'rgba(255,255,255,0.1)', INK)
+      const gem = make('circle', { r: o.small ? 0 : 2.7, fill: gold, stroke: o.mono ? 'none' : DEEP, 'stroke-width': 0.8 }, root)
+      const bead = make('circle', { r: o.small ? 0 : 2.2, fill: INK }, root)
+      make('circle', { cx: c, cy: c, r: o.small ? 4.2 : 3.4, fill: o.small ? DEEP : gold }, root)
+      if (!o.small) make('circle', { cx: c, cy: c, r: 1.3, fill: DEEP }, root)
+      const corners = (a) => [0, 90, 180, 270].map((k) => at(c, c, d, a + k).map(f).join(',')).join(' ')
+      return (t, st) => {
+        // At rest the squares lock into the star; waiting, they part and turn against each other.
+        const apart = st.busy ? st.busyT * 150 : 0
+        front.setAttribute('points', corners(t.minuteDeg + apart))
+        back.setAttribute('points', corners(t.minuteDeg + 45 - apart))
+        const [gx, gy] = at(c, c, d, t.minuteDeg + apart)
+        gem.setAttribute('cx', f(gx))
+        gem.setAttribute('cy', f(gy))
+        const [bx, by] = at(c, c, 26.6, t.hourDeg)
+        bead.setAttribute('cx', f(bx))
+        bead.setAttribute('cy', f(by))
+      }
+    },
+  },
+
+  /* ------------------------------------------------------------- 3 */
+  {
+    key: 'sundial',
+    name: 'المزولة',
+    latin: 'The sundial',
+    portrait: '2026-12-08T15:20:00',
+    pitch: 'أقدم ساعة عرفها الإنسان: الظلّ عقربها، والشمس شمس يومك الحقيقية.',
+    facts: {
+      story: 'المزولة تخبر الوقت بظلّ يرميه «الشاخص» حين تطلع عليه الشمس، وصمّم ابن الشاطر مزولته الشهيرة للجامع الأموي في دمشق في القرن الرابع عشر. هنا تمشي الشمس في قوس السماء بحسب ساعتك، ويدور الظل على خطوط الساعات: يطول صباحًا ومساءً، ويقصر ظهرًا.',
+      reads: 'يقع الظل على خطوط الساعات من السادسة صباحًا إلى السادسة مساءً، والشمس فوقه حيث هي من قوسها.',
+      light: 'ليلًا تغيب الشمس ويطلع القمر في طوره الحقيقي الليلة، هلالًا كان أو بدرًا، ويخفت الظل وتظهر النجوم.',
+      waits: 'تسرع الشمس في قوسها فيدور الظل، كأن يومًا كاملًا يمرّ في ثوانٍ.',
+      for: 'حيٌّ كالسماء نفسها، لا يبدو مرتين بالشكل نفسه؛ والضوء والظل معنى واضح للوقت.',
+      against: 'يقرأ الساعات تقريبًا لا الدقائق؛ وفي الأحجام الصغيرة يصير دائرة وظلًّا ونقطة.',
+    },
+    build(svg, o) {
+      svg.setAttribute('viewBox', '0 0 64 64')
+      tile(svg, 64, 18, o)
+      const cx = 32
+      const cy = 37
+      const R = o.small ? 18.5 : 16.4
+      const track = o.small ? 23 : 22
+      const gold = o.mono ? INK : GOLD
+      const root = make('g', { 'stroke-linecap': 'round' }, svg)
+      const stars = []
+      if (!o.small && !o.mono) {
+        for (const [x, y, r] of [[12.5, 12.5, 0.8], [51, 10.5, 1], [45.5, 21.5, 0.6], [18.5, 22.5, 0.6], [8.5, 31, 0.7], [56, 30, 0.6]]) {
+          stars.push(make('circle', { cx: x, cy: y, r, fill: INK }, root))
+        }
+      }
+      if (!o.small) make('path', { d: `M${cx - track} ${cy}A${track} ${track} 0 0 1 ${cx + track} ${cy}`, fill: 'none', stroke: INK, 'stroke-width': 1.1, opacity: 0.3, 'stroke-dasharray': '0.1 2.6' }, root)
+      const plate = make('circle', { cx, cy, r: R, stroke: o.mono ? INK : 'none', 'stroke-width': o.mono ? 2.4 : 0 }, root)
+      const lines = make('g', { 'stroke-width': 0.9 }, root)
+      if (!o.small) {
+        for (let h = 6; h <= 18; h++) {
+          const a = 180 + (h - 12) * 15
+          const [x1, y1] = at(cx, cy, h % 3 ? 12.4 : 10.2, a)
+          const [x2, y2] = at(cx, cy, R - 1.8, a)
+          make('line', { x1: f(x1), y1: f(y1), x2: f(x2), y2: f(y2) }, lines)
+        }
+      }
+      const shadow = make('path', {}, root)
+      const foot = make('circle', { cx, cy, r: o.small ? 2.2 : 1.7 }, root)
+      const glow = make('circle', { r: 8, fill: glowOf(svg, o.mono ? INK : '#f3d9a4') }, root)
+      const sun = make('circle', { r: o.small ? 4.6 : 3.6, fill: gold }, root)
+      const moon = make('g', {}, root)
+      make('circle', { r: o.small ? 4 : 3.3, fill: INK, 'fill-opacity': 0.22, stroke: INK, 'stroke-opacity': 0.55, 'stroke-width': 0.6 }, moon)
+      const lit = make('path', { fill: o.mono ? INK : '#f2ebda' }, moon)
+      let litFor = ''
+      return (t, st) => {
+        const day = (((t.day + (st.busy ? st.busyT * 300 : 0)) % 1440) + 1440) % 1440
+        const light = dayLight(day)
+        const up = day >= 360 && day < 1080
+        const sky = up ? ((day - 360) / 720) * 180 - 90 : (((day + 360) % 1440) / 720) * 180 - 90
+        const [bx, by] = at(cx, cy, track, sky)
+        plate.setAttribute('fill', o.mono ? 'none' : mix('#22385e', '#f3ead8', light))
+        lines.setAttribute('stroke', mix('#ffffff', '#1b3359', o.mono ? 0 : light))
+        lines.setAttribute('opacity', f(0.32 + 0.3 * light))
+        foot.setAttribute('fill', o.mono ? INK : mix('#ffffff', '#1b3359', light))
+        // The shadow falls away from the light, long when the light is low.
+        const away = sky + 180
+        const len = Math.min((o.small ? 9.5 : 6.6) + (o.small ? 6 : 8.6) * Math.abs(Math.sin(rad(sky))), R - 1)
+        const [tx, ty] = at(cx, cy, len, away)
+        const w = o.small ? 2.8 : 1.9
+        const px = Math.cos(rad(away)) * w
+        const py = Math.sin(rad(away)) * w
+        shadow.setAttribute('d', `M${f(cx + px)} ${f(cy + py)}L${f(tx)} ${f(ty)}L${f(cx - px)} ${f(cy - py)}Z`)
+        shadow.setAttribute('fill', o.mono ? INK : mix('#ffffff', '#0f2140', light))
+        shadow.setAttribute('opacity', f(o.mono ? 0.9 : 0.2 + 0.5 * light))
+        sun.setAttribute('cx', f(bx))
+        sun.setAttribute('cy', f(by))
+        glow.setAttribute('cx', f(bx))
+        glow.setAttribute('cy', f(by))
+        sun.setAttribute('opacity', f(light))
+        glow.setAttribute('opacity', f(light * 0.8))
+        moon.setAttribute('transform', `translate(${f(bx)} ${f(by)})`)
+        moon.setAttribute('opacity', f(1 - light))
+        const tonight = t.date.toDateString()
+        if (tonight !== litFor) {
+          lit.setAttribute('d', moonLit(0, 0, o.small ? 4 : 3.3, moonAge(t.date)))
+          litFor = tonight
+        }
+        stars.forEach((star, i) => star.setAttribute('opacity', f((1 - light) * (0.55 + 0.4 * Math.sin(t.s * 1.1 + i * 2.3)))))
+      }
+    },
+  },
+
+  /* ------------------------------------------------------------- 4 */
+  {
+    key: 'orrery',
+    name: 'المدار',
+    latin: 'The orrery',
+    portrait: '2026-12-08T10:08:00',
+    pitch: 'ساعة بلا عقارب: كوكب في فلك الساعات، وقمر في فلك الدقائق، حول شمس.',
+    facts: {
+      story: 'قرأ فلكيو الحضارة الإسلامية كالبتّاني والطوسي الوقت من حركة الأجرام، وآلة الأفلاك تُري كل جرم يدور في فلكه. هنا تصير الساعة نظامًا شمسيًا صغيرًا: كل شيء يدور، ولا شيء يشير.',
+      reads: 'الكوكب ذو الحلقة على الفلك الكبير هو الساعة، والقمر على الفلك الصغير هو الدقائق، ومذنّب ذهبي على الطرف يعدّ الثواني.',
+      light: 'تتوهج الشمس في القلب نهارًا، وتهدأ ليلًا.',
+      waits: 'تتسارع الأفلاك كأن الزمن يُعرض مسرّعًا.',
+      for: 'هادئ ومهيب، ويُقرأ كالساعة لمن عرف سرّه.',
+      against: 'الأفلاك والذرّات صورة شائعة في شعارات التقنية، فهو أقل تفرّدًا من غيره.',
+    },
+    build(svg, o) {
+      svg.setAttribute('viewBox', '0 0 64 64')
+      tile(svg, 64, 18, o)
+      const c = 32
+      const gold = o.mono ? INK : GOLD
+      const root = make('g', {}, svg)
+      const r1 = o.small ? 10.5 : 11.5
+      const r2 = o.small ? 20 : 20.5
+      const glow = make('circle', { cx: c, cy: c, r: o.small ? 9 : 10.5, fill: glowOf(svg, o.mono ? INK : '#f3d9a4') }, root)
+      if (!o.small) {
+        for (let i = 0; i < 12; i++) {
+          const [x, y] = at(c, c, 27.6, i * 30)
+          make('circle', { cx: f(x), cy: f(y), r: i % 3 ? 0.7 : 1.15, fill: INK, opacity: i % 3 ? 0.45 : 0.85 }, root)
+        }
+      }
+      for (const r of [r1, r2]) make('circle', { cx: c, cy: c, r, fill: 'none', stroke: INK, 'stroke-width': o.small ? 1.8 : 1, opacity: o.small ? 0.45 : 0.3 }, root)
+      const trail = o.small ? null : make('path', { fill: 'none', stroke: INK, 'stroke-width': 1.7, 'stroke-linecap': 'round', opacity: 0.32 }, root)
+      make('circle', { cx: c, cy: c, r: o.small ? 5.4 : 4.4, fill: gold }, root)
+      const moon = make('circle', { r: o.small ? 3 : 2.3, fill: INK }, root)
+      const planet = make('g', {}, root)
+      if (!o.small) make('ellipse', { rx: 6.3, ry: 1.8, fill: 'none', stroke: gold, 'stroke-width': 1.05, transform: 'rotate(-24)' }, planet)
+      make('circle', { r: o.small ? 4.6 : 3.6, fill: INK }, planet)
+      const comet = o.small ? null : make('circle', { r: 1.05, fill: gold }, root)
+      return (t, st) => {
+        const hA = t.hourDeg + (st.busy ? st.busyT * 90 : 0)
+        const mA = t.minuteDeg + (st.busy ? st.busyT * 540 : 0)
+        const [px, py] = at(c, c, r2, hA)
+        planet.setAttribute('transform', `translate(${f(px)} ${f(py)})`)
+        const [mx, my] = at(c, c, r1, mA)
+        moon.setAttribute('cx', f(mx))
+        moon.setAttribute('cy', f(my))
+        if (trail) {
+          const [sx, sy] = at(c, c, r1, mA - 40)
+          trail.setAttribute('d', `M${f(sx)} ${f(sy)}A${r1} ${r1} 0 0 1 ${f(mx)} ${f(my)}`)
+        }
+        if (comet) {
+          const [kx, ky] = at(c, c, 25, t.secondDeg)
+          comet.setAttribute('cx', f(kx))
+          comet.setAttribute('cy', f(ky))
+        }
+        glow.setAttribute('opacity', f(0.3 + 0.55 * dayLight(t.day)))
+      }
+    },
+  },
+
+  /* ------------------------------------------------------------- 5 */
+  {
+    key: 'week-wheel',
+    name: 'دولاب الأسبوع',
+    latin: 'The week wheel',
+    portrait: '2026-12-08T10:24:00',
+    pitch: 'وجه الساعة هو اليوم الدراسي نفسه، وحلقاته أيام الأسبوع: شعار هو جدول حيّ.',
+    facts: {
+      story: 'اليوم الدراسي من الثامنة صباحًا إلى الثامنة مساءً اثنتا عشرة ساعة، بعدد ساعات وجه الساعة تمامًا. فصار كل قطاع من الوجه ساعة تدريس، وكل حلقة يومًا من الأحد في القلب إلى الخميس على الطرف. فكرة لا تصلح إلا لنظام جداول: الساعة هنا ليست أداة تقيس الوقت، بل جدول يملؤه.',
+      reads: 'القطاع الذهبي هو الساعة الحالية في حلقة اليوم، يمتلئ مع دقائقها، والعقرب الصغير في القلب يشير إليه. ما مضى من الأسبوع مضاء وما بقي باهت: يفرغ الشعار صباح الأحد، ويمتلئ مساء الخميس.',
+      light: 'قبل الثامنة لا يضيء من يومك شيء، وبعد الثامنة مساءً تكتمل حلقته، وفي العطلة يبقى الأسبوع كله مضاءً.',
+      waits: 'تضيء الخانات واحدة بعد أخرى، كأن المولّد يضع المحاضرات في الجدول.',
+      for: 'يخص النظام وحده، ويشرح عمله بصورته، ولحركة الانتظار فيه معنى حقيقي.',
+      against: 'كثير الخانات؛ وفي 16 بكسل يُختصر إلى حلقة واحدة هي يومك.',
+    },
+    build(svg, o) {
+      svg.setAttribute('viewBox', '0 0 64 64')
+      tile(svg, 64, 18, o)
+      const c = 32
+      const gold = o.mono ? INK : GOLD
+      const root = make('g', {}, svg)
+      const rings = o.small ? [[13.5, 26.5]] : [0, 1, 2, 3, 4].map((k) => [8.4 + k * 3.85, 8.4 + k * 3.85 + 3.05])
+      const gap = o.small ? 3.4 : 2.2
+      const cells = []
+      rings.forEach(([rin, rout], k) => {
+        for (let p = 0; p < 12; p++) {
+          const a0 = p * 30 + gap
+          const a1 = (p + 1) * 30 - gap
+          cells.push({ k, p, rin, rout, a0, a1, node: make('path', { d: sector(c, c, rin, rout, a0, a1) }, root) })
+        }
+      })
+      const filling = make('path', { fill: gold }, root)
+      const hand = make('line', { x1: c, y1: c, x2: c, y2: c - (o.small ? 10 : 6.6), stroke: INK, 'stroke-width': o.small ? 3.2 : 1.9, 'stroke-linecap': 'round' }, root)
+      make('circle', { cx: c, cy: c, r: o.small ? 3 : 2, fill: gold }, root)
+      const flashes = new Map()
+      let lastFlash = 0
+      const shades = o.mono ? { done: 0.9, ahead: 0.28 } : { done: 0.56, ahead: 0.13 }
+      return (t, st) => {
+        const today = t.weekday
+        const weekend = today > 4
+        const now = performance.now()
+        if (st.busy && now - lastFlash > 70) {
+          flashes.set(Math.floor(Math.random() * cells.length), now)
+          lastFlash = now
+        }
+        let current = null
+        for (const [index, cell] of cells.entries()) {
+          const ring = o.small ? today : cell.k
+          const hour = cell.p < 8 ? cell.p + 12 : cell.p
+          let state = 'ahead'
+          if (weekend || ring < today || (ring === today && hour < t.h)) state = 'done'
+          else if (ring === today && hour === t.h) state = 'now'
+          if (state === 'now') current = cell
+          const lit = flashes.get(index)
+          const age = lit ? now - lit : Infinity
+          if (age < 700) {
+            cell.node.setAttribute('fill', gold)
+            cell.node.setAttribute('opacity', f(1 - (age / 700) * 0.6))
+          } else {
+            if (lit) flashes.delete(index)
+            cell.node.setAttribute('fill', state === 'now' ? gold : INK)
+            cell.node.setAttribute('opacity', state === 'now' ? 0.4 : state === 'done' ? shades.done : shades.ahead)
+          }
+        }
+        if (current && !st.busy) {
+          const into = (t.m + t.s / 60) / 60
+          filling.setAttribute('d', sector(c, c, current.rin, current.rout, current.a0, current.a0 + Math.max(0.5, (current.a1 - current.a0) * into)))
+          filling.setAttribute('opacity', 1)
+        } else filling.setAttribute('opacity', 0)
+        hand.setAttribute('transform', `rotate(${f(t.hourDeg)} ${c} ${c})`)
+      }
+    },
+  },
+]
+
+/* ===================================================================
+   Time, and the marks moving with it
+   =================================================================== */
+
+const state = { mode: 'real', from: 0, started: 0, fixed: 0, busy: false, busySince: 0 }
+const marks = []
+
+function timeAt(date) {
+  const h = date.getHours()
+  const m = date.getMinutes()
+  const s = date.getSeconds() + date.getMilliseconds() / 1000
+  return {
+    date,
+    h,
+    m,
+    s,
+    day: h * 60 + m + s / 60,
+    hourDeg: (h % 12) * 30 + m / 2 + s / 120,
+    minuteDeg: m * 6 + s / 10,
+    secondDeg: s * 6,
+    weekday: date.getDay(),
+  }
+}
+
+function currentDate() {
+  if (state.mode === 'lapse') return new Date(state.from + (performance.now() - state.started) * 1440)
+  if (state.mode === 'fixed') return new Date(state.fixed)
+  return new Date()
+}
+
+function draw(idea, options, size) {
+  const svg = make('svg', { width: size, height: size, role: 'img', 'aria-label': idea.name })
+  const update = idea.build(svg, options)
+  return { svg, update }
+}
+
+function mount(holder, idea, options, size) {
+  const { svg, update } = draw(idea, options, size)
+  holder.appendChild(svg)
+  const mark = { update, seen: true, holder }
+  marks.push(mark)
+  return mark
+}
+
+function frame() {
+  const t = timeAt(currentDate())
+  const st = { busy: state.busy, busyT: (performance.now() - state.busySince) / 1000 }
+  for (const mark of marks) if (mark.seen) mark.update(t, st)
+  const hh = String(t.h).padStart(2, '0')
+  const mm = String(t.m).padStart(2, '0')
+  const ss = String(Math.floor(t.s)).padStart(2, '0')
+  document.getElementById('clock').textContent = `${hh}:${mm}:${ss}`
+  requestAnimationFrame(frame)
+}
+
+/* ===================================================================
+   The page: each idea, where it will be, and its sizes
+   =================================================================== */
+
+const WORDS = {
+  story: 'الحكاية',
+  reads: 'كيف يُقرأ الوقت',
+  light: 'نهارًا وليلًا',
+  waits: 'حين ينتظر النظام',
+  for: 'له',
+  against: 'عليه',
+}
+
+function element(tag, className, html) {
+  const node = document.createElement(tag)
+  if (className) node.className = className
+  if (html !== undefined) node.innerHTML = html
+  return node
+}
+
+function ideaCard(idea, index) {
+  const card = element('section', `idea${idea.current ? ' is-current' : ''}`)
+  card.id = idea.key
+  const stage = element('div', 'stage')
+  mount(stage, idea, { tile: true }, 216)
+  card.appendChild(stage)
+
+  const words = element('div', '')
+  words.appendChild(element('div', 'idea__head', `
+    <span class="idea__no">${index}</span>
+    <div>
+      <h2 class="idea__name">${idea.name}<span class="idea__latin">${idea.latin}</span></h2>
+      <p class="idea__pitch">${idea.pitch}</p>
+    </div>`))
+  const facts = element('dl', 'facts')
+  for (const key of Object.keys(WORDS)) {
+    const look = { story: 'is-wide', waits: 'is-wide', for: 'is-for', against: 'is-against' }[key] || ''
+    facts.appendChild(element('div', look, `<dt>${WORDS[key]}</dt><dd>${idea.facts[key]}</dd>`))
+  }
+  words.appendChild(facts)
+  card.appendChild(words)
+
+  const places = element('div', 'places')
+  const tab = element('figure', 'place', '<div class="tabs"><div class="tabs__tab"><span class="mk"></span><span>خريطة المتطلبات | OptiTime</span></div></div><figcaption>تبويب المتصفح</figcaption>')
+  mount(tab.querySelector('.mk'), idea, { tile: true, small: true }, 16)
+  const side = element('figure', 'place', '<div class="side"><div class="side__head"><span class="mk"></span><div><b>OptiTime</b><small>موظف الشؤون الأكاديمية</small></div></div></div><figcaption>رأس القائمة</figcaption>')
+  mount(side.querySelector('.mk'), idea, { tile: true }, 40)
+  const sign = element('figure', 'place', '<div class="sign"><span class="mk"></span><b>OptiTime</b></div><figcaption>صفحة الدخول</figcaption>')
+  mount(sign.querySelector('.mk'), idea, { tile: true }, 56)
+  const home = element('figure', 'place', '<div class="home"><span class="mk"></span><span>OptiTime</span></div><figcaption>شاشة الهاتف</figcaption>')
+  mount(home.querySelector('.mk'), idea, { tile: true }, 48)
+  const notice = element('figure', 'place', '<div class="notice"><div class="notice__card"><div class="notice__top"><span class="notice__badge"><span class="mk"></span></span><span>OptiTime · الآن</span></div><b>نُشر جدول الفصل</b>جدولك الأسبوعي جاهز.</div></div><figcaption>إشعار على الهاتف</figcaption>')
+  mount(notice.querySelector('.mk'), idea, { mono: true, small: true }, 12)
+  for (const one of [tab, side, sign, home, notice]) places.appendChild(one)
+  card.appendChild(places)
+
+  const sizes = element('div', 'sizes')
+  for (const size of [16, 24, 32, 48, 64, 96]) {
+    const one = element('figure', '', `<span class="mk"></span><figcaption>${size}px</figcaption>`)
+    mount(one.querySelector('.mk'), idea, { tile: true, small: size <= 32 }, size)
+    sizes.appendChild(one)
+  }
+  const mono = element('figure', '', '<span class="on-dark"><span class="mk"></span></span><figcaption>بلون واحد</figcaption>')
+  mount(mono.querySelector('.mk'), idea, { mono: true }, 36)
+  sizes.appendChild(mono)
+  card.appendChild(sizes)
+  return card
+}
+
+function sheet() {
+  const holder = document.getElementById('sheet')
+  IDEAS.forEach((idea, index) => {
+    const one = element('figure', '', `<span class="mk"></span><figcaption>${index} · ${idea.name}<small>${idea.latin.split(' · ')[0]}</small></figcaption>`)
+    mount(one.querySelector('.mk'), idea, { tile: true }, 132)
+    holder.appendChild(one)
+  })
+}
+
+/** A mark drawn once at a time, as text: for the files in marks/. */
+window.exportMark = (key, options, iso) => {
+  const idea = IDEAS.find((one) => one.key === key)
+  const { svg, update } = draw(idea, options, 512)
+  svg.setAttribute('xmlns', NS)
+  svg.removeAttribute('width')
+  svg.removeAttribute('height')
+  update(timeAt(new Date(iso || idea.portrait)), { busy: false, busyT: 0 })
+  return new XMLSerializer().serializeToString(svg)
+}
+window.IDEAS = IDEAS
+
+/* ===================================================================
+   Start
+   =================================================================== */
+
+const params = new URLSearchParams(location.search)
+const ideas = document.getElementById('ideas')
+IDEAS.forEach((idea, index) => ideas.appendChild(ideaCard(idea, index)))
+sheet()
+document.getElementById('verdict').innerHTML = [
+  '<b>أختار الأسطرلاب.</b> هو الأسطوري حقًا بين الخمسة: أداة عربية لقراءة الوقت من السماء، لا يحمل صورتها شعار آخر،',
+  'وتُعرف من بعيد بالكرسي الذي يعلو دائرتها حتى في تبويب المتصفح. وشمسه تقف حيث الشمس في السماء الآن، فيعيش مع يومك كله.',
+  'وإن أردت ما يخص النظام وحده، فدولاب الأسبوع: صورته جدول يمتلئ، وانتظاره المولّد وهو يضع المحاضرات.',
+].join(' ')
+
+if (params.has('sheet')) document.body.classList.add('is-sheet')
+if (params.has('night')) document.body.classList.add('night')
+if (params.has('at')) {
+  state.mode = 'fixed'
+  state.fixed = new Date(params.get('at')).getTime()
+}
+
+// Cards come in as they are reached; marks out of sight rest.
+const watcher = new IntersectionObserver((entries) => {
+  for (const entry of entries) {
+    if (entry.isIntersecting) entry.target.classList.add('is-in')
+    for (const mark of marks) if (entry.target.contains(mark.holder)) mark.seen = entry.isIntersecting
+  }
+}, { rootMargin: '120px' })
+document.querySelectorAll('.idea').forEach((card) => watcher.observe(card))
+
+// The controls.
+const modeButtons = document.querySelectorAll('[data-mode]')
+function setMode(mode) {
+  if (mode === 'lapse') {
+    state.from = currentDate().getTime()
+    state.started = performance.now()
+  }
+  state.mode = mode
+  modeButtons.forEach((one) => one.setAttribute('aria-pressed', String(one.dataset.mode === mode)))
+  document.getElementById('when').textContent = mode === 'real' ? 'الوقت الآن' : mode === 'lapse' ? 'يوم كامل في دقيقة' : 'ساعة اخترتها'
+}
+modeButtons.forEach((one) => one.addEventListener('click', () => setMode(one.dataset.mode)))
+document.getElementById('hour').addEventListener('input', (event) => {
+  const day = new Date()
+  day.setHours(0, Number(event.target.value), 0, 0)
+  state.fixed = day.getTime()
+  setMode('fixed')
+})
+document.getElementById('busy').addEventListener('click', (event) => {
+  state.busy = !state.busy
+  state.busySince = performance.now()
+  event.currentTarget.setAttribute('aria-pressed', String(state.busy))
+})
+document.getElementById('night').addEventListener('click', (event) => {
+  const night = document.body.classList.toggle('night')
+  event.currentTarget.setAttribute('aria-pressed', String(night))
+})
+
+requestAnimationFrame(frame)
+</script>
+</body>
+</html>
