@@ -1,26 +1,27 @@
 import { storeToRefs } from 'pinia'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useFresh } from '@/api/useFresh'
+import { useList } from '@/api/useList'
 import { useOrganizationStore } from '@/features/organization/model/stores/organization.store'
+import { useUnitsStore } from '@/features/organization/model/stores/units.store'
+import { roleName } from '@/features/roles/lib/roleIdentity'
+import { useSearchHandoff } from '@/features/search/lib/searchHandoff'
+import { usersService } from '@/features/users/api/users.service'
 import {
+  PROFILE_ROLES,
   buildDepartmentIndex,
   decorateUser,
-  directoryTotals,
-  filterUsers,
   mapUser,
 } from '@/features/users/lib/userDirectory'
-import { useUsersStore } from '@/features/users/model/stores/users.store'
 import { useAuthStore } from '@/store/auth.store'
-import { useSearchHandoff } from '@/features/search/lib/searchHandoff'
+
+const NO_TOTALS = { all: 0, staff: 0, instructors: 0, students: 0, active: 0, never: 0 }
 
 export function useUsersManagementPage() {
-  const store = useUsersStore()
   const organization = useOrganizationStore()
   const authStore = useAuthStore()
   const { t, te, locale } = useI18n()
-  const { users, roles, assignableRoles, initialized, loading, loadError } = storeToRefs(store)
-  const { faculties } = storeToRefs(organization)
-  store.ensureInitialized()
 
   const can = {
     create: computed(() => authStore.hasPermission('users.create')),
@@ -28,63 +29,27 @@ export function useUsersManagementPage() {
     delete: computed(() => authStore.hasPermission('users.delete')),
   }
 
-  const departmentIndex = computed(() => buildDepartmentIndex(faculties.value, locale.value))
-
-  /** Every account, decorated once for the list, the editor and the dialogs. */
-  const views = computed(() => {
-    const context = {
-      locale: locale.value,
-      t,
-      te,
-      currentUserId: authStore.user?.id ?? '',
-      departmentIndex: departmentIndex.value,
-    }
-    return users.value.map((row) => decorateUser(mapUser(row, departmentIndex.value), context))
-  })
+  /* ---- One page of accounts -------------------------------------------------- */
 
   const search = ref('')
   // A result chosen in the top bar's search lands here with the same words.
   useSearchHandoff(search)
-  const scope = ref('staff') // all | staff | instructor | student
-  const status = ref('all') // all | active | inactive | never
+  const scope = ref('staff')
+  const status = ref('all')
   const roleFilter = ref('')
   const sort = ref('name')
+  // Another kind of account opens in other roles.
+  watch(scope, () => (roleFilter.value = ''), { flush: 'sync' })
 
-  const visible = computed(() =>
-    filterUsers(views.value, {
-      query: search.value,
-      scope: scope.value,
-      status: status.value,
-      role: roleFilter.value,
-      sort: sort.value,
-    }),
+  const list = useList(
+    '/admin/users',
+    { q: search, scope, status, role: roleFilter, sort },
+    { storageKey: 'users' },
   )
-
-  const totals = computed(() => directoryTotals(views.value))
   const filtered = computed(
     () => search.value.trim() !== '' || status.value !== 'all' || Boolean(roleFilter.value),
   )
-
-  /** Roles present in the current scope, for the role filter. */
-  const roleFilterOptions = computed(() => {
-    const counts = new Map()
-    for (const view of views.value) {
-      if (scope.value === 'staff' && view.hasProfile) continue
-      if (
-        (scope.value === 'instructor' || scope.value === 'student') &&
-        view.roleCode !== scope.value
-      )
-        continue
-      const entry = counts.get(view.roleCode) ?? {
-        code: view.roleCode,
-        label: view.roleName,
-        count: 0,
-      }
-      entry.count += 1
-      counts.set(view.roleCode, entry)
-    }
-    return [...counts.values()].sort((a, b) => b.count - a.count)
-  })
+  const totals = computed(() => list.data.value?.totals ?? NO_TOTALS)
 
   function clearFilters() {
     search.value = ''
@@ -92,18 +57,64 @@ export function useUsersManagementPage() {
     roleFilter.value = ''
   }
 
+  /* ---- What the rows and the editor name ------------------------------------- */
+
+  // The structure supplies the faculty and department names beside each account.
+  const { faculties } = storeToRefs(organization)
+  organization.ensureInitialized()
+  const departmentIndex = computed(() => buildDepartmentIndex(faculties.value, locale.value))
+
+  // The administrative units, for the account editor's field and each row's
+  // office; left out for someone who cannot read them.
+  const unitsStore = useUnitsStore()
+  const { units } = storeToRefs(unitsStore)
+  if (authStore.hasPermission('administrative_units.view')) unitsStore.ensureInitialized()
+  const unitIndex = computed(() => new Map(units.value.map((row) => [row.id, row])))
+
+  const { data: roleRows, reload: reloadRoles } = useFresh('/admin/roles')
+  const roles = computed(() => (Array.isArray(roleRows.value) ? roleRows.value : []))
+  /** Roles an account can be given here; the rest are set on their own pages. */
+  const assignableRoles = computed(() =>
+    roles.value.filter((role) => !PROFILE_ROLES.includes(role.code)),
+  )
+  /** The roles held in the kind of account shown, for the role filter. */
+  const roleFilterOptions = computed(() =>
+    (list.data.value?.roles ?? []).map((role) => ({
+      code: role.code,
+      count: role.count,
+      label: roleName(role, { t, te, locale: locale.value }),
+    })),
+  )
+
+  function viewOf(row) {
+    return decorateUser(mapUser(row, departmentIndex.value), {
+      locale: locale.value,
+      t,
+      te,
+      currentUserId: authStore.user?.id ?? '',
+      departmentIndex: departmentIndex.value,
+      unitIndex: unitIndex.value,
+    })
+  }
+  const views = computed(() => list.rows.value.map(viewOf))
+
+  /** One account as it stands now, for a dialog whose row may be out of date. */
+  async function freshView(id) {
+    return viewOf(await usersService.getUser(id))
+  }
+
+  function refresh() {
+    reloadRoles()
+    return list.reload()
+  }
+
   return {
-    initialized,
-    loading,
-    loadError,
-    refresh: store.refresh,
-    users,
-    roles,
-    assignableRoles,
-    faculties,
+    can,
+    list,
     views,
-    visible,
     totals,
+    refresh,
+    freshView,
     search,
     scope,
     status,
@@ -112,6 +123,9 @@ export function useUsersManagementPage() {
     sort,
     filtered,
     clearFilters,
-    can,
+    roles,
+    assignableRoles,
+    faculties,
+    units,
   }
 }

@@ -1,42 +1,22 @@
 import { defineStore } from 'pinia'
-import { ref } from 'vue'
+import { shallowRef } from 'vue'
+import { useShelf } from '@/api/useShelf'
 import { rolesService } from '@/features/roles/api/roles.service'
 import { useAuthStore } from '@/store/auth.store'
 
 export const useRolesStore = defineStore('roles', () => {
   const authStore = useAuthStore()
-  const roles = ref([])
-  const permissionRecords = ref([])
-  const initialized = ref(false)
-  const loading = ref(false)
-  const loadError = ref(false)
-  let loadPromise = null
+  const roles = shallowRef([])
+  const permissionRecords = shallowRef([])
 
-  async function refresh() {
-    loading.value = true
-    loadError.value = false
-    try {
-      const [rolesPayload, permissionsPayload] = await Promise.all([
-        rolesService.getRoles(),
-        rolesService.getPermissionsCatalog(),
-      ])
-      roles.value = rolesPayload
-      permissionRecords.value = permissionsPayload
-      initialized.value = true
-      return true
-    } catch {
-      loadError.value = true
-      return false
-    } finally {
-      loading.value = false
-    }
-  }
-
-  function ensureInitialized() {
-    if (initialized.value) return Promise.resolve(true)
-    if (!loadPromise) loadPromise = refresh().finally(() => (loadPromise = null))
-    return loadPromise
-  }
+  const { initialized, loading, loadError, refresh, ensureInitialized } = useShelf(
+    (get) => Promise.all([rolesService.getRoles(get), rolesService.getPermissionsCatalog(get)]),
+    ([roleRows, permissionRows]) => {
+      roles.value = roleRows
+      permissionRecords.value = permissionRows
+    },
+    [[], []],
+  )
 
   function permissionIds(codes) {
     const wanted = new Set(codes)

@@ -10,8 +10,19 @@ import {
 } from '@/features/auth/model/schemas/forgot-password.schema'
 import { useAuthStore } from '@/store/auth.store'
 
+const KEY = 'pages.forgotPassword'
 const RESEND_COOLDOWN_SECONDS = 30
+const SCHEMAS = {
+  email: createForgotPasswordEmailSchema,
+  code: createForgotPasswordCodeSchema,
+  reset: createForgotPasswordResetSchema,
+}
 
+/**
+ * A forgotten password, in three steps with an address each: the e-mail a code
+ * is sent to, the code, the new password. The server judges the code only with
+ * the new password, so one it refuses leads back to its own step.
+ */
 export function useForgotPasswordFlow(stepRef) {
   const router = useRouter()
   const route = useRoute()
@@ -25,282 +36,151 @@ export function useForgotPasswordFlow(stepRef) {
     password: '',
     confirmPassword: '',
   })
+  const errors = reactive({ email: '', code: '', password: '', confirmPassword: '', form: '' })
 
-  const errors = reactive({
-    email: '',
-    code: '',
-    password: '',
-    confirmPassword: '',
-    form: '',
-  })
-
-  const focusedField = ref('')
-  const showPassword = ref(false)
-  const showConfirmPassword = ref(false)
-  const loadingMode = ref('')
+  /** '' | 'send' | 'resend' */
+  const busy = ref('')
   const codeSentAt = ref(authStore.passwordRecovery.codeSentAt || 0)
-  const nowTimestamp = ref(Date.now())
-  let timerId = null
+  const now = ref(Date.now())
+  let ticker = null
 
-  const isLoading = computed(() => Boolean(loadingMode.value))
-  const isResendDisabled = computed(() => remainingResendSeconds.value > 0 || isLoading.value)
-  const remainingResendSeconds = computed(() => {
-    if (!codeSentAt.value) return 0
-    const elapsedSeconds = Math.floor((nowTimestamp.value - codeSentAt.value) / 1000)
-    return Math.max(0, RESEND_COOLDOWN_SECONDS - elapsedSeconds)
-  })
-  const redirectTarget = computed(() => {
-    const redirect = route.query.redirect
-    return typeof redirect === 'string' && redirect.startsWith('/') && redirect !== '/login'
-      ? redirect
-      : '/dashboard'
-  })
-  const redirectQuery = computed(() =>
-    redirectTarget.value !== '/dashboard' ? { redirect: redirectTarget.value } : {},
+  const isLoading = computed(() => Boolean(busy.value))
+  const resendIn = computed(() =>
+    codeSentAt.value
+      ? Math.max(0, RESEND_COOLDOWN_SECONDS - Math.floor((now.value - codeSentAt.value) / 1000))
+      : 0,
   )
 
-  function startCountdownTicker() {
-    if (typeof window === 'undefined') return
-    if (timerId) return
-    timerId = window.setInterval(() => {
-      nowTimestamp.value = Date.now()
-    }, 1000)
+  /** Where the person was going when they were asked to sign in. */
+  const query = computed(() => {
+    const to = route.query.redirect
+    return typeof to === 'string' && to.startsWith('/') && to !== '/login' ? { redirect: to } : {}
+  })
+  const goTo = (name, way = 'push') => router[way]({ name, query: query.value })
+
+  function wrongNow() {
+    const result = SCHEMAS[unref(stepRef)](t).safeParse(form)
+    return result.success ? {} : result.error.flatten().fieldErrors
   }
 
-  function stopCountdownTicker() {
-    if (typeof window === 'undefined') return
-    if (!timerId) return
-    window.clearInterval(timerId)
-    timerId = null
+  function validate() {
+    const wrong = wrongNow()
+    for (const field of Object.keys(errors)) errors[field] = wrong[field]?.[0] ?? ''
+    return !Object.keys(wrong).length
   }
 
-  function setFocusedField(field) {
-    focusedField.value = field
-  }
-
-  function clearFocusedField() {
-    focusedField.value = ''
-  }
-
-  function togglePassword() {
-    showPassword.value = !showPassword.value
-  }
-
-  function toggleConfirmPassword() {
-    showConfirmPassword.value = !showConfirmPassword.value
-  }
-
-  function clearErrors() {
-    errors.email = ''
-    errors.code = ''
-    errors.password = ''
-    errors.confirmPassword = ''
-    errors.form = ''
-  }
-
-  function validateEmailStep() {
-    const result = createForgotPasswordEmailSchema(t).safeParse({ email: form.email })
-    errors.email = ''
-    if (result.success) return true
-    errors.email = result.error.flatten().fieldErrors.email?.[0] ?? ''
-    return false
-  }
-
-  function validateCodeStep() {
-    const result = createForgotPasswordCodeSchema(t).safeParse({ code: form.code })
-    errors.code = ''
-    if (result.success) return true
-    errors.code = result.error.flatten().fieldErrors.code?.[0] ?? ''
-    return false
-  }
-
-  function validateResetStep() {
-    const result = createForgotPasswordResetSchema(t).safeParse({
-      code: form.code,
-      password: form.password,
-      confirmPassword: form.confirmPassword,
-    })
-    errors.code = ''
-    errors.password = ''
-    errors.confirmPassword = ''
-    if (result.success) return true
-    const fieldErrors = result.error.flatten().fieldErrors
-    errors.code = fieldErrors.code?.[0] ?? ''
-    errors.password = fieldErrors.password?.[0] ?? ''
-    errors.confirmPassword = fieldErrors.confirmPassword?.[0] ?? ''
-    return false
-  }
-
-  function validateCurrentStep() {
-    const step = unref(stepRef)
-    if (step === 'email') return validateEmailStep()
-    if (step === 'code') return validateCodeStep()
-    return validateResetStep()
-  }
-
-  function validateField(field) {
-    if (field === 'email') return validateEmailStep()
-    if (field === 'code') return validateCodeStep()
-    return validateResetStep()
+  /** On leaving a field: what was written in it, not that it is still empty. */
+  function checkWritten(field) {
+    if (form[field]) errors[field] = wrongNow()[field]?.[0] ?? ''
   }
 
   async function ensureStepAccess() {
     const step = unref(stepRef)
-    const hasEmail = Boolean(authStore.passwordRecovery.email)
-    const hasCode = Boolean(authStore.passwordRecovery.code)
-
-    if (step === 'email') return true
-    if (step === 'code' && !hasEmail) {
-      await router.replace({ name: 'forgot-password-email', query: redirectQuery.value })
-      return false
+    if (step === 'email') return
+    if (!authStore.passwordRecovery.email) await goTo('forgot-password-email', 'replace')
+    else if (step === 'reset' && !authStore.passwordRecovery.code) {
+      await goTo('forgot-password-code', 'replace')
     }
-    if (step === 'reset' && (!hasEmail || !hasCode)) {
-      await router.replace({
-        name: hasEmail ? 'forgot-password-code' : 'forgot-password-email',
-        query: redirectQuery.value,
-      })
-      return false
-    }
-    return true
   }
 
-  function applyApiErrors(error) {
+  /** What went wrong is said in the form itself, per field where it belongs to one. */
+  async function showFailure(error) {
+    const reset = unref(stepRef) === 'reset'
     const resolved = resolveAuthError(error, t, {
       context: 'recovery',
-      fallbackKey:
-        unref(stepRef) === 'reset'
-          ? 'pages.forgotPassword.errors.resetFailed'
-          : 'pages.forgotPassword.errors.generic',
+      fallbackKey: reset ? `${KEY}.errors.resetFailed` : `${KEY}.errors.generic`,
     })
-
     errors.email = resolved.fields.email ?? ''
     errors.code = resolved.fields.otp ?? ''
     errors.password = resolved.fields.password ?? ''
     errors.confirmPassword = resolved.fields.password_confirmation ?? ''
-    errors.form = resolved.form
+    const beside = errors.email || errors.code || errors.password || errors.confirmPassword
+    errors.form = beside ? '' : resolved.form
+    if (reset && errors.code) {
+      form.code = ''
+      await goTo('forgot-password-code', 'replace')
+    }
   }
 
-  async function submitCurrentStep() {
-    const step = unref(stepRef)
-    clearErrors()
-    if (!validateCurrentStep()) return false
-
-    loadingMode.value = step
+  async function submitStep() {
+    if (isLoading.value || !validate()) return
+    busy.value = 'send'
     try {
+      const step = unref(stepRef)
       if (step === 'email') {
         await authStore.requestPasswordReset(form.email)
-        codeSentAt.value = authStore.passwordRecovery.codeSentAt || Date.now()
-        nowTimestamp.value = Date.now()
-        toast.success(t('pages.forgotPassword.toasts.codeSent'))
-        await router.push({ name: 'forgot-password-code', query: redirectQuery.value })
-        return true
-      }
-
-      if (step === 'code') {
+        codeSentAt.value = authStore.passwordRecovery.codeSentAt
+        await goTo('forgot-password-code')
+      } else if (step === 'code') {
         authStore.savePasswordResetCode(form.code)
-        toast.success(t('pages.forgotPassword.toasts.codeSaved'))
-        await router.push({ name: 'forgot-password-reset', query: redirectQuery.value })
-        return true
+        await goTo('forgot-password-reset')
+      } else {
+        await authStore.resetPassword({ code: form.code, password: form.password })
+        toast.success(t(`${KEY}.toasts.passwordResetSuccess`))
+        await goTo('login')
       }
-
-      await authStore.resetPassword({ code: form.code, password: form.password })
-      toast.success(t('pages.forgotPassword.toasts.passwordResetSuccess'))
-      await router.push({ name: 'login', query: redirectQuery.value })
-      return true
     } catch (error) {
-      // Shown inline by the form (and per field); no toast, which could also be empty.
-      applyApiErrors(error)
-      return false
+      await showFailure(error)
     } finally {
-      loadingMode.value = ''
+      busy.value = ''
     }
   }
 
   async function resendCode() {
-    if (isResendDisabled.value) return false
-
-    clearErrors()
-    loadingMode.value = 'resend'
+    if (resendIn.value || isLoading.value) return
+    busy.value = 'resend'
+    errors.code = ''
+    errors.form = ''
     try {
       await authStore.resendPasswordResetCode()
-      codeSentAt.value = authStore.passwordRecovery.codeSentAt || Date.now()
-      nowTimestamp.value = Date.now()
-      toast.success(t('pages.forgotPassword.toasts.codeResent'))
-      return true
+      codeSentAt.value = authStore.passwordRecovery.codeSentAt
+      toast.success(t(`${KEY}.toasts.codeResent`))
     } catch (error) {
-      // Shown inline by the form (and per field); no toast, which could also be empty.
-      applyApiErrors(error)
-      return false
+      await showFailure(error)
     } finally {
-      loadingMode.value = ''
+      busy.value = ''
     }
   }
 
   function goToLogin() {
     authStore.clearPasswordRecovery()
-    router.push({ name: 'login', query: redirectQuery.value })
+    goTo('login')
   }
 
-  function handleFieldBlur(field) {
-    clearFocusedField()
-    validateField(field)
+  // A field being put right stops being wrong.
+  for (const field of ['email', 'code', 'password', 'confirmPassword']) {
+    watch(
+      () => form[field],
+      () => {
+        if (form[field]) errors.form = ''
+        if (errors[field]) errors[field] = ''
+      },
+    )
   }
 
   watch(
-    () => form.email,
-    () => {
-      if (errors.email) validateEmailStep()
-      if (errors.form) errors.form = ''
-    },
-  )
-
-  watch(
-    remainingResendSeconds,
-    (seconds) => {
-      if (seconds > 0) {
-        startCountdownTicker()
-      } else {
-        stopCountdownTicker()
-      }
+    codeSentAt,
+    (sent) => {
+      window.clearInterval(ticker)
+      if (!sent) return
+      now.value = Date.now()
+      ticker = window.setInterval(() => {
+        now.value = Date.now()
+        if (!resendIn.value) window.clearInterval(ticker)
+      }, 1000)
     },
     { immediate: true },
   )
-
-  onUnmounted(() => {
-    stopCountdownTicker()
-  })
-
-  watch(
-    () => form.code,
-    () => {
-      if (errors.code) validateCodeStep()
-      if (errors.form) errors.form = ''
-    },
-  )
-
-  watch(
-    () => [form.password, form.confirmPassword],
-    () => {
-      if (errors.code || errors.password || errors.confirmPassword) validateResetStep()
-      if (errors.form) errors.form = ''
-    },
-  )
+  onUnmounted(() => window.clearInterval(ticker))
 
   return {
     form,
     errors,
-    focusedField,
-    showPassword,
-    showConfirmPassword,
     isLoading,
-    isResendDisabled,
-    remainingResendSeconds,
-    setFocusedField,
-    handleFieldBlur,
-    togglePassword,
-    toggleConfirmPassword,
+    resendIn,
+    checkWritten,
     ensureStepAccess,
-    submitCurrentStep,
+    submitStep,
     resendCode,
     goToLogin,
   }

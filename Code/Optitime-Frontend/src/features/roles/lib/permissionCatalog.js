@@ -8,31 +8,53 @@
  * Codes the backend adds later still appear, under "other", rather than vanish.
  */
 
-export const DOMAINS = [
+const DOMAINS = [
   {
     key: 'administration',
     icon: 'bi bi-shield-lock',
     color: '#5a43f0',
-    resources: ['dashboard', 'roles', 'users', 'audit_logs'],
+    resources: ['dashboard', 'calendar', 'roles', 'users', 'audit_logs'],
   },
   {
     key: 'system',
     icon: 'bi bi-cpu',
     color: '#0e7490',
-    resources: ['settings', 'system', 'system_backups', 'imports'],
+    resources: [
+      'settings',
+      'system',
+      'system_backups',
+      'imports',
+      'integrations',
+      'ai.settings',
+      'ai.usage',
+    ],
   },
   {
     key: 'academic',
     icon: 'bi bi-buildings',
     color: '#0891b2',
     resources: [
+      'campuses',
+      'buildings',
       'faculties',
       'departments',
+      'programs',
+      'administrative_units',
       'specializations',
+      // The teachers: their profile, and their degrees apart from it.
+      'instructors',
       'courses',
+      'grading_schemes',
+      'study_plans',
       'sections',
+      'academic_years',
       'semesters',
+      'semester_windows',
+      'priority_groups',
+      'holidays',
       'rooms',
+      // Viewing them is everyone's; uploading, editing and deleting are academic affairs'.
+      'regulations',
     ],
   },
   {
@@ -40,10 +62,17 @@ export const DOMAINS = [
     icon: 'bi bi-calendar2-week',
     color: '#7c3aed',
     resources: [
+      'offerings',
       'schedules',
+      'class_sessions',
+      'substitutions',
+      'teaching_load',
       'schedule',
       'schedule_settings',
       'resources',
+      'maintenance_logs',
+      'resource_requests',
+      'room_reservations',
       'coordinator_rooms',
       'coordinator_courses',
       'coordinator_sections',
@@ -51,10 +80,24 @@ export const DOMAINS = [
     ],
   },
   {
+    // A person's own leave, and their manager's decision on it.
+    key: 'staff',
+    icon: 'bi bi-airplane',
+    color: '#c2410c',
+    resources: ['hr', 'hr.leaves'],
+  },
+  {
     key: 'teaching',
     icon: 'bi bi-person-video3',
     color: '#059669',
-    resources: ['instructor.schedule', 'instructor.requests', 'instructor_availability'],
+    resources: [
+      'instructor.profile',
+      'instructor.schedule',
+      'instructor.requests',
+      'instructor.room_reports',
+      'instructor.resource_requests',
+      'instructor_availability',
+    ],
   },
   {
     key: 'students',
@@ -66,7 +109,7 @@ export const DOMAINS = [
     key: 'exams',
     icon: 'bi bi-journal-check',
     color: '#db2777',
-    resources: ['exam_sessions', 'exam_grades'],
+    resources: ['exam_sessions', 'exam_grades', 'assessment_components'],
   },
   { key: 'reports', icon: 'bi bi-graph-up-arrow', color: '#2563eb', resources: ['reports'] },
   {
@@ -81,35 +124,65 @@ const OTHER_DOMAIN = { key: 'other', icon: 'bi bi-three-dots', color: '#94a3b8',
 
 const RESOURCE_ICONS = {
   dashboard: 'bi bi-speedometer2',
+  calendar: 'bi bi-calendar3',
   roles: 'bi bi-person-badge',
   users: 'bi bi-people',
   audit_logs: 'bi bi-clock-history',
   system_backups: 'bi bi-cloud-arrow-down',
   settings: 'bi bi-sliders2',
+  'ai.settings': 'bi bi-stars',
+  'ai.usage': 'bi bi-graph-up-arrow',
+  'ai.knowledge': 'bi bi-book-half',
+  regulations: 'bi bi-journal-bookmark-fill',
   system: 'bi bi-heart-pulse',
   imports: 'bi bi-file-earmark-arrow-up',
+  integrations: 'bi bi-plug',
+  campuses: 'bi bi-geo-alt',
+  buildings: 'bi bi-building',
   faculties: 'bi bi-bank',
   departments: 'bi bi-diagram-2',
+  programs: 'bi bi-mortarboard',
+  administrative_units: 'bi bi-diagram-3',
   specializations: 'bi bi-bookmark-star',
+  instructors: 'bi bi-person-video3',
   courses: 'bi bi-journal-bookmark',
+  grading_schemes: 'bi bi-award',
+  study_plans: 'bi bi-journals',
   sections: 'bi bi-collection',
+  academic_years: 'bi bi-calendar2-week',
   semesters: 'bi bi-calendar-range',
+  semester_windows: 'bi bi-clock-history',
+  priority_groups: 'bi bi-sort-numeric-down',
+  holidays: 'bi bi-sun',
   rooms: 'bi bi-door-open',
+  offerings: 'bi bi-journal-arrow-up',
   schedules: 'bi bi-calendar2-week',
+  class_sessions: 'bi bi-calendar2-event',
+  substitutions: 'bi bi-person-arms-up',
+  teaching_load: 'bi bi-speedometer2',
+  hr: 'bi bi-airplane',
+  'hr.leaves': 'bi bi-calendar2-x',
   schedule: 'bi bi-stars',
   schedule_settings: 'bi bi-sliders',
-  resources: 'bi bi-box-seam',
+  resources: 'bi bi-projector',
+  maintenance_logs: 'bi bi-tools',
+  resource_requests: 'bi bi-box-seam',
+  room_reservations: 'bi bi-calendar2-check',
   coordinator_rooms: 'bi bi-door-closed',
   coordinator_courses: 'bi bi-journal-text',
   coordinator_sections: 'bi bi-grid-3x2-gap',
   lecture_requests: 'bi bi-envelope-paper',
+  'instructor.profile': 'bi bi-person-vcard',
   'instructor.schedule': 'bi bi-calendar-week',
   'instructor.requests': 'bi bi-send',
+  'instructor.room_reports': 'bi bi-exclamation-diamond',
+  'instructor.resource_requests': 'bi bi-box-seam',
   instructor_availability: 'bi bi-calendar2-heart',
   'student.schedule': 'bi bi-calendar3',
   'student.grades': 'bi bi-award',
   exam_sessions: 'bi bi-hourglass-split',
   exam_grades: 'bi bi-clipboard-data',
+  assessment_components: 'bi bi-sliders',
   reports: 'bi bi-bar-chart-line',
   profile: 'bi bi-person-circle',
   notifications: 'bi bi-bell',
@@ -120,13 +193,27 @@ const ACTION_ICONS = {
   create: 'bi bi-plus-lg',
   update: 'bi bi-pencil',
   delete: 'bi bi-trash3',
+  // Naming who leads a faculty, a department or a unit.
+  appoint: 'bi bi-person-badge',
+  // Equipment handed over and taken back, and the stock-takes of it.
+  lend: 'bi bi-person-check',
+  count: 'bi bi-clipboard-check',
   export: 'bi bi-download',
   publish: 'bi bi-send-check',
+  submit: 'bi bi-send',
+  review: 'bi bi-clipboard-check',
+  approve: 'bi bi-patch-check',
   generate: 'bi bi-stars',
   impersonate: 'bi bi-incognito',
   manage: 'bi bi-gear',
+  degrees: 'bi bi-mortarboard',
+  confirm: 'bi bi-patch-check',
   health: 'bi bi-heart-pulse',
   restore: 'bi bi-arrow-counterclockwise',
+  overview: 'bi bi-clipboard-data',
+  remind: 'bi bi-bell',
+  self: 'bi bi-person',
+  approve_team: 'bi bi-patch-check',
 }
 
 const ACTION_ORDER = [
@@ -134,13 +221,23 @@ const ACTION_ORDER = [
   'create',
   'update',
   'delete',
+  'appoint',
+  'lend',
+  'count',
+  'submit',
+  'review',
+  'approve',
   'publish',
   'generate',
   'export',
   'impersonate',
   'manage',
+  'degrees',
+  'confirm',
   'health',
   'restore',
+  'overview',
+  'remind',
 ]
 
 /**
@@ -149,7 +246,7 @@ const ACTION_ORDER = [
  */
 export const MANAGEMENT_CODES = ['roles.view', 'roles.update']
 
-export function splitCode(code) {
+function splitCode(code) {
   const at = code.lastIndexOf('.')
   return at < 0
     ? { resource: code, action: 'view' }
@@ -181,7 +278,13 @@ export function buildCatalog(records) {
     const { resource, action } = splitCode(code)
     if (!byResource.has(resource)) byResource.set(resource, [])
     // Sensitive permissions ask the holder to confirm who they are before use.
-    byResource.get(resource).push({ code, action, sensitive: Boolean(record.is_sensitive) })
+    byResource.get(resource).push({
+      code,
+      action,
+      sensitive: Boolean(record.is_sensitive),
+      // Its whole name, which says what it lets one do.
+      names: { ar: record.name_ar ?? '', en: record.name_en ?? '' },
+    })
   }
 
   const resources = new Map()

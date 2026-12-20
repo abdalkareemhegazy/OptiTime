@@ -6,17 +6,10 @@ import { apiErrorCode, apiFieldErrors, describeApiError } from '@/lib/apiErrors'
  * The API names what went wrong with a code (`AUTH_INVALID_CREDENTIALS`,
  * `AUTH_ACCOUNT_LOCKED`, `AUTH_OTP_EXPIRED`, …) and writes its field messages in
  * the language the request asked for, so this no longer guesses from English
- * sentences. A dropped connection and a demo-mode refusal have no status and
- * are named separately.
+ * sentences. A dropped connection has no status and is named separately.
  */
 
-/** Demo mode throws plain `{ code }` objects without an HTTP status. */
-const DEMO_CODES = {
-  INVALID_CREDENTIALS: 'apiErrors.AUTH_INVALID_CREDENTIALS',
-  RESET_NOT_ALLOWED: 'apiErrors.AUTH_OTP_INVALID',
-  WEAK_PASSWORD: 'apiErrors.GEN_VALIDATION_FAILED',
-  MISSING_EMAIL: 'pages.forgotPassword.errors.emailField',
-}
+const MISSING_EMAIL = 'pages.forgotPassword.errors.emailField'
 
 /**
  * @param {unknown} error   rejected value from the API client
@@ -28,8 +21,10 @@ export function resolveAuthError(error, t, options = {}) {
   const { fallbackKey = 'apiErrors.GEN_HTTP_ERROR' } = options
 
   if (!error?.status) {
-    const demoKey = DEMO_CODES[error?.code]
-    return { form: t(demoKey ?? 'apiErrors.NETWORK'), fields: {} }
+    return {
+      form: t(error?.code === 'MISSING_EMAIL' ? MISSING_EMAIL : 'apiErrors.NETWORK'),
+      fields: {},
+    }
   }
 
   const fields = apiFieldErrors(error)
