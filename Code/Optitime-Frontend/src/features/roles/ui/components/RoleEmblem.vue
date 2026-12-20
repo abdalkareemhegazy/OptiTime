@@ -125,8 +125,8 @@ defineProps({
 .emb__initials {
   position: relative;
   font-size: calc(var(--s) * 0.36);
-  font-weight: 800;
-  letter-spacing: -0.02em;
+  font-weight: 600;
+  letter-spacing: var(--ot-track-tight);
   line-height: 1;
 }
 

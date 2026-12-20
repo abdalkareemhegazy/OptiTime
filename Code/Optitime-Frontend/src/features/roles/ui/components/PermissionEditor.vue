@@ -152,20 +152,14 @@
                   }"
                   :aria-pressed="selected.has(item.code) ? 'true' : 'false'"
                   :disabled="readOnly || locked.has(item.code)"
-                  :title="
-                    locked.has(item.code)
-                      ? t(`${KEY}.locked`)
-                      : item.sensitive
-                        ? t(`${KEY}.sensitive`)
-                        : item.code
-                  "
+                  :title="titleOf(item)"
                   @click="toggle(item.code)"
                 >
                   <i
                     :class="locked.has(item.code) ? 'bi bi-lock-fill' : actionIcon(item.action)"
                     aria-hidden="true"
                   ></i>
-                  {{ actionName(item.action) }}
+                  {{ actionName(item.action, resource) }}
                   <i
                     v-if="item.sensitive"
                     class="bi bi-shield-exclamation pill__sensitive"
@@ -207,8 +201,15 @@ const props = defineProps({
 
 const emit = defineEmits(['update:modelValue'])
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const { domainName, domainHint, resourceName, resourceHint, actionName } = useCatalogLabels()
+
+/** What a permission lets one do, in its whole name; and why it cannot be switched off, or that it asks who one is. */
+function titleOf(item) {
+  if (props.locked.has(item.code)) return t(`${KEY}.locked`)
+  const name = item.names[locale.value === 'ar' ? 'ar' : 'en'] || item.code
+  return item.sensitive ? `${name} · ${t(`${KEY}.sensitive`)}` : name
+}
 const uid = Math.random().toString(36).slice(2, 8)
 
 const selected = computed(() => new Set(props.modelValue))
@@ -277,7 +278,7 @@ function matches(domain, resource) {
     domainName(domain.key),
     resourceName(resource),
     resourceHint(resource),
-    ...resource.actions.map((item) => actionName(item.action)),
+    ...resource.actions.map((item) => actionName(item.action, resource)),
     ...resource.codes,
   ].some((value) => value.toLowerCase().includes(query.value))
 }
@@ -414,7 +415,7 @@ function collapseAll() {
   background: transparent;
   font: inherit;
   font-size: var(--ot-t-sm);
-  font-weight: 700;
+  font-weight: 600;
   color: inherit;
   appearance: none;
   cursor: pointer;
@@ -447,8 +448,8 @@ function collapseAll() {
 }
 
 .pe__count strong {
-  font-size: 1.25rem;
-  font-weight: 800;
+  font-size: var(--ot-t-lg);
+  font-weight: 700;
   color: var(--role);
   font-variant-numeric: tabular-nums;
 }
@@ -496,7 +497,7 @@ function collapseAll() {
   background: transparent;
   font: inherit;
   font-size: var(--ot-t-xs);
-  font-weight: 700;
+  font-weight: 600;
   color: var(--ot-text-muted);
   cursor: pointer;
   transition:
@@ -541,19 +542,12 @@ function collapseAll() {
 
 .pd {
   border-top: 1px solid var(--ot-border-soft);
-  animation: pd-in 460ms var(--ot-ease-out) backwards;
+  animation: ot-settle 460ms var(--ot-ease-out) backwards;
   animation-delay: calc(var(--d) * 40ms);
 }
 
 .pd:first-child {
   border-top: none;
-}
-
-@keyframes pd-in {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
-  }
 }
 
 .pd__head {
@@ -614,7 +608,7 @@ function collapseAll() {
 
 .pd__name {
   font-size: var(--ot-t-sm);
-  font-weight: 800;
+  font-weight: 600;
   color: var(--ot-text);
 }
 
@@ -636,7 +630,7 @@ function collapseAll() {
 
 .pd__nums {
   font-size: var(--ot-t-xs);
-  font-weight: 800;
+  font-weight: 600;
   color: var(--ot-text-muted);
   font-variant-numeric: tabular-nums;
 }
@@ -705,7 +699,7 @@ function collapseAll() {
 
 .pr__name {
   font-size: var(--ot-t-sm);
-  font-weight: 700;
+  font-weight: 600;
   color: var(--ot-text);
 }
 
@@ -736,7 +730,7 @@ function collapseAll() {
   background: var(--ot-surface);
   font: inherit;
   font-size: var(--ot-t-xs);
-  font-weight: 700;
+  font-weight: 600;
   color: var(--ot-text-muted);
   white-space: nowrap;
   cursor: pointer;
@@ -859,7 +853,7 @@ function collapseAll() {
   border-radius: var(--ot-r-md);
   border: 1px dashed var(--ot-border-strong);
   font-size: var(--ot-t-sm);
-  font-weight: 700;
+  font-weight: 600;
   color: var(--ot-text-muted);
 }
 

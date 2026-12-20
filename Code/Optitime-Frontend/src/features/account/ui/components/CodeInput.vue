@@ -1,232 +1,178 @@
 <template>
-  <div class="code" :class="{ 'is-invalid': error, 'is-disabled': disabled }">
-    <label v-if="label" class="code__label" :for="`${inputId}-0`">{{ label }}</label>
-    <div class="code__cells" dir="ltr" @paste.prevent="onPaste">
-      <input
+  <div class="ot-field" :class="{ 'is-invalid': error }">
+    <div class="code" dir="ltr" :class="{ 'is-focused': focused, 'is-disabled': disabled }">
+      <span
         v-for="(digit, index) in digits"
-        :id="`${inputId}-${index}`"
         :key="index"
-        :ref="(el) => (cells[index] = el)"
         class="code__cell"
-        :class="{ 'is-filled': digit }"
-        :value="digit"
-        :disabled="disabled"
-        :aria-label="`${label} ${index + 1}`"
-        :aria-invalid="error ? 'true' : 'false'"
-        :autocomplete="index === 0 ? 'one-time-code' : 'off'"
-        inputmode="numeric"
-        maxlength="1"
+        :class="{ 'is-filled': digit, 'is-next': index === next }"
+        aria-hidden="true"
+        >{{ digit }}</span
+      >
+      <input
+        :id="inputId"
+        ref="el"
+        class="code__input"
         type="text"
-        @input="onInput(index, $event)"
-        @keydown="onKeydown(index, $event)"
-        @focus="$event.target.select()"
+        inputmode="numeric"
+        autocomplete="one-time-code"
+        spellcheck="false"
+        :value="model"
+        :disabled="disabled"
+        :aria-label="label"
+        :aria-invalid="error ? 'true' : undefined"
+        :aria-describedby="error ? `${inputId}-say` : undefined"
+        @input="write"
+        @focus="focused = true"
+        @blur="focused = false"
+        @select="toEnd"
       />
     </div>
-    <transition name="err">
-      <p v-if="error" class="code__error" role="alert">
-        <i class="bi bi-exclamation-circle-fill" aria-hidden="true"></i>
-        {{ error }}
-      </p>
-    </transition>
+    <p v-if="error" :id="`${inputId}-say`" class="ot-field__error code__error" role="alert">
+      <i class="bi bi-exclamation-circle-fill" aria-hidden="true"></i>{{ error }}
+    </p>
   </div>
 </template>
 
 <script setup>
-import { computed, nextTick, onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
+import { westernDigits } from '@/lib/digits'
 
 /**
- * Six boxes for a one-time code: typing moves on, backspace moves back, and
- * pasting the whole code (or letting the phone fill it in) fills every box.
- * Emits `complete` once all six are there.
+ * A one-time code in a row of boxes. The boxes are drawn; what is written in is
+ * one field over them, so a phone can fill the code in from the message, a
+ * paste lands whole and backspace works on every keyboard. Emits `complete`
+ * once every box is full.
  */
 const props = defineProps({
-  modelValue: { type: String, default: '' },
   length: { type: Number, default: 6 },
-  label: { type: String, default: '' },
+  /** What the code is, for whoever hears the page: the heading above says it to the rest. */
+  label: { type: String, required: true },
   inputId: { type: String, default: 'code' },
   error: { type: String, default: '' },
   disabled: { type: Boolean, default: false },
   autofocus: { type: Boolean, default: false },
 })
 
-const emit = defineEmits(['update:modelValue', 'complete'])
+const emit = defineEmits(['complete'])
+const model = defineModel({ type: String, default: '' })
 
-const cells = ref([])
+const el = ref(null)
+const focused = ref(false)
 
 const digits = computed(() =>
-  Array.from({ length: props.length }, (_, index) => props.modelValue[index] ?? ''),
+  Array.from({ length: props.length }, (_, index) => model.value[index] ?? ''),
 )
+const next = computed(() => Math.min(model.value.length, props.length - 1))
 
-function commit(next) {
-  const value = next.replace(/\D/g, '').slice(0, props.length)
-  emit('update:modelValue', value)
-  if (value.length === props.length) emit('complete', value)
-  return value
+function write(event) {
+  const code = westernDigits(event.target.value).replace(/\D/g, '').slice(0, props.length)
+  const full = code.length === props.length && code !== model.value
+  model.value = code
+  event.target.value = code
+  if (full) emit('complete', code)
 }
 
-function focusCell(index) {
-  const cell = cells.value[Math.max(0, Math.min(props.length - 1, index))]
-  cell?.focus()
-}
-
-function onInput(index, event) {
-  const typed = String(event.target.value ?? '').replace(/\D/g, '')
-  if (!typed) {
-    event.target.value = digits.value[index]
-    return
-  }
-  // A phone filling the code in lands every digit in the first box.
-  if (typed.length > 1) {
-    const value = commit(props.modelValue.slice(0, index) + typed)
-    nextTick(() => focusCell(value.length))
-    return
-  }
-  const chars = digits.value.slice()
-  chars[index] = typed
-  commit(chars.join(''))
-  nextTick(() => focusCell(index + 1))
-}
-
-function onKeydown(index, event) {
-  if (event.key === 'Backspace') {
-    event.preventDefault()
-    const chars = digits.value.slice()
-    if (chars[index]) {
-      chars[index] = ''
-      commit(chars.join(''))
-      return
-    }
-    chars[index - 1] = ''
-    commit(chars.join(''))
-    focusCell(index - 1)
-    return
-  }
-  if (event.key === 'ArrowLeft') {
-    event.preventDefault()
-    focusCell(index - 1)
-  }
-  if (event.key === 'ArrowRight') {
-    event.preventDefault()
-    focusCell(index + 1)
+/** What is typed goes on from the last digit, wherever the boxes are touched. */
+function toEnd() {
+  const end = model.value.length
+  if (el.value?.selectionStart !== end || el.value?.selectionEnd !== end) {
+    el.value?.setSelectionRange(end, end)
   }
 }
 
-function onPaste(event) {
-  const text = event.clipboardData?.getData('text') ?? ''
-  const value = commit(text)
-  nextTick(() => focusCell(value.length))
-}
-
-onMounted(() => {
-  if (props.autofocus) focusCell(0)
-})
-
-defineExpose({ focus: () => focusCell(0) })
+const focus = () => el.value?.focus()
+onMounted(() => props.autofocus && focus())
+defineExpose({ focus })
 </script>
 
 <style scoped>
 .code {
+  position: relative;
   display: grid;
+  grid-auto-columns: minmax(0, 56px);
+  grid-auto-flow: column;
+  justify-content: center;
   gap: var(--ot-s-2);
 }
 
-.code__label {
-  font-size: var(--ot-t-xs);
-  font-weight: 700;
-  color: var(--ot-text-muted);
-}
-
-.code__cells {
-  display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: clamp(6px, 1.4vw, 10px);
-}
-
 .code__cell {
-  width: 100%;
-  min-width: 0;
-  aspect-ratio: 5 / 6;
-  border: 1.5px solid var(--ot-border);
-  border-radius: var(--ot-r-sm);
-  background: color-mix(in srgb, var(--ot-surface) 78%, transparent);
-  backdrop-filter: blur(6px);
-  color: var(--ot-text);
-  font-size: clamp(20px, 3.4vw, 26px);
-  font-weight: 800;
-  text-align: center;
+  display: grid;
+  place-items: center;
+  block-size: calc(var(--ot-control-lg) + var(--ot-s-2));
+  border: 1px solid var(--ot-border-control);
+  border-radius: var(--ot-r-md);
+  background: var(--ot-surface);
+  font: 600 var(--ot-t-xl) / 1 var(--ot-font-en);
   font-variant-numeric: tabular-nums;
-  caret-color: var(--ot-brand-500);
-  box-shadow: var(--ot-shadow-sm);
+  color: var(--ot-text);
   transition:
-    border-color var(--ot-d-base) var(--ot-ease),
-    box-shadow var(--ot-d-base) var(--ot-ease),
-    transform var(--ot-d-base) var(--ot-ease-out);
-}
-
-.code__cell:focus {
-  outline: none;
-  border-color: var(--ot-brand-500);
-  box-shadow:
-    0 0 0 4px color-mix(in srgb, var(--ot-brand-500) 18%, transparent),
-    var(--ot-shadow-md);
-  transform: translateY(-2px);
+    border-color var(--ot-d-fast) var(--ot-ease),
+    background-color var(--ot-d-base) var(--ot-ease),
+    box-shadow var(--ot-d-base) var(--ot-ease-out);
 }
 
 .code__cell.is-filled {
-  border-color: color-mix(in srgb, var(--ot-brand-500) 55%, var(--ot-border));
-  background: color-mix(in srgb, var(--ot-brand-500) 7%, var(--ot-surface));
+  border-color: var(--ot-brand-300);
+  background: var(--ot-brand-50);
 }
 
-.code.is-invalid .code__cell {
-  border-color: color-mix(in srgb, var(--ot-danger) 60%, transparent);
-  animation: code-shake 360ms var(--ot-ease-out);
+.is-focused .code__cell.is-next {
+  border-color: var(--ot-brand-600);
+  box-shadow: var(--ot-ring-field);
 }
 
-.code.is-disabled .code__cell {
+/* The caret, in the box the next digit goes to. */
+.is-focused .code__cell.is-next:empty::after {
+  content: '';
+  inline-size: 2px;
+  block-size: 1em;
+  border-radius: var(--ot-r-pill);
+  background: var(--ot-brand-600);
+  animation: ot-blink 1.1s var(--ot-ease-in-out) infinite;
+}
+
+.code__input {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  border: 0;
+  background: transparent;
+  color: transparent;
+  caret-color: transparent;
+  text-align: center;
+  cursor: text;
+}
+
+.code__input:focus {
+  outline: none;
+}
+
+.code__input::selection {
+  background: transparent;
+}
+
+.is-disabled {
   opacity: 0.6;
 }
 
+.is-invalid .code {
+  animation: ot-nudge 360ms var(--ot-ease-out);
+}
+
+.is-invalid .code__cell {
+  border-color: var(--ot-danger);
+  background: var(--ot-surface);
+}
+
 .code__error {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin: 0;
-  font-size: var(--ot-t-xs);
-  font-weight: 600;
-  color: var(--ot-danger);
-}
-
-@keyframes code-shake {
-  0%,
-  100% {
-    transform: translateX(0);
-  }
-  25% {
-    transform: translateX(-4px);
-  }
-  75% {
-    transform: translateX(4px);
-  }
-}
-
-.err-enter-active,
-.err-leave-active {
-  transition:
-    opacity var(--ot-d-base) var(--ot-ease),
-    transform var(--ot-d-base) var(--ot-ease-out);
-}
-
-.err-enter-from,
-.err-leave-to {
-  opacity: 0;
-  transform: translateY(-4px);
+  justify-content: center;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .code__cell,
-  .code.is-invalid .code__cell {
+  .is-invalid .code,
+  .is-focused .code__cell.is-next:empty::after {
     animation: none;
-    transition: none;
   }
 }
 </style>

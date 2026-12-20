@@ -33,6 +33,7 @@
         <input
           ref="searchRef"
           v-model="search.term.value"
+          v-no-autofill
           type="search"
           class="tb__search-input"
           role="combobox"
@@ -74,6 +75,9 @@
         />
       </div>
 
+      <!-- The AI assistant, for whoever it is switched on for (phase PAI) -->
+      <AssistantButton />
+
       <button
         type="button"
         class="tb__pill"
@@ -83,6 +87,18 @@
       >
         <i class="bi bi-translate" aria-hidden="true"></i>
         <span class="tb__pill-text">{{ uiStore.locale.toUpperCase() }}</span>
+      </button>
+
+      <!-- On a student's birthday: the greeting again, as often as wanted -->
+      <button
+        v-if="celebrations.isBirthdayToday"
+        type="button"
+        class="tb__icon-btn tb__cake"
+        :aria-label="t('celebrations.birthday.again')"
+        :title="t('celebrations.birthday.again')"
+        @click="celebrations.replay()"
+      >
+        <i class="bi bi-cake2-fill" aria-hidden="true"></i>
       </button>
 
       <div ref="notificationsMenuRef" class="tb__wrap">
@@ -122,7 +138,7 @@
                 <span class="notif__dot"></span>
                 <span class="notif__body">
                   <span class="notif__title">{{ item.view.title }}</span>
-                  <small class="notif__time">{{ formatDate(item.created_at) }}</small>
+                  <small class="notif__time">{{ shortDateTime(item.created_at) }}</small>
                 </span>
               </button>
             </div>
@@ -152,9 +168,7 @@
             :src="userAvatarUrl"
             alt=""
           />
-          <span v-else class="tb__avatar" :style="{ background: roleColor }">{{
-            userInitial
-          }}</span>
+          <span v-else class="tb__avatar" :style="{ '--role': roleColor }">{{ userInitial }}</span>
         </button>
 
         <transition name="pop">
@@ -194,13 +208,17 @@ import { useRouter } from 'vue-router'
 import { useToast } from 'vue-toastification'
 import { roleName } from '@/lib/roleLabels'
 import RoleSwitcher from '@/features/account/ui/components/RoleSwitcher.vue'
+import AssistantButton from '@/features/ai/ui/components/AssistantButton.vue'
+import { useCelebrationsStore } from '@/features/celebrations/model/celebrations.store'
 import { presentNotification } from '@/features/notifications/lib/presentNotification'
 import { useNotificationsStore } from '@/features/notifications/model/stores/notifications.store'
 import { canSearchAnything, routeFor } from '@/features/search/lib/searchTargets'
 import { useGlobalSearch } from '@/features/search/model/composables/useGlobalSearch'
 import GlobalSearchPanel from '@/features/search/ui/components/GlobalSearchPanel.vue'
+import { noAutofill as vNoAutofill } from '@/lib/noAutofill'
 import { useAuthStore } from '@/store/auth.store'
 import { useUiStore } from '@/store/ui.store'
+import { shortDateTime } from '@/lib/formats'
 
 const props = defineProps({
   pageTitle: { type: String, required: true },
@@ -218,6 +236,7 @@ const router = useRouter()
 const authStore = useAuthStore()
 const uiStore = useUiStore()
 const notificationsStore = useNotificationsStore()
+const celebrations = useCelebrationsStore()
 notificationsStore.ensureInitialized()
 const toast = useToast()
 
@@ -386,17 +405,6 @@ async function handleLogout() {
   router.push('/login')
 }
 
-function formatDate(value) {
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return value
-  return date.toLocaleString(locale.value === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', {
-    month: 'short',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-  })
-}
-
 onMounted(() => {
   document.addEventListener('click', handleDocumentClick)
   window.addEventListener('keydown', handleKeydown)
@@ -453,7 +461,7 @@ onBeforeUnmount(() => {
 }
 
 .tb__burger:hover {
-  background: rgba(109, 94, 252, 0.09);
+  background: var(--ot-brand-50);
   border-color: var(--ot-brand-300);
   color: var(--ot-brand-600);
 }
@@ -471,21 +479,21 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   gap: 5px;
-  font-size: 0.68rem;
+  font-size: var(--ot-t-xs);
   color: var(--ot-text-faint);
   font-weight: 600;
 }
 
 .tb__crumb-active {
   color: var(--ot-brand-600);
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .tb__title {
   margin: 1px 0 0;
   font-size: var(--ot-t-md);
-  font-weight: 800;
-  letter-spacing: -0.02em;
+  font-weight: 600;
+  letter-spacing: var(--ot-track-tight);
   color: var(--ot-text);
   white-space: nowrap;
   overflow: hidden;
@@ -567,7 +575,7 @@ onBeforeUnmount(() => {
   border-radius: 50%;
   background: var(--ot-surface);
   color: var(--ot-text-faint);
-  font-size: 0.62rem;
+  font-size: var(--ot-t-2xs);
   cursor: pointer;
   transition:
     background var(--ot-d-fast) var(--ot-ease),
@@ -588,8 +596,8 @@ onBeforeUnmount(() => {
   background: var(--ot-surface);
   border: 1px solid var(--ot-border);
   font-family: inherit;
-  font-size: 0.6rem;
-  font-weight: 700;
+  font-size: var(--ot-t-2xs);
+  font-weight: 600;
   color: var(--ot-text-faint);
   white-space: nowrap;
 }
@@ -611,7 +619,7 @@ onBeforeUnmount(() => {
   background: var(--ot-surface);
   color: var(--ot-text-muted);
   font: inherit;
-  font-weight: 800;
+  font-weight: 600;
   cursor: pointer;
   transition:
     transform var(--ot-d-base) var(--ot-ease-spring),
@@ -631,6 +639,41 @@ onBeforeUnmount(() => {
   font-size: 16px;
 }
 
+/* The cake on a birthday: warm, and now and then a little wiggle. */
+.tb__cake {
+  border-color: color-mix(in srgb, var(--ot-seal) 35%, var(--ot-border));
+  background: linear-gradient(135deg, var(--ot-seal-wash), var(--ot-surface));
+  color: var(--ot-seal-ink);
+}
+
+.tb__cake i {
+  transform-origin: 50% 90%;
+  animation: cake-wiggle 2.8s var(--ot-ease-in-out) infinite;
+}
+
+@keyframes cake-wiggle {
+  0%,
+  70%,
+  100% {
+    transform: rotate(0);
+  }
+  76% {
+    transform: rotate(-12deg);
+  }
+  83% {
+    transform: rotate(10deg);
+  }
+  90% {
+    transform: rotate(-6deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tb__cake i {
+    animation: none;
+  }
+}
+
 .tb__pill:hover,
 .tb__icon-btn:hover,
 .tb__avatar-btn:hover {
@@ -644,7 +687,7 @@ onBeforeUnmount(() => {
 .tb__avatar-btn.is-open {
   border-color: var(--ot-brand-400);
   color: var(--ot-brand-600);
-  background: rgba(109, 94, 252, 0.08);
+  background: var(--ot-brand-50);
 }
 
 .tb__badge {
@@ -657,9 +700,9 @@ onBeforeUnmount(() => {
   border-radius: var(--ot-r-pill);
   background: var(--ot-danger);
   border: 2px solid var(--ot-surface);
-  color: #fff;
-  font-size: 0.58rem;
-  font-weight: 800;
+  color: var(--ot-on-brand);
+  font-size: var(--ot-t-2xs);
+  font-weight: 600;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -686,9 +729,10 @@ onBeforeUnmount(() => {
   place-items: center;
   width: 100%;
   height: 100%;
-  color: #fff;
+  background: color-mix(in oklab, var(--role, var(--ot-brand-500)) 58%, var(--ot-brand-900));
+  color: var(--ot-on-brand);
   font-size: var(--ot-t-sm);
-  font-weight: 800;
+  font-weight: 600;
 }
 
 .tb__avatar--img {
@@ -740,7 +784,7 @@ onBeforeUnmount(() => {
   color: var(--ot-brand-600);
   font: inherit;
   font-size: var(--ot-t-xs);
-  font-weight: 700;
+  font-weight: 600;
   cursor: pointer;
 }
 
@@ -768,18 +812,7 @@ onBeforeUnmount(() => {
   text-align: start;
   cursor: pointer;
   transition: background var(--ot-d-fast) var(--ot-ease);
-  animation: row-in 380ms var(--ot-ease-out) both calc(var(--i) * 45ms);
-}
-
-@keyframes row-in {
-  0% {
-    opacity: 0;
-    transform: translateY(-5px);
-  }
-  100% {
-    opacity: 1;
-    transform: translateY(0);
-  }
+  animation: ot-drop 380ms var(--ot-ease-out) both calc(var(--i) * 45ms);
 }
 
 .notif:hover {
@@ -797,7 +830,7 @@ onBeforeUnmount(() => {
 
 .notif.is-unread .notif__dot {
   background: var(--ot-brand-500);
-  box-shadow: 0 0 0 3px rgba(109, 94, 252, 0.16);
+  box-shadow: var(--ot-ring);
 }
 
 .notif__body {
@@ -810,7 +843,7 @@ onBeforeUnmount(() => {
 
 .notif__title {
   font-size: var(--ot-t-xs);
-  font-weight: 700;
+  font-weight: 600;
   color: var(--ot-text);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -818,7 +851,7 @@ onBeforeUnmount(() => {
 }
 
 .notif__time {
-  font-size: 0.62rem;
+  font-size: var(--ot-t-2xs);
   color: var(--ot-text-faint);
 }
 
@@ -848,7 +881,7 @@ onBeforeUnmount(() => {
   color: var(--ot-text-muted);
   font: inherit;
   font-size: var(--ot-t-xs);
-  font-weight: 700;
+  font-weight: 600;
   cursor: pointer;
   transition:
     background var(--ot-d-fast) var(--ot-ease),
@@ -856,7 +889,7 @@ onBeforeUnmount(() => {
 }
 
 .panel__all:hover {
-  background: rgba(109, 94, 252, 0.1);
+  background: var(--ot-brand-50);
   color: var(--ot-brand-600);
 }
 
@@ -871,16 +904,16 @@ onBeforeUnmount(() => {
 }
 
 .panel__id-label {
-  font-size: 0.58rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
+  font-size: var(--ot-t-2xs);
+  font-weight: 600;
+  letter-spacing: var(--ot-track-wide);
   text-transform: uppercase;
   color: var(--ot-text-faint);
 }
 
 .panel__id-name {
   font-size: var(--ot-t-sm);
-  font-weight: 800;
+  font-weight: 600;
   color: var(--ot-text);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -907,7 +940,7 @@ onBeforeUnmount(() => {
   color: var(--ot-text-muted);
   font: inherit;
   font-size: var(--ot-t-sm);
-  font-weight: 700;
+  font-weight: 600;
   text-align: start;
   cursor: pointer;
   transition:
@@ -925,12 +958,12 @@ onBeforeUnmount(() => {
 }
 
 .menu-row--danger {
-  color: #b91c1c;
+  color: var(--ot-danger);
 }
 
 .menu-row--danger:hover {
-  background: rgba(251, 113, 133, 0.12);
-  color: #991b1b;
+  background: var(--ot-danger-wash);
+  color: var(--ot-danger);
 }
 
 .pop-enter-active,
@@ -998,6 +1031,29 @@ html[dir='rtl'] .pop-leave-active {
 
   .tb {
     padding-inline: 14px;
+  }
+
+  /* A long name takes two lines rather than being cut. */
+  .tb__title {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-height: var(--ot-lh-tight);
+    white-space: normal;
+    text-wrap: balance;
+  }
+}
+
+/* A narrow phone: the buttons close up, to leave the page's name more room. */
+@media (max-width: 400px) {
+  .tb,
+  .tb__left,
+  .tb__right {
+    gap: var(--ot-s-1);
+  }
+
+  .tb__title {
+    font-size: var(--ot-t-base);
   }
 }
 

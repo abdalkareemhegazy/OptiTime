@@ -1,5 +1,5 @@
 <template>
-  <transition name="gp">
+  <transition name="gp" appear>
     <button
       v-if="visible"
       type="button"
@@ -29,7 +29,7 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { useCoordinatorScheduleStore } from '@/features/coordinator-schedule/model/stores/coordinatorSchedule.store'
-import { useLoadingStore } from '@/store/loading.store'
+import { useGenerationStore } from '@/store/generation.store'
 
 /**
  * Generation runs on the server, so it follows the user around the app:
@@ -39,23 +39,21 @@ import { useLoadingStore } from '@/store/loading.store'
 const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
-const loadingStore = useLoadingStore()
+const generation = useGenerationStore()
 const scheduleStore = useCoordinatorScheduleStore()
 
 const SCHEDULE_ROUTE = 'coordinator-weekly-schedule'
 
-const running = computed(
-  () => loadingStore.generationState.active && loadingStore.generationState.inline,
-)
+const running = computed(() => generation.run.active)
 const ready = computed(
   () => !running.value && scheduleStore.reviewPending && Boolean(scheduleStore.generatedDraft),
 )
 const visible = computed(() => route.name !== SCHEDULE_ROUTE && (running.value || ready.value))
-const progress = computed(() => Math.round(Number(loadingStore.generationState.progress) || 0))
+const progress = computed(() => Math.round(Number(generation.run.progress) || 0))
 
 const label = computed(() => {
   if (ready.value) return t('nav.generation.ready')
-  return loadingStore.generationState.status === 'queued'
+  return generation.run.status === 'queued'
     ? t('nav.generation.queued')
     : t('nav.generation.running')
 })
@@ -149,13 +147,13 @@ function open() {
 
 .gp__text b {
   font-size: var(--ot-t-sm);
-  font-weight: 800;
+  font-weight: 600;
   white-space: nowrap;
 }
 
 .gp__text small {
-  font-size: 0.7rem;
-  font-weight: 700;
+  font-size: var(--ot-t-xs);
+  font-weight: 600;
   color: var(--ot-text-muted);
   font-variant-numeric: tabular-nums;
 }
@@ -199,7 +197,7 @@ function open() {
   background: linear-gradient(120deg, var(--ot-brand-500), var(--ot-brand-700));
   color: #fff;
   font-size: var(--ot-t-xs);
-  font-weight: 800;
+  font-weight: 600;
 }
 
 .gp__arrow {

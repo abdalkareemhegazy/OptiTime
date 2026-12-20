@@ -1,257 +1,134 @@
 <template>
-  <AuthShell>
-    <div class="cp">
-      <header class="cp__head">
-        <span class="cp__badge">
-          <i class="bi bi-key-fill" aria-hidden="true"></i>
-          {{ t('account.password.badge') }}
-        </span>
-        <h2 class="cp__title">
-          {{ forced ? t('account.password.forcedTitle') : t('account.password.title') }}
-        </h2>
-        <p class="cp__subtitle">
-          {{ forced ? t('account.password.forcedSubtitle') : t('account.password.subtitle') }}
-        </p>
-      </header>
+  <AuthShell long>
+    <div class="auth-form">
+      <AuthHead
+        :badge="t(`${KEY}.badge`)"
+        badge-icon="bi bi-key-fill"
+        :title="t(`${KEY}.${forced ? 'forcedTitle' : 'title'}`)"
+        :text="t(`${KEY}.${forced ? 'forcedSubtitle' : 'subtitle'}`)"
+      />
 
-      <transition name="alert">
-        <div v-if="formError" class="cp__alert" role="alert">
-          <i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i>
-          <span>{{ formError }}</span>
-        </div>
-      </transition>
+      <p v-if="errors.form" class="ot-note is-danger" role="alert">
+        <i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i>{{ errors.form }}
+      </p>
 
-      <form class="cp__form" novalidate @submit.prevent="submit">
-        <AuthInput
+      <form class="auth-form__fields" novalidate @submit.prevent="submit">
+        <AppTextField
           v-model="form.current"
+          large
+          ltr
           autocomplete="current-password"
           :disabled="busy"
           :error="errors.current"
-          :focused="focused === 'current'"
           icon="bi bi-lock"
-          input-id="cp-current"
-          :input-type="reveal ? 'text' : 'password'"
-          :label="t('account.password.current')"
-          revealable
-          :revealed="reveal"
-          @focus="focused = 'current'"
-          @blur="focused = ''"
-          @toggle-visibility="reveal = !reveal"
+          :label="t(`${KEY}.current`)"
+          type="password"
         />
-        <AuthInput
+        <AppTextField
           v-model="form.next"
+          large
+          ltr
           autocomplete="new-password"
           :disabled="busy"
           :error="errors.next"
-          :focused="focused === 'next'"
           icon="bi bi-shield-lock"
-          input-id="cp-next"
-          :input-type="reveal ? 'text' : 'password'"
-          :label="t('account.password.next')"
-          @focus="focused = 'next'"
-          @blur="focused = ''"
+          :label="t(`${KEY}.next`)"
+          type="password"
         />
         <PasswordRules :value="form.next" />
-        <AuthInput
+        <AppTextField
           v-model="form.confirm"
+          large
+          ltr
           autocomplete="new-password"
           :disabled="busy"
           :error="errors.confirm"
-          :focused="focused === 'confirm'"
           icon="bi bi-check2-square"
-          input-id="cp-confirm"
-          :input-type="reveal ? 'text' : 'password'"
-          :label="t('account.password.confirm')"
-          @focus="focused = 'confirm'"
-          @blur="focused = ''"
+          :label="t(`${KEY}.confirm`)"
+          type="password"
         />
 
-        <AuthButton
+        <AppButton
           block
-          type="submit"
-          icon="bi bi-check2-circle"
           :loading="busy"
-          :loading-label="t('account.password.saving')"
+          :loading-label="t(`${KEY}.saving`)"
+          size="large"
+          type="submit"
+          variant="primary"
         >
-          {{ t('account.password.submit') }}
-        </AuthButton>
-
-        <div class="cp__alt">
-          <AuthButton v-if="!forced" variant="link" type="button" @click="goBack">
-            {{ t('account.twoFactor.back') }}
-          </AuthButton>
-          <AuthButton variant="link" type="button" @click="signOut">
-            {{ t('account.password.signOut') }}
-          </AuthButton>
-        </div>
+          {{ t(`${KEY}.submit`) }}
+        </AppButton>
       </form>
+
+      <div class="auth-form__else">
+        <button v-if="!forced" type="button" class="ot-link" @click="router.back()">
+          {{ t('account.twoFactor.back') }}
+        </button>
+        <button type="button" class="ot-link" @click="signOut">{{ t(`${KEY}.signOut`) }}</button>
+      </div>
     </div>
   </AuthShell>
 </template>
 
 <script setup>
-import { computed, reactive, ref } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRoute, useRouter } from 'vue-router'
+import { useRouter } from 'vue-router'
 import { useToast } from 'vue-toastification'
+import AppButton from '@/components/common/AppButton.vue'
+import AppTextField from '@/components/common/AppTextField.vue'
 import { passwordProblem } from '@/features/account/lib/passwordRules'
+import { useSecurityStep } from '@/features/account/model/composables/useSecurityStep'
 import PasswordRules from '@/features/account/ui/components/PasswordRules.vue'
-import AuthButton from '@/features/auth/ui/components/AuthButton.vue'
-import AuthInput from '@/features/auth/ui/components/AuthInput.vue'
+import AuthHead from '@/features/auth/ui/components/AuthHead.vue'
 import AuthShell from '@/features/auth/ui/components/AuthShell.vue'
 import { apiFieldErrors, describeApiError } from '@/lib/apiErrors'
-import { landingAfterSignIn } from '@/lib/authLanding'
 import { useAuthStore } from '@/store/auth.store'
 
+const KEY = 'account.password'
 const { t } = useI18n()
 const router = useRouter()
-const route = useRoute()
 const toast = useToast()
 const authStore = useAuthStore()
+const { goOn, signOut } = useSecurityStep()
 
 /** Held here by the server, or here of their own accord. */
 const forced = computed(() => authStore.mustChangePassword)
 
 const form = reactive({ current: '', next: '', confirm: '' })
-const errors = reactive({ current: '', next: '', confirm: '' })
-const formError = ref('')
+const errors = reactive({ current: '', next: '', confirm: '', form: '' })
 const busy = ref(false)
-const reveal = ref(false)
-const focused = ref('')
 
-function redirectTarget() {
-  const redirect = route.query.redirect
-  return typeof redirect === 'string' && redirect.startsWith('/') ? redirect : '/dashboard'
+// A field being put right stops being wrong.
+for (const field of Object.keys(form)) {
+  watch(
+    () => form[field],
+    () => (errors[field] = ''),
+  )
 }
 
 function validate() {
-  errors.current = form.current ? '' : t('account.password.errors.currentRequired')
-  const problem = passwordProblem(form.next, { current: form.current })
-  errors.next = problem && problem !== 'account.password.errors.mismatch' ? t(problem) : ''
-  errors.confirm =
-    !errors.next && form.confirm !== form.next ? t('account.password.errors.mismatch') : ''
+  errors.current = form.current ? '' : t(`${KEY}.errors.currentRequired`)
+  errors.next = passwordProblem(t, form.next, form.current)
+  errors.confirm = !errors.next && form.confirm !== form.next ? t(`${KEY}.errors.mismatch`) : ''
   return !errors.current && !errors.next && !errors.confirm
 }
 
 async function submit() {
-  formError.value = ''
-  if (!validate()) return
+  errors.form = ''
+  if (busy.value || !validate()) return
   busy.value = true
   try {
     await authStore.changePassword({ currentPassword: form.current, password: form.next })
-    toast.success(t('account.password.success'))
-    await router.replace(landingAfterSignIn(authStore, redirectTarget()))
+    toast.success(t(`${KEY}.success`))
+    await goOn()
   } catch (error) {
     const fields = apiFieldErrors(error)
     errors.current = fields.current_password ?? ''
     errors.next = fields.password ?? ''
-    formError.value = errors.current || errors.next ? '' : describeApiError(error)
+    errors.form = errors.current || errors.next ? '' : describeApiError(error)
   } finally {
     busy.value = false
   }
 }
-
-function goBack() {
-  router.back()
-}
-
-async function signOut() {
-  await authStore.logout()
-  await router.replace({ name: 'login' })
-}
 </script>
-
-<style scoped>
-.cp {
-  display: grid;
-  gap: var(--ot-s-5);
-}
-
-.cp__head {
-  animation: cp-in 620ms var(--ot-ease-out) both 300ms;
-}
-
-.cp__badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin-bottom: var(--ot-s-3);
-  padding: 4px 12px;
-  border-radius: var(--ot-r-pill);
-  background: color-mix(in srgb, var(--ot-brand-500) 14%, transparent);
-  color: var(--ot-brand-500);
-  font-size: var(--ot-t-xs);
-  font-weight: 700;
-}
-
-.cp__title {
-  margin: 0 0 6px;
-  font-size: var(--ot-t-xl);
-  font-weight: 800;
-  letter-spacing: -0.03em;
-  color: var(--ot-text);
-}
-
-.cp__subtitle {
-  margin: 0;
-  font-size: var(--ot-t-sm);
-  color: var(--ot-text-muted);
-}
-
-.cp__alert {
-  display: flex;
-  align-items: center;
-  gap: var(--ot-s-3);
-  padding: 13px 16px;
-  border-radius: var(--ot-r-sm);
-  background: color-mix(in srgb, var(--ot-danger) 12%, #ffffff);
-  border: 1px solid color-mix(in srgb, var(--ot-danger) 45%, transparent);
-  color: #b91c1c;
-  font-size: var(--ot-t-sm);
-  font-weight: 600;
-}
-
-.cp__form {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--ot-s-4);
-  animation: cp-in 620ms var(--ot-ease-out) both 420ms;
-}
-
-.cp__alt {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--ot-s-3);
-}
-
-.cp__alt > :only-child {
-  margin-inline-start: auto;
-}
-
-.alert-enter-active,
-.alert-leave-active {
-  transition:
-    opacity var(--ot-d-base) var(--ot-ease),
-    transform var(--ot-d-base) var(--ot-ease-out);
-}
-
-.alert-enter-from,
-.alert-leave-to {
-  opacity: 0;
-  transform: translateY(-8px);
-}
-
-@keyframes cp-in {
-  from {
-    opacity: 0;
-    transform: translateY(14px);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .cp__head,
-  .cp__form {
-    animation: none;
-  }
-}
-</style>

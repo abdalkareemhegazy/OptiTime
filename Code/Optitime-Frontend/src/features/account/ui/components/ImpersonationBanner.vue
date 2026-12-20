@@ -22,24 +22,20 @@ import { useRouter } from 'vue-router'
 import { useToast } from 'vue-toastification'
 import { describeApiError } from '@/lib/apiErrors'
 import { useAuthStore } from '@/store/auth.store'
+import { localName } from '@/lib/names'
 
 /**
  * Stays at the top of every screen while an administrator is signed in as
  * somebody else, so it is never forgotten, and takes them back in one click.
  */
-const { t, locale } = useI18n()
+const { t } = useI18n()
 const router = useRouter()
 const toast = useToast()
 const authStore = useAuthStore()
 const stopping = ref(false)
 
-function nameOf(person) {
-  if (!person) return ''
-  return locale.value === 'en' ? person.name_en || person.name : person.name || person.name_en
-}
-
-const displayName = computed(() => nameOf(authStore.user))
-const impersonatorName = computed(() => nameOf(authStore.impersonator))
+const displayName = computed(() => localName(authStore.user))
+const impersonatorName = computed(() => localName(authStore.impersonator))
 
 async function stop() {
   stopping.value = true
@@ -110,7 +106,7 @@ async function stop() {
 
 .imp__text strong {
   font-size: var(--ot-t-sm);
-  font-weight: 800;
+  font-weight: 600;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -134,7 +130,7 @@ async function stop() {
   color: #ffffff;
   font: inherit;
   font-size: var(--ot-t-xs);
-  font-weight: 800;
+  font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
   box-shadow: 0 6px 16px rgba(28, 16, 51, 0.35);

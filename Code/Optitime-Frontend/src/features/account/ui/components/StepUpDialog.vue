@@ -1,71 +1,59 @@
 <template>
-  <AppDialog :open="stepUp.open" :title="t('account.stepUp.title')" @close="cancel">
-    <form class="su" novalidate @submit.prevent="confirm">
-      <div class="su__emblem" aria-hidden="true">
-        <span class="su__ring"></span>
-        <i class="bi bi-shield-lock-fill"></i>
-      </div>
-
-      <p class="su__body">
-        {{
-          stepUp.method === 'two_factor'
-            ? t('account.stepUp.bodyTwoFactor')
-            : t('account.stepUp.bodyPassword')
-        }}
+  <AppDialog :open="stepUp.open" :title="t(`${KEY}.title`)" @close="cancel">
+    <form class="step-up" novalidate @submit.prevent="confirm">
+      <p class="step-up__text">
+        {{ t(`${KEY}.${byPassword ? 'bodyPassword' : 'bodyTwoFactor'}`) }}
       </p>
 
-      <AppInputField
-        v-if="stepUp.method === 'password'"
+      <AppTextField
+        v-if="byPassword"
         v-model="value"
-        input-id="step-up-password"
-        :label="t('account.stepUp.password')"
-        icon="bi bi-lock"
-        :input-type="reveal ? 'text' : 'password'"
+        ltr
         autocomplete="current-password"
-        revealable
-        :revealed="reveal"
-        :error="error"
         :disabled="busy"
-        @toggle-visibility="reveal = !reveal"
+        :error="error"
+        icon="bi bi-lock"
+        :label="t(`${KEY}.password`)"
+        type="password"
       />
-      <AppInputField
+      <AppTextField
+        v-else-if="useRecovery"
+        v-model="value"
+        ltr
+        :disabled="busy"
+        :error="error"
+        icon="bi bi-key"
+        :label="t(`${KEY}.recoveryCode`)"
+        :maxlength="11"
+        placeholder="XXXXX-XXXXX"
+      />
+      <CodeInput
         v-else
         v-model="value"
-        input-id="step-up-code"
-        :label="useRecovery ? t('account.stepUp.recoveryCode') : t('account.stepUp.code')"
-        :icon="useRecovery ? 'bi bi-key' : 'bi bi-123'"
-        :placeholder="useRecovery ? 'XXXXX-XXXXX' : '000000'"
-        autocomplete="one-time-code"
-        :error="error"
+        autofocus
         :disabled="busy"
+        :error="error"
+        input-id="step-up-code"
+        :label="t(`${KEY}.code`)"
+        @complete="confirm"
       />
 
       <button
-        v-if="stepUp.method === 'two_factor'"
+        v-if="!byPassword"
         type="button"
-        class="su__link"
+        class="ot-link"
         :disabled="busy"
         @click="toggleRecovery"
       >
-        {{ useRecovery ? t('account.stepUp.useApp') : t('account.stepUp.useRecovery') }}
+        {{ t(`${KEY}.${useRecovery ? 'useApp' : 'useRecovery'}`) }}
       </button>
 
-      <p class="su__note">
-        <i class="bi bi-clock-history" aria-hidden="true"></i>
-        {{ t('account.stepUp.validFor') }}
-      </p>
+      <p class="ot-field__help">{{ t(`${KEY}.validFor`) }}</p>
 
-      <footer class="su__actions">
-        <AppButton variant="outline" type="button" :disabled="busy" @click="cancel">
-          {{ t('account.stepUp.cancel') }}
-        </AppButton>
-        <AppButton
-          type="submit"
-          icon="bi bi-check2-circle"
-          :loading="busy"
-          :disabled="!value.trim()"
-        >
-          {{ t('account.stepUp.confirm') }}
+      <footer class="ot-form__actions">
+        <AppButton :disabled="busy" @click="cancel">{{ t(`${KEY}.cancel`) }}</AppButton>
+        <AppButton :disabled="!value.trim()" :loading="busy" type="submit" variant="primary">
+          {{ t(`${KEY}.confirm`) }}
         </AppButton>
       </footer>
     </form>
@@ -73,23 +61,27 @@
 </template>
 
 <script setup>
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AppButton from '@/components/common/AppButton.vue'
 import AppDialog from '@/components/common/AppDialog.vue'
-import AppInputField from '@/components/common/AppInputField.vue'
+import AppTextField from '@/components/common/AppTextField.vue'
 import { authService } from '@/features/auth/api/auth.service'
 import { useStepUpStore } from '@/features/account/model/stores/stepUp.store'
+import CodeInput from '@/features/account/ui/components/CodeInput.vue'
 import { describeApiError } from '@/lib/apiErrors'
+import { westernDigits } from '@/lib/digits'
 
+/** Asks again who is there, before something that cannot be undone: a password, or a code. */
+const KEY = 'account.stepUp'
 const { t } = useI18n()
 const stepUp = useStepUpStore()
 
 const value = ref('')
 const error = ref('')
 const busy = ref(false)
-const reveal = ref(false)
 const useRecovery = ref(false)
+const byPassword = computed(() => stepUp.method === 'password')
 
 watch(
   () => stepUp.open,
@@ -97,10 +89,10 @@ watch(
     if (!open) return
     value.value = ''
     error.value = ''
-    reveal.value = false
     useRecovery.value = false
   },
 )
+watch(value, (written) => written && (error.value = ''))
 
 function toggleRecovery() {
   useRecovery.value = !useRecovery.value
@@ -113,15 +105,14 @@ async function confirm() {
   busy.value = true
   error.value = ''
   try {
-    const payload =
-      stepUp.method === 'password'
+    await authService.stepUp(
+      byPassword.value
         ? { password: value.value }
-        : useRecovery.value
-          ? { recoveryCode: value.value }
-          : { code: value.value }
-    await authService.stepUp(payload)
+        : { [useRecovery.value ? 'recoveryCode' : 'code']: westernDigits(value.value).trim() },
+    )
     stepUp.settle(true)
   } catch (failure) {
+    if (!byPassword.value) value.value = ''
     error.value = describeApiError(failure)
   } finally {
     busy.value = false
@@ -129,90 +120,24 @@ async function confirm() {
 }
 
 function cancel() {
-  if (busy.value) return
-  stepUp.settle(false)
+  if (!busy.value) stepUp.settle(false)
 }
 </script>
 
 <style scoped>
-.su {
+.step-up {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--ot-s-4);
 }
 
-.su__emblem {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: 64px;
-  height: 64px;
-  margin: 0 auto;
-  border-radius: 50%;
-  background: radial-gradient(
-    circle at 30% 30%,
-    color-mix(in srgb, var(--ot-brand-500) 30%, transparent),
-    color-mix(in srgb, var(--ot-violet) 18%, transparent)
-  );
-  color: var(--ot-brand-500);
-  font-size: 26px;
-}
-
-.su__ring {
-  position: absolute;
-  inset: -6px;
-  border-radius: 50%;
-  border: 1.5px dashed color-mix(in srgb, var(--ot-brand-500) 45%, transparent);
-  animation: su-spin 14s linear infinite;
-}
-
-@keyframes su-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-.su__body {
+.step-up__text {
   margin: 0;
-  text-align: center;
   font-size: var(--ot-t-sm);
   color: var(--ot-text-muted);
 }
 
-.su__link {
+.step-up > .ot-link {
   justify-self: start;
-  padding: 0;
-  border: none;
-  background: none;
-  color: var(--ot-brand-500);
-  font-size: var(--ot-t-xs);
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.su__link:hover {
-  text-decoration: underline;
-}
-
-.su__note {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin: 0;
-  font-size: var(--ot-t-xs);
-  color: var(--ot-text-faint);
-}
-
-.su__actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: var(--ot-s-2);
-  padding-top: var(--ot-s-3);
-  border-top: 1px solid var(--ot-border);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .su__ring {
-    animation: none;
-  }
 }
 </style>

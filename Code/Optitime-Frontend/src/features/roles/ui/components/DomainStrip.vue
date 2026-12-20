@@ -10,7 +10,7 @@
     >
       <span class="strip__bar" aria-hidden="true"><span class="strip__fill"></span></span>
       <i :class="[domain.icon, 'strip__icon']" aria-hidden="true"></i>
-      <span class="visually-hidden"
+      <span class="ot-visually-hidden"
         >{{ domainName(domain.key) }}: {{ domain.granted }}/{{ domain.total }}</span
       >
     </li>
@@ -70,14 +70,8 @@ function fillOf(domain) {
   background: linear-gradient(180deg, color-mix(in srgb, var(--role) 70%, #fff), var(--role));
   transform: scaleY(var(--fill));
   transform-origin: bottom center;
-  animation: grow 900ms var(--ot-ease-out) both;
+  animation: ot-margin 900ms var(--ot-ease-out) both;
   animation-delay: calc(220ms + var(--i) * 60ms);
-}
-
-@keyframes grow {
-  from {
-    transform: scaleY(0);
-  }
 }
 
 .strip__icon {

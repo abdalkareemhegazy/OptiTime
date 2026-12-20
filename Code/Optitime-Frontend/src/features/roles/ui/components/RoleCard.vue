@@ -74,7 +74,7 @@
     <footer class="rc__foot">
       <span class="rc__members">
         <i class="bi bi-people-fill" aria-hidden="true"></i>
-        {{ t(`${KEY}.card.members`, { count: formatCount(view.role.users_count) }) }}
+        {{ t(`${KEY}.card.members`, { count: number(view.role.users_count) }) }}
       </span>
       <code class="rc__code" dir="ltr">{{ view.role.code }}</code>
 
@@ -111,6 +111,9 @@ import { useI18n } from 'vue-i18n'
 import CoverageRing from '@/features/roles/ui/components/CoverageRing.vue'
 import DomainStrip from '@/features/roles/ui/components/DomainStrip.vue'
 import RoleEmblem from '@/features/roles/ui/components/RoleEmblem.vue'
+import { number } from '@/lib/formats'
+import { lessMotion } from '@/lib/motion/lessMotion'
+import { hasMouse } from '@/lib/useMedia'
 
 const KEY = 'pages.rolesManagement'
 // Keeps the line when a role has no second name, so every card stays the same height.
@@ -125,16 +128,13 @@ const props = defineProps({
 
 defineEmits(['open', 'duplicate', 'delete'])
 
-const { t, locale } = useI18n()
+const { t } = useI18n()
 
 const hovering = ref(false)
 const tilt = reactive({ x: 0, y: 0, gx: 50, gy: 0 })
 
 // The tilt follows a mouse; touch screens and reduced motion skip it.
-const canTilt =
-  typeof window !== 'undefined' &&
-  window.matchMedia?.('(hover: hover) and (pointer: fine)').matches &&
-  !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+const canTilt = hasMouse() && !lessMotion()
 
 let frame = 0
 
@@ -172,10 +172,6 @@ const deleteTitle = computed(() => {
   if (props.view.deleteBlock === 'members') return t(`${KEY}.card.deleteLockedMembers`)
   return t(`${KEY}.card.delete`)
 })
-
-function formatCount(value) {
-  return new Intl.NumberFormat(locale.value === 'ar' ? 'ar-EG-u-nu-latn' : 'en-US').format(value)
-}
 </script>
 
 <style scoped>
@@ -296,9 +292,9 @@ html[dir='rtl'] .rc__glow {
 
 .rc__name {
   margin: 0;
-  font-size: 1.06rem;
-  font-weight: 800;
-  letter-spacing: -0.02em;
+  font-size: var(--ot-t-md);
+  font-weight: 600;
+  letter-spacing: var(--ot-track-tight);
   line-height: var(--ot-lh-tight);
 }
 
@@ -384,9 +380,9 @@ html[dir='rtl'] .rc.is-hover .rc__go {
   height: 24px;
   padding: 0 9px;
   border-radius: var(--ot-r-pill);
-  font-size: 0.68rem;
-  font-weight: 800;
-  letter-spacing: 0.02em;
+  font-size: var(--ot-t-xs);
+  font-weight: 600;
+  letter-spacing: var(--ot-track-wide);
   white-space: nowrap;
 }
 
@@ -421,7 +417,7 @@ html[dir='rtl'] .rc.is-hover .rc__go {
   min-height: calc(2 * 1.55em);
   margin: 0;
   font-size: var(--ot-t-sm);
-  line-height: 1.55;
+  line-height: var(--ot-lh-snug);
   color: var(--ot-text-muted);
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -450,16 +446,16 @@ html[dir='rtl'] .rc.is-hover .rc__go {
 }
 
 .rc__access-label {
-  font-size: 0.66rem;
-  font-weight: 800;
-  letter-spacing: 0.1em;
+  font-size: var(--ot-t-2xs);
+  font-weight: 600;
+  letter-spacing: var(--ot-track-wide);
   text-transform: uppercase;
   color: var(--ot-text-faint);
 }
 
 .rc__access-value {
   font-size: var(--ot-t-sm);
-  font-weight: 700;
+  font-weight: 600;
   color: var(--ot-text);
 }
 
@@ -486,7 +482,7 @@ html[dir='rtl'] .rc.is-hover .rc__go {
   align-items: center;
   gap: 7px;
   font-size: var(--ot-t-xs);
-  font-weight: 700;
+  font-weight: 600;
   color: var(--ot-text-muted);
   white-space: nowrap;
 }
@@ -500,8 +496,8 @@ html[dir='rtl'] .rc.is-hover .rc__go {
   border-radius: 6px;
   background: var(--ot-surface-3);
   color: var(--ot-text-muted);
-  font-size: 0.7rem;
-  font-weight: 700;
+  font-size: var(--ot-t-xs);
+  font-weight: 600;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;

@@ -143,7 +143,7 @@ const rows = computed(() => {
             const actions = resource.actions.filter((item) => view.granted.has(item.code))
             const level = accessLevel(view.granted, resource)
             const what = actions.length
-              ? actions.map((item) => actionName(item.action)).join(listSeparator)
+              ? actions.map((item) => actionName(item.action, resource)).join(listSeparator)
               : t(`${KEY}.matrix.legend.none`)
             return {
               key: `${view.id}:${resource.key}`,
@@ -167,14 +167,7 @@ const rows = computed(() => {
   border: 1px solid var(--ot-border);
   box-shadow: var(--ot-shadow-sm);
   overflow: hidden;
-  animation: mx-in 560ms var(--ot-ease-out) backwards;
-}
-
-@keyframes mx-in {
-  from {
-    opacity: 0;
-    transform: translateY(12px);
-  }
+  animation: ot-rise 560ms var(--ot-ease-out) backwards;
 }
 
 .mx__head {
@@ -190,8 +183,8 @@ const rows = computed(() => {
 .mx__title {
   margin: 0;
   font-size: var(--ot-t-md);
-  font-weight: 800;
-  letter-spacing: -0.02em;
+  font-weight: 600;
+  letter-spacing: var(--ot-track-tight);
   color: var(--ot-text);
 }
 
@@ -215,7 +208,7 @@ const rows = computed(() => {
   align-items: center;
   gap: 8px;
   font-size: var(--ot-t-xs);
-  font-weight: 700;
+  font-weight: 600;
   color: var(--ot-text-muted);
 }
 
@@ -254,9 +247,9 @@ const rows = computed(() => {
   z-index: 4;
   min-width: 230px;
   padding: 14px 22px;
-  font-size: 0.66rem;
-  font-weight: 800;
-  letter-spacing: 0.12em;
+  font-size: var(--ot-t-2xs);
+  font-weight: 600;
+  letter-spacing: var(--ot-track-wide);
   text-transform: uppercase;
   text-align: start;
   vertical-align: bottom;
@@ -268,7 +261,7 @@ const rows = computed(() => {
   padding: 10px 6px 12px;
   vertical-align: bottom;
   transition: background var(--ot-d-fast) var(--ot-ease);
-  animation: mx-in 520ms var(--ot-ease-out) backwards;
+  animation: ot-rise 520ms var(--ot-ease-out) backwards;
   animation-delay: calc(160ms + var(--k) * 60ms);
 }
 
@@ -318,15 +311,15 @@ const rows = computed(() => {
 .mx__role-name {
   max-width: 120px;
   font-size: var(--ot-t-xs);
-  font-weight: 800;
+  font-weight: 600;
   line-height: var(--ot-lh-snug);
   color: var(--ot-text);
   text-align: center;
 }
 
 .mx__role-pct {
-  font-size: 0.66rem;
-  font-weight: 800;
+  font-size: var(--ot-t-2xs);
+  font-weight: 600;
   color: var(--role);
   font-variant-numeric: tabular-nums;
 }
@@ -349,9 +342,9 @@ const rows = computed(() => {
   align-items: center;
   gap: 9px;
   padding: 10px 22px;
-  font-size: 0.7rem;
-  font-weight: 800;
-  letter-spacing: 0.1em;
+  font-size: var(--ot-t-xs);
+  font-weight: 600;
+  letter-spacing: var(--ot-track-wide);
   text-transform: uppercase;
   color: var(--ot-text-muted);
 }
@@ -372,7 +365,7 @@ const rows = computed(() => {
   padding: 1px 7px;
   border-radius: var(--ot-r-pill);
   background: var(--ot-surface-3);
-  font-size: 0.64rem;
+  font-size: var(--ot-t-2xs);
   letter-spacing: 0;
 }
 
@@ -384,7 +377,7 @@ const rows = computed(() => {
   background: var(--ot-surface);
   text-align: start;
   font-size: var(--ot-t-sm);
-  font-weight: 700;
+  font-weight: 600;
   color: var(--ot-text);
   white-space: nowrap;
 }
@@ -465,7 +458,7 @@ td:hover .cell {
   margin: 0;
   padding: 48px 22px;
   font-size: var(--ot-t-sm);
-  font-weight: 700;
+  font-weight: 600;
   color: var(--ot-text-muted);
 }
 

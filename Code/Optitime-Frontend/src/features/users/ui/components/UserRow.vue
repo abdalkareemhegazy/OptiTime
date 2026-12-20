@@ -22,9 +22,14 @@
           {{ t(`${KEY}.row.protected`) }}
         </span>
       </p>
-      <a class="urow__email" :href="`mailto:${view.email}`" dir="ltr" @click.stop>{{
-        view.email
-      }}</a>
+      <span class="urow__meta">
+        <code v-if="view.user.employeeNumber" class="urow__number" dir="ltr">{{
+          view.user.employeeNumber
+        }}</code>
+        <a class="urow__email" :href="`mailto:${view.email}`" dir="ltr" @click.stop>{{
+          view.email
+        }}</a>
+      </span>
     </div>
 
     <div class="urow__role">
@@ -51,6 +56,10 @@
         t(`${KEY}.row.noDepartment`)
       }}</span>
       <span v-if="view.facultyName" class="urow__place-sub">{{ view.facultyName }}</span>
+      <span v-if="view.unitCode" class="urow__place-sub urow__unit" :title="view.unitName">
+        <i class="bi bi-diagram-3" aria-hidden="true"></i>
+        {{ view.unitName }}
+      </span>
     </div>
 
     <div class="urow__seen">
@@ -67,7 +76,7 @@
       </span>
       <span v-if="view.twoFactor" class="urow__badge" :title="t(`${KEY}.row.twoFactor`)">
         <i class="bi bi-shield-fill-check" aria-hidden="true"></i>
-        <span class="visually-hidden">{{ t(`${KEY}.row.twoFactor`) }}</span>
+        <span class="ot-visually-hidden">{{ t(`${KEY}.row.twoFactor`) }}</span>
       </span>
     </div>
 
@@ -140,15 +149,8 @@ const deleteLabel = computed(() => {
   padding: 12px 22px;
   border-top: 1px solid var(--ot-border-soft);
   transition: background var(--ot-d-fast) var(--ot-ease);
-  animation: row-in 460ms var(--ot-ease-out) backwards;
+  animation: ot-settle 460ms var(--ot-ease-out) backwards;
   animation-delay: calc(var(--i) * 28ms);
-}
-
-@keyframes row-in {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
 }
 
 .urow:first-child {
@@ -190,7 +192,7 @@ const deleteLabel = computed(() => {
   background: none;
   font: inherit;
   font-size: var(--ot-t-sm);
-  font-weight: 800;
+  font-weight: 600;
   color: var(--ot-text);
   text-align: start;
   white-space: nowrap;
@@ -221,8 +223,25 @@ const deleteLabel = computed(() => {
   border-radius: var(--ot-r-pill);
   background: color-mix(in srgb, var(--ot-brand-500) 13%, transparent);
   color: var(--ot-brand-700);
-  font-size: 0.64rem;
-  font-weight: 800;
+  font-size: var(--ot-t-2xs);
+  font-weight: 600;
+}
+
+.urow__meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.urow__number {
+  flex-shrink: 0;
+  padding: 1px 7px;
+  border-radius: 6px;
+  background: var(--ot-surface-3);
+  color: var(--ot-text-muted);
+  font-size: var(--ot-t-2xs);
+  font-weight: 600;
 }
 
 .urow__email {
@@ -263,7 +282,7 @@ const deleteLabel = computed(() => {
   background: color-mix(in srgb, var(--tone) 12%, transparent);
   color: color-mix(in srgb, var(--tone) 82%, #000);
   font-size: var(--ot-t-xs);
-  font-weight: 800;
+  font-weight: 600;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -286,7 +305,7 @@ const deleteLabel = computed(() => {
 
 .urow__place-main {
   font-size: var(--ot-t-xs);
-  font-weight: 700;
+  font-weight: 600;
   color: var(--ot-text);
   white-space: nowrap;
   overflow: hidden;
@@ -300,7 +319,7 @@ const deleteLabel = computed(() => {
 }
 
 .urow__place-sub {
-  font-size: 0.68rem;
+  font-size: var(--ot-t-xs);
   color: var(--ot-text-faint);
   white-space: nowrap;
   overflow: hidden;
@@ -314,16 +333,16 @@ const deleteLabel = computed(() => {
 }
 
 .urow__seen-label {
-  font-size: 0.6rem;
-  font-weight: 800;
-  letter-spacing: 0.08em;
+  font-size: var(--ot-t-2xs);
+  font-weight: 600;
+  letter-spacing: var(--ot-track-wide);
   text-transform: uppercase;
   color: var(--ot-text-faint);
 }
 
 .urow__seen-value {
   font-size: var(--ot-t-xs);
-  font-weight: 700;
+  font-weight: 600;
   color: var(--ot-text-muted);
   white-space: nowrap;
 }
@@ -340,7 +359,7 @@ const deleteLabel = computed(() => {
   align-items: center;
   gap: 7px;
   font-size: var(--ot-t-xs);
-  font-weight: 700;
+  font-weight: 600;
   white-space: nowrap;
 }
 
@@ -378,7 +397,7 @@ const deleteLabel = computed(() => {
 
 .state.is-locked .state__dot {
   background: var(--ot-danger);
-  animation: state-blink 1.6s var(--ot-ease) infinite;
+  animation: ot-blink 1.6s var(--ot-ease) infinite;
 }
 
 .state.is-pending_activation {
@@ -387,12 +406,6 @@ const deleteLabel = computed(() => {
 
 .state.is-pending_activation .state__dot {
   background: var(--ot-cyan);
-}
-
-@keyframes state-blink {
-  50% {
-    opacity: 0.35;
-  }
 }
 
 .urow__status {
@@ -422,8 +435,8 @@ const deleteLabel = computed(() => {
   background: var(--ot-surface-2);
   border: 1px solid var(--ot-border);
   color: var(--ot-text-muted);
-  font-size: 0.7rem;
-  font-weight: 800;
+  font-size: var(--ot-t-xs);
+  font-weight: 600;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -475,8 +488,8 @@ const deleteLabel = computed(() => {
   padding: 2px 8px;
   border-radius: var(--ot-r-pill);
   background: color-mix(in srgb, var(--ot-brand-500) 14%, transparent);
-  font-size: 0.6rem;
-  font-weight: 800;
+  font-size: var(--ot-t-2xs);
+  font-weight: 600;
   color: var(--ot-brand-700);
   white-space: nowrap;
 }
