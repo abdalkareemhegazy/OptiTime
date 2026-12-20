@@ -1,5 +1,5 @@
 // OptiTime: مخطط الكيانات والعلاقات، القسم 5 من 8: الطلاب والتسجيل والإرشاد والحضور والامتحانات
-// 25 جدولاً من هذا القسم، و10 جداول رمادية من أقسام أخرى تظهر بمفتاحها واسمها فقط.
+// 25 جدولاً من هذا القسم، و8 جداول رمادية من أقسام أخرى تظهر بمفتاحها واسمها فقط.
 // الكود مأخوذ من Full_ERD.dbml كما هو.
 
 Project OptiTime_part_5 {
@@ -107,7 +107,6 @@ Table carts {
   status varchar(15)
   confirmation_number varchar(20) [unique]
   idempotency_key uuid [unique]
-  invoice_id uuid [ref: > invoices.id]
   total_hours smallint
   confirmed_at timestamp
   last_validated_at timestamp
@@ -132,7 +131,7 @@ Table enrollments {
   id uuid [pk]
   student_id uuid [ref: > students.user_id]
   course_offering_id uuid [ref: > course_offerings.id]
-  cart_id uuid [ref: > carts.id]
+  cart_id uuid
   status varchar(15)
   source varchar(20)
   is_repeat boolean
@@ -177,8 +176,8 @@ Table enrollment_overrides {
   student_id uuid [ref: > students.user_id]
   semester_id uuid
   course_offering_id uuid [ref: > course_offerings.id]
-  section_id uuid [ref: > course_sections.id]
-  service_request_id uuid [ref: > service_requests.id]
+  section_id uuid
+  service_request_id uuid
   type varchar(25)
   reason text
   granted_by uuid
@@ -438,12 +437,6 @@ Table semesters {
   Note: 'من القسم 2: الهيكل التنظيمي والتقويم والقاعات'
 }
 
-Table invoices {
-  id uuid [pk]
-  invoice_number varchar(20) [unique]
-  Note: 'من القسم 7: القبول والمالية والطلبات الإلكترونية'
-}
-
 Table course_sections {
   id uuid [pk]
   section_number varchar(5)
@@ -455,12 +448,6 @@ Table course_offerings {
   course_id uuid
   semester_id uuid
   Note: 'من القسم 4: الجدول الدراسي وإعداداته وجلساته'
-}
-
-Table service_requests {
-  id uuid [pk]
-  request_number varchar(20) [unique]
-  Note: 'من القسم 7: القبول والمالية والطلبات الإلكترونية'
 }
 
 Table class_sessions {
@@ -481,10 +468,8 @@ TableGroup "من أقسام أخرى" [color: #9CA3AF] {
   programs
   instructors
   semesters
-  invoices
   course_sections
   course_offerings
-  service_requests
   class_sessions
   rooms
 }

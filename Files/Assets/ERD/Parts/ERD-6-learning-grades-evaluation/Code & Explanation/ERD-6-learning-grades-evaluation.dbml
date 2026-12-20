@@ -1,5 +1,5 @@
 // OptiTime: مخطط الكيانات والعلاقات، القسم 6 من 8: التعلّم والعلامات وتقييم المقررات
-// 23 جدولاً من هذا القسم، و10 جداول رمادية من أقسام أخرى تظهر بمفتاحها واسمها فقط.
+// 23 جدولاً من هذا القسم، و8 جداول رمادية من أقسام أخرى تظهر بمفتاحها واسمها فقط.
 // الكود مأخوذ من Full_ERD.dbml كما هو.
 
 Project OptiTime_part_6 {
@@ -13,7 +13,7 @@ Table course_materials {
   id uuid [pk]
   section_id uuid [ref: > course_sections.id]
   course_topic_id uuid [ref: > course_topics.id]
-  file_id uuid [ref: > files.id]
+  file_id uuid
   title varchar(255)
   description text
   type varchar(10)
@@ -234,7 +234,7 @@ Table verification_marks {
 Table grade_change_requests {
   id uuid [pk]
   final_grade_id uuid [ref: > final_grades.id]
-  service_request_id uuid [ref: > service_requests.id]
+  service_request_id uuid
   requested_by uuid
   changes json
   old_total decimal(5,2)
@@ -265,8 +265,8 @@ Table grade_histories {
 Table official_transcripts {
   id uuid [pk]
   student_id uuid [ref: > students.user_id]
-  service_request_id uuid [ref: > service_requests.id]
-  file_id uuid [ref: > files.id]
+  service_request_id uuid
+  file_id uuid
   transcript_number varchar(20) [unique]
   verification_code char(12) [unique]
   data_hash char(64)
@@ -363,12 +363,6 @@ Table course_topics {
   Note: 'من القسم 3: المقررات وأعضاء هيئة التدريس'
 }
 
-Table files {
-  id uuid [pk]
-  original_name varchar(255)
-  Note: 'من القسم 1: المستخدمون والإشعارات وإدارة النظام'
-}
-
 Table courses {
   id uuid [pk]
   code varchar(50)
@@ -387,12 +381,6 @@ Table course_offerings {
   course_id uuid
   semester_id uuid
   Note: 'من القسم 4: الجدول الدراسي وإعداداته وجلساته'
-}
-
-Table service_requests {
-  id uuid [pk]
-  request_number varchar(20) [unique]
-  Note: 'من القسم 7: القبول والمالية والطلبات الإلكترونية'
 }
 
 Table semesters {
@@ -416,11 +404,9 @@ Table instructors {
 TableGroup "من أقسام أخرى" [color: #9CA3AF] {
   course_sections
   course_topics
-  files
   courses
   students
   course_offerings
-  service_requests
   semesters
   enrollment_sections
   instructors

@@ -1,12 +1,18 @@
 // OptiTime: مخطط الكيانات والعلاقات للنظام كاملاً (DBML، يُلصق في dbdiagram.io)
-// 181 جدولاً في 25 مجموعة، و263 علاقة، والمخطط مقسوم إلى 8 أقسام في مجلد Parts.
+// 182 جدولاً في 25 مجموعة، و248 علاقة، والمخطط مقسوم إلى 8 أقسام في مجلد Parts.
 // يضم كل جدول تحتاجه حالة من حالات الاستخدام الـ 113 أو متطلب من متطلبات وثيقة المتطلبات الـ 256،
 // ولا يضم جدولاً لا يحتاجه أي منهما. ولكل جدول أعمدته الحقيقية كما في قاعدة البيانات أو تصميمها.
 // لا تظهر أعمدة التتبّع (created_at و updated_at و deleted_at و created_by و updated_by) لأنها في كل جدول،
 // ولا الأعمدة المنسوخة من جدول آخر لتسريع البحث، ولا أعمدة التشغيل الداخلي (مثل منع تكرار الإشعار).
 // ولا يضم جدولاً مشتقاً يُحسب من جداول أخرى، ولا جدولين يحفظان الشيء نفسه.
+// وجداول التشغيل في قاعدة البيانات ليست منه: جداول إطار العمل (migrations و jobs و failed_jobs)،
+// وعدّاد الأرقام المرجعية (number_sequences)، وحالة بناء الجلسات بتواريخها (class_session_builds)،
+// وإشغال القاعات المحسوب من المحاضرات والحجوزات والصيانة (room_occupancies و room_occupancy_days).
 // تُرسم العلاقة حين ينتمي السجل إلى الجدول الآخر أو يخصّه أو يُسند إليه.
 // ولا تُرسم لأعمدة من نفّذ الإجراء (…_by)، فسجل التدقيق يحفظ ذلك، ولا لعلاقة تُعرف من علاقة مرسومة أخرى.
+// ولا تُرسم لعمود يحفظ مصدر السجل (الطلب الإلكتروني أو السلة أو عملية التوليد التي أنشأته)،
+// ولا لعمود الملف المرفق، فمخزن الملفات يخدم الأقسام كلها وتُرسم إليه جداول القسم الأول وحدها،
+// ولا لشعبة تحصر سجلاً مرسوماً إلى مقرره المطروح، فالشعبة جزء من ذلك المقرر.
 
 Project OptiTime {
   database_type: 'MySQL'
@@ -1342,11 +1348,32 @@ Table substitutions {
   Note: 'المدرّسون البدلاء للجلسات'
 }
 
+Table emergency_plans {
+  id uuid [pk]
+  name varchar(160)
+  scope_type varchar(20)
+  building_id uuid [ref: > buildings.id]
+  room_ids json
+  starts_on date
+  ends_on date
+  from_time time
+  to_time time
+  reason text
+  status varchar(20)
+  choices json
+  summary json
+  results json
+  applied_at timestamp
+  applied_by uuid
+  Note: 'خطط الإعادة الطارئة لجلسات مبنى أو قاعات تتعطّل مدة'
+}
+
 TableGroup "الجلسات خلال الفصل" [color: #0891B2] {
   class_sessions
   session_changes
   lecture_requests
   substitutions
+  emergency_plans
 }
 
 // ==================== 12. سجلات الطلاب ====================
@@ -1449,7 +1476,6 @@ Table carts {
   status varchar(15)
   confirmation_number varchar(20) [unique]
   idempotency_key uuid [unique]
-  invoice_id uuid [ref: > invoices.id]
   total_hours smallint
   confirmed_at timestamp
   last_validated_at timestamp
@@ -1474,7 +1500,7 @@ Table enrollments {
   id uuid [pk]
   student_id uuid [ref: > students.user_id]
   course_offering_id uuid [ref: > course_offerings.id]
-  cart_id uuid [ref: > carts.id]
+  cart_id uuid
   status varchar(15)
   source varchar(20)
   is_repeat boolean
@@ -1519,8 +1545,8 @@ Table enrollment_overrides {
   student_id uuid [ref: > students.user_id]
   semester_id uuid
   course_offering_id uuid [ref: > course_offerings.id]
-  section_id uuid [ref: > course_sections.id]
-  service_request_id uuid [ref: > service_requests.id]
+  section_id uuid
+  service_request_id uuid
   type varchar(25)
   reason text
   granted_by uuid
@@ -1653,7 +1679,7 @@ Table course_materials {
   id uuid [pk]
   section_id uuid [ref: > course_sections.id]
   course_topic_id uuid [ref: > course_topics.id]
-  file_id uuid [ref: > files.id]
+  file_id uuid
   title varchar(255)
   description text
   type varchar(10)
@@ -1874,7 +1900,7 @@ Table verification_marks {
 Table grade_change_requests {
   id uuid [pk]
   final_grade_id uuid [ref: > final_grades.id]
-  service_request_id uuid [ref: > service_requests.id]
+  service_request_id uuid
   requested_by uuid
   changes json
   old_total decimal(5,2)
@@ -1905,8 +1931,8 @@ Table grade_histories {
 Table official_transcripts {
   id uuid [pk]
   student_id uuid [ref: > students.user_id]
-  service_request_id uuid [ref: > service_requests.id]
-  file_id uuid [ref: > files.id]
+  service_request_id uuid
+  file_id uuid
   transcript_number varchar(20) [unique]
   verification_code char(12) [unique]
   data_hash char(64)
@@ -2194,7 +2220,7 @@ Table application_documents {
   id uuid [pk]
   application_id uuid [ref: > applications.id]
   document_type_id uuid [ref: > document_types.id]
-  file_id uuid [ref: > files.id]
+  file_id uuid
   status varchar(15)
   rejection_reason text
   verified_by uuid
@@ -2332,7 +2358,7 @@ Table student_ledger_entries {
 Table installment_plans {
   id uuid [pk]
   invoice_id uuid [ref: > invoices.id]
-  service_request_id uuid [ref: > service_requests.id]
+  service_request_id uuid
   total_amount decimal(12,2)
   down_payment decimal(12,2)
   installments_count smallint
@@ -2458,7 +2484,6 @@ Table service_requests {
   request_number varchar(20) [unique]
   request_type_id uuid [ref: > request_types.id]
   requester_id uuid [ref: > users.id]
-  invoice_id uuid [ref: > invoices.id]
   semester_id uuid
   payload json
   status varchar(20)
@@ -2539,7 +2564,7 @@ Table positions {
 Table contracts {
   id uuid [pk]
   employee_id uuid [ref: > employees.id]
-  file_id uuid [ref: > files.id]
+  file_id uuid
   contract_number varchar(30) [unique]
   type varchar(20)
   start_date date
@@ -2682,7 +2707,7 @@ Table library_items {
   description text
   cover_file_id uuid
   is_digital boolean
-  digital_file_id uuid [ref: > files.id]
+  digital_file_id uuid
   access_level varchar(20)
   is_loanable boolean
   replacement_cost decimal(10,2)
@@ -2718,7 +2743,6 @@ Table loans {
   id uuid [pk]
   library_copy_id uuid [ref: > library_copies.id]
   borrower_user_id uuid [ref: > users.id]
-  fine_id uuid [ref: > fines.id]
   borrowed_at timestamp
   due_at timestamp
   returned_at timestamp
@@ -2839,7 +2863,7 @@ Table knowledge_document_versions {
   version_label varchar(30)
   effective_from date
   status varchar(12)
-  stored_file_id uuid [ref: > files.id]
+  stored_file_id uuid
   file_name varchar(200)
   change_note text
   pages smallint
@@ -2901,7 +2925,7 @@ Table student_risk_scores {
 Table simulations {
   id uuid [pk]
   base_semester_id uuid [ref: > semesters.id]
-  schedule_generation_job_id uuid [ref: > schedule_generation_jobs.id]
+  schedule_generation_job_id uuid
   name varchar(150)
   parameters json
   status varchar(15)

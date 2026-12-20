@@ -1,5 +1,5 @@
 // OptiTime: مخطط الكيانات والعلاقات، القسم 4 من 8: الجدول الدراسي وإعداداته وجلساته
-// 19 جدولاً من هذا القسم، و7 جداول رمادية من أقسام أخرى تظهر بمفتاحها واسمها فقط.
+// 20 جدولاً من هذا القسم، و8 جداول رمادية من أقسام أخرى تظهر بمفتاحها واسمها فقط.
 // الكود مأخوذ من Full_ERD.dbml كما هو.
 
 Project OptiTime_part_4 {
@@ -346,11 +346,32 @@ Table substitutions {
   Note: 'المدرّسون البدلاء للجلسات'
 }
 
+Table emergency_plans {
+  id uuid [pk]
+  name varchar(160)
+  scope_type varchar(20)
+  building_id uuid [ref: > buildings.id]
+  room_ids json
+  starts_on date
+  ends_on date
+  from_time time
+  to_time time
+  reason text
+  status varchar(20)
+  choices json
+  summary json
+  results json
+  applied_at timestamp
+  applied_by uuid
+  Note: 'خطط الإعادة الطارئة لجلسات مبنى أو قاعات تتعطّل مدة'
+}
+
 TableGroup "الجلسات خلال الفصل" [color: #0891B2] {
   class_sessions
   session_changes
   lecture_requests
   substitutions
+  emergency_plans
 }
 
 // -------------------- جداول من أقسام أخرى --------------------
@@ -400,6 +421,13 @@ Table leave_requests {
   Note: 'من القسم 8: شؤون الموظفين والمكتبة والذكاء الاصطناعي'
 }
 
+Table buildings {
+  id uuid [pk]
+  code varchar(10) [unique]
+  name_ar varchar(150)
+  Note: 'من القسم 2: الهيكل التنظيمي والتقويم والقاعات'
+}
+
 TableGroup "من أقسام أخرى" [color: #9CA3AF] {
   courses
   semesters
@@ -408,4 +436,5 @@ TableGroup "من أقسام أخرى" [color: #9CA3AF] {
   faculties
   rooms
   leave_requests
+  buildings
 }

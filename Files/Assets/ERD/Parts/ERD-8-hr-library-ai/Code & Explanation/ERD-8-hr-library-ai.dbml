@@ -1,5 +1,5 @@
 // OptiTime: مخطط الكيانات والعلاقات، القسم 8 من 8: شؤون الموظفين والمكتبة والذكاء الاصطناعي
-// 25 جدولاً من هذا القسم، و7 جداول رمادية من أقسام أخرى تظهر بمفتاحها واسمها فقط.
+// 25 جدولاً من هذا القسم، و4 جداول رمادية من أقسام أخرى تظهر بمفتاحها واسمها فقط.
 // الكود مأخوذ من Full_ERD.dbml كما هو.
 
 Project OptiTime_part_8 {
@@ -45,7 +45,7 @@ Table positions {
 Table contracts {
   id uuid [pk]
   employee_id uuid [ref: > employees.id]
-  file_id uuid [ref: > files.id]
+  file_id uuid
   contract_number varchar(30) [unique]
   type varchar(20)
   start_date date
@@ -188,7 +188,7 @@ Table library_items {
   description text
   cover_file_id uuid
   is_digital boolean
-  digital_file_id uuid [ref: > files.id]
+  digital_file_id uuid
   access_level varchar(20)
   is_loanable boolean
   replacement_cost decimal(10,2)
@@ -224,7 +224,6 @@ Table loans {
   id uuid [pk]
   library_copy_id uuid [ref: > library_copies.id]
   borrower_user_id uuid [ref: > users.id]
-  fine_id uuid [ref: > fines.id]
   borrowed_at timestamp
   due_at timestamp
   returned_at timestamp
@@ -345,7 +344,7 @@ Table knowledge_document_versions {
   version_label varchar(30)
   effective_from date
   status varchar(12)
-  stored_file_id uuid [ref: > files.id]
+  stored_file_id uuid
   file_name varchar(200)
   change_note text
   pages smallint
@@ -407,7 +406,7 @@ Table student_risk_scores {
 Table simulations {
   id uuid [pk]
   base_semester_id uuid [ref: > semesters.id]
-  schedule_generation_job_id uuid [ref: > schedule_generation_jobs.id]
+  schedule_generation_job_id uuid
   name varchar(150)
   parameters json
   status varchar(15)
@@ -437,22 +436,10 @@ Table users {
   Note: 'من القسم 1: المستخدمون والإشعارات وإدارة النظام'
 }
 
-Table files {
-  id uuid [pk]
-  original_name varchar(255)
-  Note: 'من القسم 1: المستخدمون والإشعارات وإدارة النظام'
-}
-
 Table roles {
   id uuid [pk]
   code varchar(50) [unique]
   Note: 'من القسم 1: المستخدمون والإشعارات وإدارة النظام'
-}
-
-Table fines {
-  id uuid [pk]
-  amount decimal(10,2)
-  Note: 'من القسم 7: القبول والمالية والطلبات الإلكترونية'
 }
 
 Table students {
@@ -467,18 +454,9 @@ Table semesters {
   Note: 'من القسم 2: الهيكل التنظيمي والتقويم والقاعات'
 }
 
-Table schedule_generation_jobs {
-  id uuid [pk]
-  algorithm varchar(20)
-  Note: 'من القسم 4: الجدول الدراسي وإعداداته وجلساته'
-}
-
 TableGroup "من أقسام أخرى" [color: #9CA3AF] {
   users
-  files
   roles
-  fines
   students
   semesters
-  schedule_generation_jobs
 }

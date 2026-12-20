@@ -1,5 +1,5 @@
 // OptiTime: مخطط الكيانات والعلاقات، القسم 7 من 8: القبول والمالية والطلبات الإلكترونية
-// 25 جدولاً من هذا القسم، و6 جداول رمادية من أقسام أخرى تظهر بمفتاحها واسمها فقط.
+// 25 جدولاً من هذا القسم، و5 جداول رمادية من أقسام أخرى تظهر بمفتاحها واسمها فقط.
 // الكود مأخوذ من Full_ERD.dbml كما هو.
 
 Project OptiTime_part_7 {
@@ -105,7 +105,7 @@ Table application_documents {
   id uuid [pk]
   application_id uuid [ref: > applications.id]
   document_type_id uuid [ref: > document_types.id]
-  file_id uuid [ref: > files.id]
+  file_id uuid
   status varchar(15)
   rejection_reason text
   verified_by uuid
@@ -243,7 +243,7 @@ Table student_ledger_entries {
 Table installment_plans {
   id uuid [pk]
   invoice_id uuid [ref: > invoices.id]
-  service_request_id uuid [ref: > service_requests.id]
+  service_request_id uuid
   total_amount decimal(12,2)
   down_payment decimal(12,2)
   installments_count smallint
@@ -369,7 +369,6 @@ Table service_requests {
   request_number varchar(20) [unique]
   request_type_id uuid [ref: > request_types.id]
   requester_id uuid [ref: > users.id]
-  invoice_id uuid [ref: > invoices.id]
   semester_id uuid
   payload json
   status varchar(20)
@@ -438,12 +437,6 @@ Table students {
   Note: 'من القسم 5: الطلاب والتسجيل والإرشاد والحضور والامتحانات'
 }
 
-Table files {
-  id uuid [pk]
-  original_name varchar(255)
-  Note: 'من القسم 1: المستخدمون والإشعارات وإدارة النظام'
-}
-
 Table academic_years {
   id uuid [pk]
   code varchar(9) [unique]
@@ -455,6 +448,5 @@ TableGroup "من أقسام أخرى" [color: #9CA3AF] {
   programs
   users
   students
-  files
   academic_years
 }
