@@ -1,25 +1,29 @@
 /**
  * The academic calendar, as this page reasons about it.
  *
- * One semester at a time is the current one: course offerings, the timetable
- * board, teaching loads and the weekly screens all read "the active semester",
- * so a second one switched on leaves them disagreeing about which term they are
- * in. And a semester holds its offerings, its timetables, every lecture in them
- * and the marks on those lectures, all of which the database deletes along with
- * it — so each row leads with what stands inside it.
+ * Semesters sit inside academic years. One semester at a time is the current
+ * one: course offerings, the timetable board, teaching loads and the weekly
+ * screens all read "the current semester", so a second one switched on would
+ * leave them disagreeing about which term they are in. Each semester is in one
+ * of seven phases, moved one at a time. And a semester holds its offerings, its
+ * timetables, every lecture in them and the marks on those lectures, all of
+ * which the database deletes along with it — so each row leads with what
+ * stands inside it.
  */
+
+import { SEMESTER_STATUSES, statusIndex } from '@/lib/semesters'
+import { suggestPeriods, toDraftPeriod } from '@/features/semesters/lib/examPeriods'
+import { localName, text } from '@/lib/names'
+import { addDays } from '@/lib/clock'
 
 /** Codes are identifiers; the server trims them and keeps up to 50 characters. */
 export const CODE_PATTERN = /^.{1,50}$/u
 export const MAX_NAME_LENGTH = 150
-export const MAX_YEAR_LABEL_LENGTH = 20
 /** A term longer than two years is a typing slip, as on the server. */
 export const MAX_DAYS = 730
+/** "2026/2027": two years, the second right after the first. */
+const YEAR_CODE_PATTERN = /^(\d{4})\/(\d{4})$/
 const DAY_MS = 86400000
-
-function text(value) {
-  return String(value ?? '').trim()
-}
 
 /** 'YYYY-MM-DD' → a UTC midnight date, so day arithmetic never drifts by a timezone. */
 export function toDay(value) {
@@ -36,6 +40,13 @@ export function daysBetween(from, to) {
   return Math.round((end.getTime() - start.getTime()) / DAY_MS)
 }
 
+/** Teaching weeks between two days, both counted: a part week is a week (as on the server). */
+export function weeksBetween(from, to) {
+  if (!toDay(from) || !toDay(to)) return 0
+  const days = daysBetween(from, to) + 1
+  return days > 0 ? Math.ceil(days / 7) : 0
+}
+
 /**
  * Where a term sits against today: still to come, running, or over. A row with
  * no dates at all is "undated" and cannot be placed on the calendar.
@@ -50,8 +61,17 @@ export function phaseOf({ start, end, today }) {
   return 'running'
 }
 
-/** Everything a card, the editor header and the delete dialog show. */
-export function decorateSemester(row, { today, codeById = new Map() } = {}) {
+/** "2026-2027", "2026 / 27" → "2026/2027"; '' when it names no two consecutive years. */
+export function normalizeYearCode(value) {
+  const match = /^\s*(\d{4})\s*[/\-–_ ]\s*(\d{2}|\d{4})\s*$/u.exec(text(value))
+  if (!match) return ''
+  const first = Number(match[1])
+  const second = match[2].length === 2 ? Number(match[1].slice(0, 2) + match[2]) : Number(match[2])
+  return second === first + 1 ? `${first}/${second}` : ''
+}
+
+/** Everything the register, a term's details and the delete question show. */
+export function decorateSemester(row, { today, codeById = new Map(), locale = 'ar' } = {}) {
   const start = text(row?.start_date).slice(0, 10)
   const end = text(row?.end_date).slice(0, 10)
   const isCurrent = row?.is_active === true
@@ -68,26 +88,49 @@ export function decorateSemester(row, { today, codeById = new Map() } = {}) {
   const lectures = Number(row?.lectures_count) || 0
   const jobs = Number(row?.jobs_count) || 0
   const overlaps = Array.isArray(row?.overlaps) ? row.overlaps : []
+  const status = SEMESTER_STATUSES.includes(row?.status) ? row.status : 'planning'
 
   const hasContent = offerings + plans + lectures + jobs > 0
+  const examPeriods = Array.isArray(row?.exam_periods) ? row.exam_periods : []
+  const periodOf = (id) => (id && examPeriods.find((period) => period.id === id)) || null
 
   return {
     id: row?.id ?? '',
     row,
     code: text(row?.code),
-    name: text(row?.name),
+    name: localName(row, locale),
+    nameAr: text(row?.name_ar),
+    nameEn: text(row?.name_en),
+    type: text(row?.type),
+    yearId: row?.academic_year_id ?? '',
     academicYear: text(row?.academic_year),
     start,
     end,
+    classesStart: text(row?.classes_start_date),
+    classesEnd: text(row?.classes_end_date),
+    // The finals' first and last day, which the exams phase follows.
+    examsStart: text(row?.exams_start_date),
+    examsEnd: text(row?.exams_end_date),
+    // Every exam period, earliest first.
+    examPeriods,
+    weeksCount: row?.weeks_count ?? null,
     isCurrent,
     phase,
     // The badge a card wears: being the current term outranks where it sits.
     state: isCurrent ? 'current' : phase,
+    status,
+    statusIndex: statusIndex(status),
+    closed: status === 'closed',
+    // In its exams phase, the period it is sitting.
+    sitting: status === 'exams' ? periodOf(row?.exam_period_id) : null,
+    due: row?.due ?? null,
+    duePeriod: periodOf(row?.due_period_id),
+    windows: Array.isArray(row?.windows) ? row.windows : [],
+    lostTeachingDays: Number(row?.lost_teaching_days) || 0,
+    // …and the ones an exam period pauses teaching on.
+    examPauseDays: Number(row?.exam_pause_days) || 0,
     days,
-    elapsed,
     remaining,
-    percent: days ? Math.min(100, Math.max(0, Math.round((elapsed / days) * 100))) : 0,
-    weeks: days ? Math.round(days / 7) : 0,
 
     offerings,
     activeOfferings: Number(row?.active_offerings_count) || 0,
@@ -95,13 +138,10 @@ export function decorateSemester(row, { today, codeById = new Map() } = {}) {
     publishedPlans: Number(row?.published_plans_count) || 0,
     lectures,
     graded: Number(row?.graded_count) || 0,
-    jobs,
     hasContent,
 
     overlaps,
     overlapCodes: overlaps.map((id) => codeById.get(id)).filter(Boolean),
-    // The current term is never deleted, and neither is one holding anything.
-    deleteBlocked: isCurrent || hasContent,
     // Worth saying out loud: the term everything is planned in is already over,
     // or has not started, or nothing has been offered in it yet.
     currentEnded: isCurrent && phase === 'finished',
@@ -110,62 +150,80 @@ export function decorateSemester(row, { today, codeById = new Map() } = {}) {
   }
 }
 
-const SORTERS = {
-  start: (a, b) => b.start.localeCompare(a.start) || a.code.localeCompare(b.code),
-  oldest: (a, b) => a.start.localeCompare(b.start) || a.code.localeCompare(b.code),
-  code: (a, b) => a.code.localeCompare(b.code, undefined, { numeric: true }),
-  name: (a, b) => a.name.localeCompare(b.name) || a.code.localeCompare(b.code),
-  content: (a, b) =>
-    b.lectures - a.lectures || b.offerings - a.offerings || a.code.localeCompare(b.code),
+/* ---- Suggestions for a new year or semester ------------------------------------------------ */
+
+/** The year after the latest one, 1 September to 31 August; this year's if there are none. */
+export function suggestYear(years, today) {
+  const latest = [...years].sort((a, b) => b.code.localeCompare(a.code))[0]
+  let first
+  if (latest && YEAR_CODE_PATTERN.test(latest.code)) {
+    first = Number(latest.code.slice(0, 4)) + 1
+  } else {
+    const now = toDay(today) ?? new Date()
+    first = now.getUTCMonth() >= 8 ? now.getUTCFullYear() : now.getUTCFullYear() - 1
+  }
+  // Begins the day after the latest year ends, when that is later than 1 September.
+  const september = `${first}-09-01`
+  const after = latest ? addDays(latest.ends_on, 1) : ''
+  return {
+    code: `${first}/${first + 1}`,
+    starts_on: after && after > september ? after : september,
+    ends_on: `${first + 1}-08-31`,
+  }
 }
+
+const NAMES_AR = { fall: 'الفصل الأول', spring: 'الفصل الثاني', summer: 'الفصل الصيفي' }
+const NAMES_EN = { fall: 'Fall', spring: 'Spring', summer: 'Summer' }
+/** Teaching weeks a term of each kind usually has, and the weeks of finals after them. */
+const LENGTHS = { fall: [16, 2], spring: [16, 2], summer: [7, 1] }
 
 /**
- * @param {{ query?: string, state?: string, sort?: string }} options
- *   state: all | current | running | upcoming | finished
+ * A new semester of `type` in `year`: the day after the year's last semester
+ * ends (or the year's first day), so many teaching weeks, then the finals, all
+ * inside the year; with its code, both names, and its exam periods — a
+ * midterm, the practicals, the finals.
  */
-export function filterSemesters(views, { query = '', state = 'all', sort = 'start' } = {}) {
-  const needle = query.trim().toLowerCase()
+export function suggestSemester({ year, type, semesters = [] }) {
+  if (!year) return null
+  const inYear = semesters
+    .filter((row) => row.academic_year_id === year.id)
+    .sort((a, b) => b.end_date.localeCompare(a.end_date))
+  const after = inYear[0] ? addDays(inYear[0].end_date, 1) : ''
+  let start = after && after > year.starts_on ? after : year.starts_on
+  if (start > year.ends_on) start = year.starts_on
 
-  const result = views.filter((view) => {
-    if (state === 'current' && !view.isCurrent) return false
-    if (state !== 'all' && state !== 'current' && view.phase !== state) return false
-    if (!needle) return true
-    return [view.code, view.name, view.academicYear].some((value) =>
-      String(value || '')
-        .toLowerCase()
-        .includes(needle),
-    )
-  })
+  const [teaching, exams] = LENGTHS[type] ?? LENGTHS.fall
+  const clamp = (day) => (day > year.ends_on ? year.ends_on : day)
+  const classesEnd = clamp(addDays(start, teaching * 7 - 1))
+  const examsStart = clamp(addDays(classesEnd, 1))
+  const end = clamp(addDays(examsStart, exams * 7 - 1))
+  const calendarYear = start.slice(0, 4)
+  const term = {
+    start_date: start,
+    end_date: end,
+    classes_start_date: start,
+    classes_end_date: classesEnd,
+  }
 
-  return result.sort(SORTERS[sort] || SORTERS.start)
+  return {
+    type,
+    code: `${calendarYear}-${type.toUpperCase()}`,
+    name_ar: `${NAMES_AR[type] ?? NAMES_AR.fall} ${year.code}`,
+    name_en: `${NAMES_EN[type] ?? NAMES_EN.fall} ${calendarYear}`,
+    ...term,
+    exam_periods: suggestPeriods(term),
+  }
 }
 
-export function calendarTotals(views) {
-  return views.reduce(
-    (totals, view) => ({
-      all: totals.all + 1,
-      current: totals.current + (view.isCurrent ? 1 : 0),
-      running: totals.running + (view.phase === 'running' ? 1 : 0),
-      upcoming: totals.upcoming + (view.phase === 'upcoming' ? 1 : 0),
-      finished: totals.finished + (view.phase === 'finished' ? 1 : 0),
-      offerings: totals.offerings + view.offerings,
-      lectures: totals.lectures + view.lectures,
-      overlapping: totals.overlapping + (view.overlaps.length ? 1 : 0),
-    }),
-    {
-      all: 0,
-      current: 0,
-      running: 0,
-      upcoming: 0,
-      finished: 0,
-      offerings: 0,
-      lectures: 0,
-      overlapping: 0,
-    },
+/** A semester's stored periods as editor rows. */
+export function draftPeriodsOf(row) {
+  return (Array.isArray(row?.exam_periods) ? row.exam_periods : []).map(toDraftPeriod)
+}
+
+/** The first kind of term the year does not have yet: fall, then spring, then summer. */
+export function nextTypeFor(year, semesters = []) {
+  const taken = new Set(
+    semesters.filter((row) => row.academic_year_id === year?.id).map((row) => row.type),
   )
-}
-
-/** The current term, which every other screen works inside. */
-export function currentSemester(views) {
-  return views.find((view) => view.isCurrent) ?? null
+  return ['fall', 'spring', 'summer'].find((type) => !taken.has(type)) ?? 'fall'
 }
