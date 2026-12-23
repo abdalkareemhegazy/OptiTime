@@ -1,400 +1,419 @@
 <template>
-  <AppShell :page-title="t('routes.constraintsManagement')">
-    <div class="cs">
-      <!-- Hero -->
-      <header class="ch">
-        <div class="ch__cover" aria-hidden="true">
-          <span class="ch__orb ch__orb--a"></span>
-          <span class="ch__orb ch__orb--b"></span>
-          <span class="ch__mesh"></span>
-        </div>
+  <div class="cs">
+    <!-- Hero -->
+    <header class="ch">
+      <div class="ch__cover" aria-hidden="true">
+        <span class="ch__orb ch__orb--a"></span>
+        <span class="ch__orb ch__orb--b"></span>
+        <span class="ch__mesh"></span>
+      </div>
 
-        <div class="ch__body">
-          <!-- Three rules on a tilted plane, in three dimensions -->
-          <div class="ch__rig" aria-hidden="true">
-            <div class="ch__rig-inner">
-              <span class="ch__bar ch__bar--a"></span>
-              <span class="ch__bar ch__bar--b"></span>
-              <span class="ch__bar ch__bar--c"></span>
-              <span class="ch__plate"></span>
-            </div>
-          </div>
-
-          <div class="ch__text">
-            <h1 class="ch__title">{{ t(`${KEY}.title`) }}</h1>
-            <p class="ch__subtitle">{{ t(`${KEY}.subtitle`) }}</p>
-          </div>
-
-          <div class="ch__actions">
-            <AppActionButton
-              v-if="can.update.value"
-              icon="bi bi-arrow-counterclockwise"
-              variant="ghost"
-              @click="restoreDefaults"
-            >
-              {{ t(`${KEY}.actions.restoreDefaults`) }}
-            </AppActionButton>
+      <div class="ch__body">
+        <!-- Three rules on a tilted plane, in three dimensions -->
+        <div class="ch__rig" aria-hidden="true">
+          <div class="ch__rig-inner">
+            <span class="ch__bar ch__bar--a"></span>
+            <span class="ch__bar ch__bar--b"></span>
+            <span class="ch__bar ch__bar--c"></span>
+            <span class="ch__plate"></span>
           </div>
         </div>
 
-        <dl class="ch__stats">
-          <div
-            v-for="(stat, index) in statCells"
-            :key="stat.key"
-            class="stat"
-            :style="{ '--s': index }"
+        <div class="ch__text">
+          <h1 class="ch__title">{{ t(`${KEY}.title`) }}</h1>
+          <p class="ch__subtitle">{{ t(`${KEY}.subtitle`) }}</p>
+        </div>
+
+        <div class="ch__actions">
+          <AppButton
+            v-if="can.update.value"
+            icon="bi bi-arrow-counterclockwise"
+            variant="ghost"
+            @click="restoreDefaults"
           >
-            <dt class="stat__label">
-              <i :class="stat.icon" aria-hidden="true"></i>
-              {{ stat.label }}
-            </dt>
-            <dd
-              class="stat__value"
-              :class="[
-                { 'stat__value--brand': index === 0 },
-                stat.tone ? `stat__value--${stat.tone}` : '',
-              ]"
-            >
-              <AppCountUp :delay="index * 80" :value="stat.value" />
-              <small v-if="stat.note">{{ stat.note }}</small>
-            </dd>
-          </div>
-        </dl>
-      </header>
-
-      <transition name="swap" mode="out-in">
-        <section v-if="!can.view.value" key="forbidden" class="cempty">
-          <span class="cempty__icon"><i class="bi bi-lock" aria-hidden="true"></i></span>
-          <h2 class="cempty__title">{{ t(`${KEY}.empty.forbiddenTitle`) }}</h2>
-          <p class="cempty__text">{{ t(`${KEY}.empty.forbiddenText`) }}</p>
-        </section>
-
-        <div v-else-if="!initialized && loading" key="loading" class="skel-stack" aria-busy="true">
-          <div v-for="n in 3" :key="n" class="skel" :style="{ '--i': n }"></div>
-        </div>
-
-        <section v-else-if="loadError && !draft" key="error" class="cempty">
-          <span class="cempty__icon"><i class="bi bi-wifi-off" aria-hidden="true"></i></span>
-          <h2 class="cempty__title">{{ t(`${KEY}.empty.errorTitle`) }}</h2>
-          <p class="cempty__text">{{ t(`${KEY}.empty.errorText`) }}</p>
-          <AppActionButton icon="bi bi-arrow-clockwise" :loading="loading" @click="refresh">
-            {{ t(`${KEY}.actions.retry`) }}
-          </AppActionButton>
-        </section>
-
-        <div v-else-if="draft" key="form" class="panels">
-          <!-- Does the week hold what has been planned into it -->
-          <div v-if="capacityKnown" class="capacity" :class="{ 'is-short': capacity.short }">
-            <i
-              :class="capacity.short ? 'bi bi-exclamation-triangle-fill' : 'bi bi-check2-circle'"
-              aria-hidden="true"
-            ></i>
-            <span class="capacity__text">
-              <strong>{{ t(`${KEY}.capacity.title`, { placements: capacity.hours }) }}</strong>
-              <span>
-                {{ t(`${KEY}.capacity.needed`, { count: capacity.needed }) }}
-                {{
-                  capacity.short
-                    ? t(`${KEY}.capacity.short`, {
-                        count: Math.round(capacity.needed - capacity.hours),
-                      })
-                    : t(`${KEY}.capacity.ok`)
-                }}
-              </span>
-            </span>
-          </div>
-
-          <!-- The teaching day -->
-          <section class="panel">
-            <header class="panel__head">
-              <h2 class="panel__title">{{ t(`${KEY}.sections.day`) }}</h2>
-              <p class="panel__hint">{{ t(`${KEY}.sections.dayHint`) }}</p>
-            </header>
-
-            <div class="grid">
-              <div v-for="field in DAY_FIELDS" :key="field.name" class="field">
-                <label class="field__label" :for="`${uid}-${field.name}`">{{
-                  t(`${KEY}.fields.${field.label}`)
-                }}</label>
-                <SettingsInput
-                  :disabled="!can.update.value"
-                  :icon="field.icon"
-                  :input-id="`${uid}-${field.name}`"
-                  :invalid="Boolean(errorFor(field.name))"
-                  :model-value="String(draft[field.name] ?? '')"
-                  :type="field.type"
-                  @update:model-value="setField(field.name, $event)"
-                />
-                <p v-if="errorFor(field.name)" class="field__error">{{ errorFor(field.name) }}</p>
-                <p v-else class="field__hint">{{ t(`${KEY}.fieldHints.${field.label}`) }}</p>
-              </div>
-
-              <!-- The times a lecture may begin at. Its length is its own, so
-                   this is a choice of three rather than a number to type. -->
-              <div class="field">
-                <span class="field__label">{{ t(`${KEY}.fields.stepMinutes`) }}</span>
-                <div class="steps" role="group" :aria-label="t(`${KEY}.fields.stepMinutes`)">
-                  <button
-                    v-for="choice in STEP_CHOICES"
-                    :key="choice"
-                    type="button"
-                    class="steps__pick"
-                    :class="{ 'is-on': Number(draft.step_minutes) === choice }"
-                    :aria-pressed="Number(draft.step_minutes) === choice ? 'true' : 'false'"
-                    :disabled="!can.update.value"
-                    @click="setField('step_minutes', String(choice))"
-                  >
-                    {{ t(`${KEY}.fields.stepValue`, { count: choice }) }}
-                  </button>
-                </div>
-                <p v-if="errorFor('step_minutes')" class="field__error">
-                  {{ errorFor('step_minutes') }}
-                </p>
-                <p v-else class="field__hint">{{ t(`${KEY}.fieldHints.stepMinutes`) }}</p>
-              </div>
-            </div>
-
-            <WeekPreview :gap-minutes="Number(draft.gap_minutes) || 0" :shape="shape" />
-          </section>
-
-          <DayShapePanel
-            :bounds="dayShape.bounds.value"
-            :disabled="!can.update.value"
-            :issues="dayShape.issues.value"
-            :kinds="dayShape.kinds.value"
-            :load-error="dayShape.loadError.value"
-            :max-per-day="dayShape.maxPerDay.value"
-            :slots="dayShape.slots.value"
-            :study-days="dayShape.studyDays.value"
-            @add="dayShape.add"
-            @remove="dayShape.remove"
-            @update="dayShape.update"
-          />
-
-          <!-- Study days -->
-          <section class="panel">
-            <header class="panel__head">
-              <h2 class="panel__title">{{ t(`${KEY}.sections.days`) }}</h2>
-              <p class="panel__hint">{{ t(`${KEY}.sections.daysHint`) }}</p>
-            </header>
-
-            <div class="days" role="group" :aria-label="t(`${KEY}.sections.days`)">
-              <button
-                v-for="day in draft.study_days"
-                :key="day.value"
-                type="button"
-                class="day"
-                :class="{ 'is-on': day.enabled }"
-                :aria-pressed="day.enabled ? 'true' : 'false'"
-                :disabled="!can.update.value"
-                @click="toggleDay(day.value)"
-              >
-                {{ t(`${KEY}.dayNames.${day.value}`) }}
-              </button>
-            </div>
-            <p v-if="errorFor('study_days')" class="field__error">{{ errorFor('study_days') }}</p>
-          </section>
-
-          <!-- Breaks -->
-          <section class="panel">
-            <header class="panel__head">
-              <h2 class="panel__title">{{ t(`${KEY}.sections.breaks`) }}</h2>
-              <p class="panel__hint">{{ t(`${KEY}.sections.breaksHint`) }}</p>
-            </header>
-
-            <ul v-if="draft.break_times.length" class="breaks">
-              <li v-for="(item, index) in draft.break_times" :key="item.key" class="brk">
-                <div class="brk__times">
-                  <SettingsInput
-                    :disabled="!can.update.value"
-                    icon="bi bi-hourglass-top"
-                    :input-id="`${uid}-${item.key}-start`"
-                    :invalid="Boolean(breakError(item.key, index))"
-                    :model-value="item.start"
-                    type="time"
-                    @update:model-value="setBreak(item.key, 'start', $event)"
-                  />
-                  <span class="brk__dash" aria-hidden="true">—</span>
-                  <SettingsInput
-                    :disabled="!can.update.value"
-                    icon="bi bi-hourglass-bottom"
-                    :input-id="`${uid}-${item.key}-end`"
-                    :invalid="Boolean(breakError(item.key, index))"
-                    :model-value="item.end"
-                    type="time"
-                    @update:model-value="setBreak(item.key, 'end', $event)"
-                  />
-                </div>
-
-                <div class="brk__controls">
-                  <button
-                    type="button"
-                    class="sw"
-                    :class="{ 'is-on': item.enabled }"
-                    role="switch"
-                    :aria-checked="item.enabled ? 'true' : 'false'"
-                    :aria-label="t(`${KEY}.breaks.enabled`)"
-                    :disabled="!can.update.value"
-                    @click="setBreak(item.key, 'enabled', !item.enabled)"
-                  >
-                    <span class="sw__track" aria-hidden="true"
-                      ><span class="sw__thumb"></span
-                    ></span>
-                  </button>
-                  <button
-                    v-if="can.update.value"
-                    type="button"
-                    class="brk__remove"
-                    :aria-label="t(`${KEY}.breaks.remove`)"
-                    :title="t(`${KEY}.breaks.remove`)"
-                    @click="removeBreak(item.key)"
-                  >
-                    <i class="bi bi-trash3" aria-hidden="true"></i>
-                  </button>
-                </div>
-
-                <p v-if="breakError(item.key, index)" class="brk__error">
-                  {{ breakError(item.key, index) }}
-                </p>
-              </li>
-            </ul>
-            <p v-else class="panel__empty">{{ t(`${KEY}.breaks.none`) }}</p>
-
-            <button v-if="can.update.value" type="button" class="addbtn" @click="addBreak">
-              <i class="bi bi-plus-lg" aria-hidden="true"></i>
-              {{ t(`${KEY}.breaks.add`) }}
-            </button>
-          </section>
-
-          <!-- Hard rules -->
-          <section class="panel">
-            <header class="panel__head">
-              <h2 class="panel__title">
-                {{ t(`${KEY}.sections.hard`) }}
-                <span class="panel__count">{{ counts.hard }}/{{ HARD_RULES.length }}</span>
-              </h2>
-              <p class="panel__hint">{{ t(`${KEY}.sections.hardHint`) }}</p>
-            </header>
-
-            <ul class="rules">
-              <RuleRow
-                v-for="rule in HARD_RULES"
-                :key="rule.key"
-                :disabled="!can.update.value"
-                kind="hard"
-                :rule="rule"
-                :state="hardState(rule.key)"
-                @toggle="toggleHard(rule.key)"
-              />
-            </ul>
-          </section>
-
-          <!-- Soft rules -->
-          <section class="panel">
-            <header class="panel__head">
-              <h2 class="panel__title">
-                {{ t(`${KEY}.sections.soft`) }}
-                <span class="panel__count">{{ counts.soft }}/{{ SOFT_RULES.length }}</span>
-              </h2>
-              <p class="panel__hint">{{ t(`${KEY}.sections.softHint`) }}</p>
-            </header>
-
-            <ul class="rules">
-              <RuleRow
-                v-for="rule in SOFT_RULES"
-                :key="rule.key"
-                :disabled="!can.update.value"
-                kind="soft"
-                :rule="rule"
-                :state="softState(rule.key)"
-                @toggle="toggleSoft(rule.key)"
-                @weight="setWeight(rule.key, $event)"
-              />
-            </ul>
-          </section>
-
-          <!-- Rules that belong to one thing -->
-          <section class="panel">
-            <header class="panel__head">
-              <h2 class="panel__title">
-                {{ t(`${KEY}.scoped.title`) }}
-                <span class="panel__count">{{ scoped.rules.value.length }}</span>
-              </h2>
-              <p class="panel__hint">{{ t(`${KEY}.scoped.hint`) }}</p>
-            </header>
-
-            <p v-if="scoped.loadError.value" class="scoped__note is-bad">
-              <i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
-              {{ scoped.loadError.value }}
-            </p>
-
-            <p v-else-if="!scoped.rules.value.length" class="scoped__note">
-              <i class="bi bi-sliders" aria-hidden="true"></i>
-              {{ t(`${KEY}.scoped.empty`) }}
-            </p>
-
-            <ul v-else class="scoped__list">
-              <ScopedRuleRow
-                v-for="rule in scoped.rules.value"
-                :key="rule.key"
-                :catalogue="scoped.catalogue.value"
-                :disabled="!can.update.value"
-                :issue="scoped.issues.value[rule.key] || scoped.fieldErrors.value[rule.key] || ''"
-                :rule="rule"
-                :things="thingsFor(rule.scope_type)"
-                @remove="scoped.remove(rule.key)"
-                @update="scoped.update(rule.key, $event)"
-                @value="scoped.setValue(rule.key, $event)"
-              />
-            </ul>
-
-            <button v-if="can.update.value" type="button" class="addbtn" @click="scoped.add()">
-              <i class="bi bi-plus-lg" aria-hidden="true"></i>
-              {{ t(`${KEY}.scoped.add`) }}
-            </button>
-          </section>
-        </div>
-      </transition>
-    </div>
-
-    <!-- Unsaved changes -->
-    <transition name="bar">
-      <div v-if="dirty && can.update.value" class="savebar">
-        <span class="savebar__text">
-          <strong>{{ t(`${KEY}.unsaved.title`) }}</strong>
-          <span>{{ serverError || t(`${KEY}.unsaved.text`) }}</span>
-        </span>
-        <div class="savebar__actions">
-          <AppActionButton :disabled="saving" variant="quiet" @click="resetToSaved">
-            {{ t(`${KEY}.actions.reset`) }}
-          </AppActionButton>
-          <AppActionButton icon="bi bi-check2" :loading="saving" variant="primary" @click="save">
-            {{ saving ? t(`${KEY}.actions.saving`) : t(`${KEY}.actions.save`) }}
-          </AppActionButton>
+            {{ t(`${KEY}.actions.restoreDefaults`) }}
+          </AppButton>
         </div>
       </div>
+
+      <dl class="ch__stats">
+        <div
+          v-for="(stat, index) in statCells"
+          :key="stat.key"
+          class="stat"
+          :style="{ '--s': index }"
+        >
+          <dt class="stat__label">
+            <i :class="stat.icon" aria-hidden="true"></i>
+            {{ stat.label }}
+          </dt>
+          <dd
+            class="stat__value"
+            :class="[
+              { 'stat__value--brand': index === 0 },
+              stat.tone ? `stat__value--${stat.tone}` : '',
+            ]"
+          >
+            <AppCountUp :delay="index * 80" :value="stat.value" />
+            <small v-if="stat.note">{{ stat.note }}</small>
+          </dd>
+        </div>
+      </dl>
+    </header>
+
+    <transition name="swap" mode="out-in">
+      <section v-if="!can.view.value" key="forbidden" class="cempty">
+        <span class="cempty__icon"><i class="bi bi-lock" aria-hidden="true"></i></span>
+        <h2 class="cempty__title">{{ t(`${KEY}.empty.forbiddenTitle`) }}</h2>
+        <p class="cempty__text">{{ t(`${KEY}.empty.forbiddenText`) }}</p>
+      </section>
+
+      <div v-else-if="!initialized && loading" key="loading" class="skel-stack" aria-busy="true">
+        <div v-for="n in 3" :key="n" class="skel" :style="{ '--i': n }"></div>
+      </div>
+
+      <section v-else-if="loadError && !draft" key="error" class="cempty">
+        <span class="cempty__icon"><i class="bi bi-wifi-off" aria-hidden="true"></i></span>
+        <h2 class="cempty__title">{{ t(`${KEY}.empty.errorTitle`) }}</h2>
+        <p class="cempty__text">{{ t(`${KEY}.empty.errorText`) }}</p>
+        <AppButton icon="bi bi-arrow-clockwise" :loading="loading" @click="refresh">
+          {{ t(`${KEY}.actions.retry`) }}
+        </AppButton>
+      </section>
+
+      <div v-else-if="draft" key="form" class="panels">
+        <!-- Does the week hold what has been planned into it -->
+        <div v-if="capacityKnown" class="capacity" :class="{ 'is-short': capacity.short }">
+          <i
+            :class="capacity.short ? 'bi bi-exclamation-triangle-fill' : 'bi bi-check2-circle'"
+            aria-hidden="true"
+          ></i>
+          <span class="capacity__text">
+            <strong>{{ t(`${KEY}.capacity.title`, { placements: capacity.hours }) }}</strong>
+            <span>
+              {{ t(`${KEY}.capacity.needed`, { count: capacity.needed }) }}
+              {{
+                capacity.short
+                  ? t(`${KEY}.capacity.short`, {
+                      count: Math.round(capacity.needed - capacity.hours),
+                    })
+                  : t(`${KEY}.capacity.ok`)
+              }}
+            </span>
+          </span>
+        </div>
+
+        <!-- The teaching day -->
+        <section class="panel">
+          <header class="panel__head">
+            <h2 class="panel__title">{{ t(`${KEY}.sections.day`) }}</h2>
+            <p class="panel__hint">{{ t(`${KEY}.sections.dayHint`) }}</p>
+          </header>
+
+          <div class="grid">
+            <div v-for="field in DAY_FIELDS" :key="field.name" class="field">
+              <label class="field__label" :for="`${uid}-${field.name}`">{{
+                t(`${KEY}.fields.${field.label}`)
+              }}</label>
+              <SettingsInput
+                :disabled="!can.update.value"
+                :icon="field.icon"
+                :input-id="`${uid}-${field.name}`"
+                :invalid="Boolean(errorFor(field.name))"
+                :model-value="String(draft[field.name] ?? '')"
+                :type="field.type"
+                @update:model-value="setField(field.name, $event)"
+              />
+              <p v-if="errorFor(field.name)" class="field__error">{{ errorFor(field.name) }}</p>
+              <p v-else class="field__hint">{{ t(`${KEY}.fieldHints.${field.label}`) }}</p>
+            </div>
+
+            <!-- The times a lecture may begin at. Its length is its own, so
+                 this is a choice of three rather than a number to type. -->
+            <div class="field">
+              <span class="field__label">{{ t(`${KEY}.fields.stepMinutes`) }}</span>
+              <div class="steps" role="group" :aria-label="t(`${KEY}.fields.stepMinutes`)">
+                <button
+                  v-for="choice in STEP_CHOICES"
+                  :key="choice"
+                  type="button"
+                  class="steps__pick"
+                  :class="{ 'is-on': Number(draft.step_minutes) === choice }"
+                  :aria-pressed="Number(draft.step_minutes) === choice ? 'true' : 'false'"
+                  :disabled="!can.update.value"
+                  @click="setField('step_minutes', String(choice))"
+                >
+                  {{ t(`${KEY}.fields.stepValue`, { count: choice }) }}
+                </button>
+              </div>
+              <p v-if="errorFor('step_minutes')" class="field__error">
+                {{ errorFor('step_minutes') }}
+              </p>
+              <p v-else class="field__hint">{{ t(`${KEY}.fieldHints.stepMinutes`) }}</p>
+            </div>
+          </div>
+
+          <WeekPreview :gap-minutes="Number(draft.gap_minutes) || 0" :shape="shape" />
+        </section>
+
+        <DayShapePanel
+          :bounds="dayShape.bounds.value"
+          :disabled="!can.update.value"
+          :issues="dayShape.issues.value"
+          :kinds="dayShape.kinds.value"
+          :load-error="dayShape.loadError.value"
+          :max-per-day="dayShape.maxPerDay.value"
+          :slots="dayShape.slots.value"
+          :study-days="dayShape.studyDays.value"
+          @add="dayShape.add"
+          @remove="dayShape.remove"
+          @update="dayShape.update"
+        />
+
+        <!-- Study days -->
+        <section class="panel">
+          <header class="panel__head">
+            <h2 class="panel__title">{{ t(`${KEY}.sections.days`) }}</h2>
+            <p class="panel__hint">{{ t(`${KEY}.sections.daysHint`) }}</p>
+          </header>
+
+          <div class="days" role="group" :aria-label="t(`${KEY}.sections.days`)">
+            <button
+              v-for="day in draft.study_days"
+              :key="day.value"
+              type="button"
+              class="day"
+              :class="{ 'is-on': day.enabled }"
+              :aria-pressed="day.enabled ? 'true' : 'false'"
+              :disabled="!can.update.value"
+              @click="toggleDay(day.value)"
+            >
+              {{ t(`${KEY}.dayNames.${day.value}`) }}
+            </button>
+          </div>
+          <p v-if="errorFor('study_days')" class="field__error">{{ errorFor('study_days') }}</p>
+        </section>
+
+        <!-- Breaks -->
+        <section class="panel">
+          <header class="panel__head">
+            <h2 class="panel__title">{{ t(`${KEY}.sections.breaks`) }}</h2>
+            <p class="panel__hint">{{ t(`${KEY}.sections.breaksHint`) }}</p>
+          </header>
+
+          <ul v-if="draft.break_times.length" class="breaks">
+            <li v-for="(item, index) in draft.break_times" :key="item.key" class="brk">
+              <div class="brk__times">
+                <SettingsInput
+                  :disabled="!can.update.value"
+                  icon="bi bi-hourglass-top"
+                  :input-id="`${uid}-${item.key}-start`"
+                  :invalid="Boolean(breakError(item.key, index))"
+                  :model-value="item.start"
+                  type="time"
+                  @update:model-value="setBreak(item.key, 'start', $event)"
+                />
+                <span class="brk__dash" aria-hidden="true">—</span>
+                <SettingsInput
+                  :disabled="!can.update.value"
+                  icon="bi bi-hourglass-bottom"
+                  :input-id="`${uid}-${item.key}-end`"
+                  :invalid="Boolean(breakError(item.key, index))"
+                  :model-value="item.end"
+                  type="time"
+                  @update:model-value="setBreak(item.key, 'end', $event)"
+                />
+              </div>
+
+              <div class="brk__controls">
+                <button
+                  type="button"
+                  class="sw"
+                  :class="{ 'is-on': item.enabled }"
+                  role="switch"
+                  :aria-checked="item.enabled ? 'true' : 'false'"
+                  :aria-label="t(`${KEY}.breaks.enabled`)"
+                  :disabled="!can.update.value"
+                  @click="setBreak(item.key, 'enabled', !item.enabled)"
+                >
+                  <span class="sw__track" aria-hidden="true"><span class="sw__thumb"></span></span>
+                </button>
+                <button
+                  v-if="can.update.value"
+                  type="button"
+                  class="brk__remove"
+                  :aria-label="t(`${KEY}.breaks.remove`)"
+                  :title="t(`${KEY}.breaks.remove`)"
+                  @click="removeBreak(item.key)"
+                >
+                  <i class="bi bi-trash3" aria-hidden="true"></i>
+                </button>
+              </div>
+
+              <p v-if="breakError(item.key, index)" class="brk__error">
+                {{ breakError(item.key, index) }}
+              </p>
+            </li>
+          </ul>
+          <p v-else class="panel__empty">{{ t(`${KEY}.breaks.none`) }}</p>
+
+          <button v-if="can.update.value" type="button" class="addbtn" @click="addBreak">
+            <i class="bi bi-plus-lg" aria-hidden="true"></i>
+            {{ t(`${KEY}.breaks.add`) }}
+          </button>
+        </section>
+
+        <!-- Hard rules -->
+        <section class="panel">
+          <header class="panel__head">
+            <h2 class="panel__title">
+              {{ t(`${KEY}.sections.hard`) }}
+              <span class="panel__count">{{ counts.hard }}/{{ HARD_RULES.length }}</span>
+            </h2>
+            <p class="panel__hint">{{ t(`${KEY}.sections.hardHint`) }}</p>
+          </header>
+
+          <ul class="rules">
+            <RuleRow
+              v-for="rule in HARD_RULES"
+              :key="rule.key"
+              :disabled="!can.update.value"
+              kind="hard"
+              :rule="rule"
+              :state="hardState(rule.key)"
+              @toggle="toggleHard(rule.key)"
+            />
+          </ul>
+        </section>
+
+        <!-- Soft rules -->
+        <section class="panel">
+          <header class="panel__head">
+            <h2 class="panel__title">
+              {{ t(`${KEY}.sections.soft`) }}
+              <span class="panel__count">{{ counts.soft }}/{{ SOFT_RULES.length }}</span>
+            </h2>
+            <p class="panel__hint">{{ t(`${KEY}.sections.softHint`) }}</p>
+          </header>
+
+          <ul class="rules">
+            <RuleRow
+              v-for="rule in SOFT_RULES"
+              :key="rule.key"
+              :disabled="!can.update.value"
+              kind="soft"
+              :rule="rule"
+              :state="softState(rule.key)"
+              @toggle="toggleSoft(rule.key)"
+              @weight="setWeight(rule.key, $event)"
+            />
+          </ul>
+
+          <!-- The lowest quality a version is submitted with (Phase 6, step 8); none when empty. -->
+          <div class="minimum">
+            <span class="minimum__icon" aria-hidden="true"><i class="bi bi-speedometer2"></i></span>
+            <div class="field minimum__field">
+              <label class="field__label" :for="`${uid}-quality_minimum`">{{
+                t(`${KEY}.fields.qualityMinimum`)
+              }}</label>
+              <SettingsInput
+                :disabled="!can.update.value"
+                :input-id="`${uid}-quality_minimum`"
+                :invalid="Boolean(errorFor('quality_minimum'))"
+                :model-value="String(draft.quality_minimum ?? '')"
+                :placeholder="t(`${KEY}.fields.qualityMinimumNone`)"
+                type="number"
+                @update:model-value="setField('quality_minimum', $event)"
+              />
+              <p v-if="errorFor('quality_minimum')" class="field__error">
+                {{ errorFor('quality_minimum') }}
+              </p>
+              <p v-else class="field__hint">{{ t(`${KEY}.fieldHints.qualityMinimum`) }}</p>
+            </div>
+          </div>
+        </section>
+
+        <!-- Rules that belong to one thing -->
+        <section class="panel">
+          <header class="panel__head">
+            <h2 class="panel__title">
+              {{ t(`${KEY}.scoped.title`) }}
+              <span class="panel__count">{{ scoped.rules.value.length }}</span>
+            </h2>
+            <p class="panel__hint">{{ t(`${KEY}.scoped.hint`) }}</p>
+          </header>
+
+          <p v-if="scoped.loadError.value" class="scoped__note is-bad">
+            <i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
+            {{ scoped.loadError.value }}
+          </p>
+
+          <p v-else-if="!scoped.rules.value.length" class="scoped__note">
+            <i class="bi bi-sliders" aria-hidden="true"></i>
+            {{ t(`${KEY}.scoped.empty`) }}
+          </p>
+
+          <ul v-else class="scoped__list">
+            <ScopedRuleRow
+              v-for="rule in scoped.rules.value"
+              :key="rule.key"
+              :catalogue="scoped.catalogue.value"
+              :disabled="!can.update.value"
+              :issue="scoped.issues.value[rule.key] || scoped.fieldErrors.value[rule.key] || ''"
+              :rule="rule"
+              :things="thingsFor(rule.scope_type)"
+              @remove="scoped.remove(rule.key)"
+              @update="scoped.update(rule.key, $event)"
+              @value="scoped.setValue(rule.key, $event)"
+            />
+          </ul>
+
+          <button v-if="can.update.value" type="button" class="addbtn" @click="scoped.add()">
+            <i class="bi bi-plus-lg" aria-hidden="true"></i>
+            {{ t(`${KEY}.scoped.add`) }}
+          </button>
+        </section>
+      </div>
     </transition>
-  </AppShell>
+  </div>
+
+  <!-- Unsaved changes -->
+  <transition name="bar">
+    <div v-if="dirty && can.update.value" class="savebar">
+      <span class="savebar__text">
+        <strong>{{ t(`${KEY}.unsaved.title`) }}</strong>
+        <span>{{ serverError || t(`${KEY}.unsaved.text`) }}</span>
+      </span>
+      <div class="savebar__actions">
+        <AppButton :disabled="saving" variant="quiet" @click="resetToSaved">
+          {{ t(`${KEY}.actions.reset`) }}
+        </AppButton>
+        <AppButton icon="bi bi-check2" :loading="saving" variant="primary" @click="save">
+          {{ saving ? t(`${KEY}.actions.saving`) : t(`${KEY}.actions.save`) }}
+        </AppButton>
+      </div>
+    </div>
+  </transition>
 </template>
 
 <script setup>
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import AppActionButton from '@/components/common/AppActionButton.vue'
+import AppButton from '@/components/common/AppButton.vue'
 import AppCountUp from '@/components/common/AppCountUp.vue'
-import AppShell from '@/components/layout/AppShell.vue'
 import { HARD_RULES, LIMITS, SOFT_RULES } from '@/features/constraints/lib/constraintCatalogue'
 import { useConstraintsManagementPage } from '@/features/constraints/model/composables/useConstraintsManagementPage'
 import { useCoursesStore } from '@/features/courses/model/stores/courses.store'
 import { useInstructorsStore } from '@/features/instructors/model/stores/instructors.store'
 import { useOrganizationStore } from '@/features/organization/model/stores/organization.store'
 import { useRoomsStore } from '@/features/rooms/model/stores/rooms.store'
-import { entityName } from '@/features/organization/lib/orgStructure'
+import { useOptionGroups } from '@/lib/useOptionGroups'
 import DayShapePanel from '@/features/constraints/ui/components/DayShapePanel.vue'
 import RuleRow from '@/features/constraints/ui/components/RuleRow.vue'
 import ScopedRuleRow from '@/features/constraints/ui/components/ScopedRuleRow.vue'
 import WeekPreview from '@/features/constraints/ui/components/WeekPreview.vue'
 import SettingsInput from '@/features/user-settings/ui/components/SettingsInput.vue'
+import { localName } from '@/lib/names'
 
 const KEY = 'pages.constraintsManagement'
 const uid = `cs-${Math.random().toString(36).slice(2, 8)}`
@@ -411,6 +430,7 @@ const DAY_FIELDS = [
 const STEP_CHOICES = LIMITS.stepMinutes.values
 
 const { t, locale } = useI18n()
+const { collegeOf, departmentName } = useOptionGroups()
 
 const organizationStore = useOrganizationStore()
 const roomsStore = useRoomsStore()
@@ -461,20 +481,28 @@ const {
 const thingLists = computed(() => ({
   faculty: organizationStore.faculties.map((row) => ({
     id: row.id,
-    label: entityName(row, locale.value),
+    label: localName(row),
   })),
+  // Each with the heading it falls under in the list.
   department: organizationStore.departments.map((row) => ({
     id: row.id,
-    label: entityName(row, locale.value),
+    label: localName(row),
+    heading: collegeOf(row.id),
   })),
-  room: roomsStore.rooms.map((row) => ({ id: row.id, label: entityName(row, locale.value) })),
+  room: roomsStore.rooms.map((row) => ({
+    id: row.id,
+    label: localName(row),
+    heading: localName(row.building),
+  })),
   course: coursesStore.courses.map((row) => ({
     id: row.id,
-    label: `${row.code} — ${entityName(row, locale.value)}`,
+    label: `${row.code} — ${localName(row)}`,
+    heading: departmentName(row.department_id),
   })),
   instructor: instructorsStore.instructors.map((row) => ({
     id: row.id,
     label: row.name || row.email || row.id,
+    heading: departmentName(row.department_id),
   })),
 }))
 
@@ -595,7 +623,7 @@ function breakError(key, index) {
   width: 300px;
   height: 300px;
   background: radial-gradient(circle at 35% 35%, rgba(79, 70, 229, 0.24), transparent 70%);
-  animation: drift 13s var(--ot-ease-in-out) infinite;
+  animation: ot-drift 13s var(--ot-ease-in-out) infinite;
 }
 
 .ch__orb--b {
@@ -604,13 +632,7 @@ function breakError(key, index) {
   width: 250px;
   height: 250px;
   background: radial-gradient(circle at 60% 40%, rgba(14, 165, 233, 0.16), transparent 70%);
-  animation: drift 17s var(--ot-ease-in-out) infinite reverse;
-}
-
-@keyframes drift {
-  50% {
-    transform: translate3d(-22px, 16px, 0) scale(1.08);
-  }
+  animation: ot-drift 17s var(--ot-ease-in-out) infinite reverse;
 }
 
 .ch__mesh {
@@ -711,9 +733,9 @@ function breakError(key, index) {
 .ch__title {
   margin: 0;
   font-size: var(--ot-t-xl);
-  font-weight: 900;
+  font-weight: 700;
   color: #1e1b4b;
-  letter-spacing: -0.01em;
+  letter-spacing: var(--ot-track-tight);
 }
 
 .ch__subtitle {
@@ -721,7 +743,7 @@ function breakError(key, index) {
   max-width: 64ch;
   font-size: var(--ot-t-sm);
   color: #3730a3;
-  line-height: 1.6;
+  line-height: var(--ot-lh-base);
 }
 
 .ch__actions {
@@ -743,24 +765,17 @@ function breakError(key, index) {
 .stat {
   padding: 13px 20px;
   background: color-mix(in srgb, #eef2ff 78%, transparent);
-  animation: stat-in 520ms var(--ot-ease-out) backwards;
+  animation: ot-settle 520ms var(--ot-ease-out) backwards;
   animation-delay: calc(var(--s) * 70ms + 120ms);
-}
-
-@keyframes stat-in {
-  from {
-    opacity: 0;
-    transform: translateY(7px);
-  }
 }
 
 .stat__label {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 0.66rem;
-  font-weight: 800;
-  letter-spacing: 0.04em;
+  font-size: var(--ot-t-2xs);
+  font-weight: 600;
+  letter-spacing: var(--ot-track-wide);
   text-transform: uppercase;
   color: #4338ca;
 }
@@ -776,7 +791,7 @@ function breakError(key, index) {
   gap: 2px 7px;
   margin: 3px 0 0;
   font-size: var(--ot-t-lg);
-  font-weight: 900;
+  font-weight: 700;
   color: #1e1b4b;
   font-variant-numeric: tabular-nums;
 }
@@ -790,8 +805,8 @@ function breakError(key, index) {
 }
 
 .stat__value small {
-  font-size: 0.64rem;
-  font-weight: 700;
+  font-size: var(--ot-t-2xs);
+  font-weight: 600;
   color: #4338ca;
   opacity: 0.85;
 }
@@ -858,7 +873,7 @@ function breakError(key, index) {
 
 .capacity__text strong {
   font-size: var(--ot-t-sm);
-  font-weight: 800;
+  font-weight: 600;
 }
 
 .capacity__text span {
@@ -897,7 +912,7 @@ function breakError(key, index) {
   gap: 9px;
   margin: 0;
   font-size: var(--ot-t-md);
-  font-weight: 800;
+  font-weight: 600;
   color: var(--ot-text);
 }
 
@@ -906,8 +921,8 @@ function breakError(key, index) {
   border-radius: var(--ot-r-pill);
   background: var(--ot-surface-3);
   color: var(--ot-text-muted);
-  font-size: 0.64rem;
-  font-weight: 800;
+  font-size: var(--ot-t-2xs);
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 
@@ -915,7 +930,7 @@ function breakError(key, index) {
   margin: 0;
   font-size: var(--ot-t-xs);
   color: var(--ot-text-muted);
-  line-height: 1.55;
+  line-height: var(--ot-lh-snug);
 }
 
 .panel__empty {
@@ -951,15 +966,15 @@ function breakError(key, index) {
 
 .field__label {
   font-size: var(--ot-t-xs);
-  font-weight: 700;
+  font-weight: 600;
   color: var(--ot-text);
 }
 
 .field__hint {
   margin: 0;
-  font-size: 0.64rem;
+  font-size: var(--ot-t-2xs);
   color: var(--ot-text-faint);
-  line-height: 1.45;
+  line-height: var(--ot-lh-snug);
 }
 
 /* Rules that belong to one thing: each is its own card, because each has its
@@ -1010,8 +1025,8 @@ function breakError(key, index) {
   background: transparent;
   color: var(--ot-text-muted);
   font: inherit;
-  font-size: 0.74rem;
-  font-weight: 700;
+  font-size: var(--ot-t-xs);
+  font-weight: 600;
   cursor: pointer;
   transition:
     background var(--ot-d-base) var(--ot-ease),
@@ -1049,9 +1064,38 @@ function breakError(key, index) {
 
 .field__error {
   margin: 0;
-  font-size: 0.66rem;
-  font-weight: 700;
+  font-size: var(--ot-t-2xs);
+  font-weight: 600;
   color: #be123c;
+}
+
+/* The minimum quality to submit with, under the soft rules it is measured by. */
+.minimum {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin-top: 14px;
+  padding: 14px;
+  border: 1px dashed var(--ot-border);
+  border-radius: var(--ot-r-md);
+  background: var(--ot-surface-2);
+}
+
+.minimum__icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  background: var(--ot-brand-50);
+  color: var(--ot-brand-600);
+  font-size: var(--ot-t-md);
+}
+
+.minimum__field {
+  flex: 1;
+  max-width: 360px;
 }
 
 /* ---- Study days -------------------------------------------------------------------------------- */
@@ -1072,7 +1116,7 @@ function breakError(key, index) {
   color: var(--ot-text-muted);
   font: inherit;
   font-size: var(--ot-t-xs);
-  font-weight: 800;
+  font-weight: 600;
   cursor: pointer;
   transition:
     background var(--ot-d-fast) var(--ot-ease),
@@ -1172,8 +1216,8 @@ function breakError(key, index) {
 .brk__error {
   flex-basis: 100%;
   margin: 0;
-  font-size: 0.66rem;
-  font-weight: 700;
+  font-size: var(--ot-t-2xs);
+  font-weight: 600;
   color: #be123c;
 }
 
@@ -1242,7 +1286,7 @@ html[dir='rtl'] .sw.is-on .sw__thumb {
   color: #4338ca;
   font: inherit;
   font-size: var(--ot-t-xs);
-  font-weight: 800;
+  font-weight: 600;
   cursor: pointer;
 }
 
@@ -1290,7 +1334,7 @@ html[dir='rtl'] .sw.is-on .sw__thumb {
 
 .savebar__text strong {
   font-size: var(--ot-t-sm);
-  font-weight: 800;
+  font-weight: 600;
   color: var(--ot-text);
 }
 
@@ -1347,16 +1391,7 @@ html[dir='rtl'] .sw.is-on .sw__thumb {
     var(--ot-surface-3) 63%
   );
   background-size: 400% 100%;
-  animation: shimmer 1.5s var(--ot-ease-in-out) infinite;
-}
-
-@keyframes shimmer {
-  from {
-    background-position: 100% 0;
-  }
-  to {
-    background-position: 0 0;
-  }
+  animation: ot-sweep 1.5s var(--ot-ease-in-out) infinite;
 }
 
 .cempty {
@@ -1384,7 +1419,7 @@ html[dir='rtl'] .sw.is-on .sw__thumb {
 .cempty__title {
   margin: 4px 0 0;
   font-size: var(--ot-t-md);
-  font-weight: 800;
+  font-weight: 600;
   color: var(--ot-text);
 }
 
@@ -1393,7 +1428,7 @@ html[dir='rtl'] .sw.is-on .sw__thumb {
   max-width: 46ch;
   font-size: var(--ot-t-sm);
   color: var(--ot-text-muted);
-  line-height: 1.6;
+  line-height: var(--ot-lh-base);
 }
 
 .swap-enter-active,
