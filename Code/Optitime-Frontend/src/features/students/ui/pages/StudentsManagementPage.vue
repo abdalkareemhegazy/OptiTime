@@ -1,324 +1,329 @@
 <template>
-  <AppShell :page-title="t('routes.studentsManagement')">
-    <div class="sp">
-      <!-- Hero -->
-      <header class="sh">
-        <div class="sh__cover" aria-hidden="true">
-          <span class="sh__orb sh__orb--a"></span>
-          <span class="sh__orb sh__orb--b"></span>
-          <span class="sh__mesh"></span>
+  <div class="sp">
+    <!-- Hero -->
+    <header class="sh">
+      <div class="sh__cover" aria-hidden="true">
+        <span class="sh__orb sh__orb--a"></span>
+        <span class="sh__orb sh__orb--b"></span>
+        <span class="sh__mesh"></span>
+      </div>
+
+      <div class="sh__body">
+        <!-- A mortarboard, built in three dimensions -->
+        <div class="sh__cap" aria-hidden="true">
+          <div class="sh__cap-inner">
+            <span class="sh__crown"></span>
+            <span class="sh__board"></span>
+            <span class="sh__tassel">
+              <span class="sh__cord"></span>
+              <span class="sh__knot"></span>
+            </span>
+          </div>
         </div>
 
-        <div class="sh__body">
-          <!-- A mortarboard, built in three dimensions -->
-          <div class="sh__cap" aria-hidden="true">
-            <div class="sh__cap-inner">
-              <span class="sh__crown"></span>
-              <span class="sh__board"></span>
-              <span class="sh__tassel">
-                <span class="sh__cord"></span>
-                <span class="sh__knot"></span>
+        <div class="sh__text">
+          <h1 class="sh__title">{{ t(`${KEY}.title`) }}</h1>
+          <p class="sh__subtitle">{{ t(`${KEY}.subtitle`) }}</p>
+        </div>
+
+        <div class="sh__actions">
+          <AppButton
+            v-if="can.create.value"
+            icon="bi bi-person-plus"
+            variant="primary"
+            @click="editor.openCreate()"
+          >
+            {{ t(`${KEY}.actions.newStudent`) }}
+          </AppButton>
+        </div>
+      </div>
+
+      <dl class="sh__stats">
+        <div
+          v-for="(stat, index) in statCells"
+          :key="stat.key"
+          class="stat"
+          :style="{ '--s': index }"
+        >
+          <dt class="stat__label">
+            <i :class="stat.icon" aria-hidden="true"></i>
+            {{ stat.label }}
+          </dt>
+          <dd
+            class="stat__value"
+            :class="[
+              { 'stat__value--brand': index === 0 },
+              stat.tone ? `stat__value--${stat.tone}` : '',
+            ]"
+          >
+            <AppCountUp :delay="index * 80" :suffix="stat.suffix || ''" :value="stat.value" />
+            <small v-if="stat.note">{{ stat.note }}</small>
+          </dd>
+        </div>
+      </dl>
+    </header>
+
+    <!-- A student the generator can never seat is a silent hole in every timetable -->
+    <button
+      v-if="totals.blocked > 0 && placement !== 'blocked'"
+      type="button"
+      class="alarm"
+      @click="placement = 'blocked'"
+    >
+      <i class="bi bi-exclamation-octagon-fill" aria-hidden="true"></i>
+      <span class="alarm__text">
+        <strong>{{ t(`${KEY}.alarm.title`, { count: totals.blocked }) }}</strong>
+        <span>{{ t(`${KEY}.alarm.text`) }}</span>
+      </span>
+      <span class="alarm__cta">{{ t(`${KEY}.alarm.show`) }}</span>
+    </button>
+
+    <!-- Everything is done but the record still says they are studying -->
+    <button
+      v-else-if="totals.finished > 0 && placement !== 'finished'"
+      type="button"
+      class="alarm alarm--good"
+      @click="placement = 'finished'"
+    >
+      <i class="bi bi-patch-check-fill" aria-hidden="true"></i>
+      <span class="alarm__text">
+        <strong>{{ t(`${KEY}.finishedBanner.title`, { count: totals.finished }) }}</strong>
+        <span>{{ t(`${KEY}.finishedBanner.text`) }}</span>
+      </span>
+      <span class="alarm__cta">{{ t(`${KEY}.alarm.show`) }}</span>
+    </button>
+
+    <!-- Which college? The boxes stand in for the list until one is picked. -->
+    <transition name="swap" mode="out-in">
+      <AppFacultyGateway
+        v-if="showGateway"
+        key="gate"
+        :all-label="t('common.faculty.all')"
+        :empty-label="t('common.faculty.none')"
+        :extra-label="t(`${KEY}.gate.inactive`)"
+        :groups="groups"
+        icon="bi bi-mortarboard"
+        shared-icon="bi bi-person-dash"
+        :subtitle="t(`${KEY}.gate.subtitle`)"
+        :title="t('common.faculty.pickTitle')"
+        :unit="t(`${KEY}.gate.unit`)"
+        @select="facultyId = $event"
+      />
+
+      <div v-else key="body" class="scoped">
+        <button v-if="canGroupByFaculty" type="button" class="back" @click="facultyId = ''">
+          <i class="bi" :class="isRtl ? 'bi-arrow-right' : 'bi-arrow-left'" aria-hidden="true"></i>
+          {{ t('common.faculty.back') }}
+          <span v-if="scopeName" class="back__now">{{ scopeName }}</span>
+        </button>
+
+        <!-- Filters -->
+        <div class="sbar">
+          <div class="sbar__chips" role="group" :aria-label="t(`${KEY}.filters.label`)">
+            <button
+              v-for="option in PLACEMENT_FILTERS"
+              :key="option"
+              type="button"
+              class="chip"
+              :class="{ 'is-on': placement === option }"
+              :aria-pressed="placement === option ? 'true' : 'false'"
+              @click="placement = option"
+            >
+              {{ t(`${KEY}.filters.${option}`) }}
+              <span class="chip__count">{{ totals[option] }}</span>
+            </button>
+          </div>
+
+          <label v-if="departmentOptions.length > 1" class="sbar__select">
+            <span class="ot-visually-hidden">{{ t(`${KEY}.filters.department`) }}</span>
+            <i class="bi bi-diagram-3" aria-hidden="true"></i>
+            <select v-model="department" :aria-label="t(`${KEY}.filters.department`)">
+              <option value="">{{ t(`${KEY}.filters.allDepartments`) }}</option>
+              <GroupedOptions :groups="departmentGroups" />
+            </select>
+            <i class="bi bi-chevron-down sbar__chev" aria-hidden="true"></i>
+          </label>
+
+          <label v-if="years.length > 1" class="sbar__select sbar__select--tight">
+            <span class="ot-visually-hidden">{{ t(`${KEY}.filters.year`) }}</span>
+            <i class="bi bi-layers" aria-hidden="true"></i>
+            <select v-model="year" :aria-label="t(`${KEY}.filters.year`)">
+              <option value="">{{ t(`${KEY}.filters.allYears`) }}</option>
+              <option v-for="option in years" :key="option" :value="option">
+                {{ t(`${KEY}.row.year`, { count: option }) }}
+              </option>
+            </select>
+            <i class="bi bi-chevron-down sbar__chev" aria-hidden="true"></i>
+          </label>
+
+          <label class="sbar__select">
+            <span class="ot-visually-hidden">{{ t(`${KEY}.filters.status`) }}</span>
+            <i class="bi bi-mortarboard" aria-hidden="true"></i>
+            <select v-model="status" :aria-label="t(`${KEY}.filters.status`)">
+              <option v-for="option in STATUS_FILTERS" :key="option" :value="option">
+                {{ t(`${KEY}.filters.status_${option}`) }}
+              </option>
+            </select>
+            <i class="bi bi-chevron-down sbar__chev" aria-hidden="true"></i>
+          </label>
+
+          <!-- Local or international, or records still missing their essentials -->
+          <label class="sbar__select">
+            <span class="ot-visually-hidden">{{ t(`${KEY}.filters.record`) }}</span>
+            <i class="bi bi-person-vcard" aria-hidden="true"></i>
+            <select v-model="record" :aria-label="t(`${KEY}.filters.record`)">
+              <option v-for="option in RECORD_FILTERS" :key="option" :value="option">
+                {{ t(`${KEY}.filters.record_${option}`, { count: totals[option] }) }}
+              </option>
+            </select>
+            <i class="bi bi-chevron-down sbar__chev" aria-hidden="true"></i>
+          </label>
+
+          <label class="sbar__select">
+            <span class="ot-visually-hidden">{{ t(`${KEY}.sort.label`) }}</span>
+            <i class="bi bi-sort-down" aria-hidden="true"></i>
+            <select v-model="sort" :aria-label="t(`${KEY}.sort.label`)">
+              <option v-for="option in SORTS" :key="option" :value="option">
+                {{ t(`${KEY}.sort.${option}`) }}
+              </option>
+            </select>
+            <i class="bi bi-chevron-down sbar__chev" aria-hidden="true"></i>
+          </label>
+
+          <label class="sbar__search">
+            <i class="bi bi-search" aria-hidden="true"></i>
+            <input
+              v-model="search"
+              type="search"
+              spellcheck="false"
+              :placeholder="t(`${KEY}.search.placeholder`)"
+              :aria-label="t(`${KEY}.search.placeholder`)"
+            />
+            <button
+              v-if="search"
+              type="button"
+              class="sbar__clear"
+              :aria-label="t(`${KEY}.search.clear`)"
+              @click="search = ''"
+            >
+              <i class="bi bi-x-lg" aria-hidden="true"></i>
+            </button>
+          </label>
+        </div>
+
+        <!-- Directory -->
+        <transition name="swap" mode="out-in">
+          <div v-if="loading" key="loading" class="sdir" aria-busy="true">
+            <div v-for="n in 6" :key="n" class="skel" :style="{ '--i': n }">
+              <span class="skel__block skel__block--avatar"></span>
+              <span class="skel__lines">
+                <span class="skel__block skel__block--title"></span>
+                <span class="skel__block skel__block--sub"></span>
               </span>
+              <span class="skel__block skel__block--ring"></span>
             </div>
           </div>
 
-          <div class="sh__text">
-            <h1 class="sh__title">{{ t(`${KEY}.title`) }}</h1>
-            <p class="sh__subtitle">{{ t(`${KEY}.subtitle`) }}</p>
+          <section v-else-if="failed" key="error" class="sempty">
+            <span class="sempty__icon"><i class="bi bi-wifi-off" aria-hidden="true"></i></span>
+            <h2 class="sempty__title">{{ t(`${KEY}.empty.errorTitle`) }}</h2>
+            <p class="sempty__text">{{ t(`${KEY}.empty.errorText`) }}</p>
+            <AppButton icon="bi bi-arrow-clockwise" @click="refresh">
+              {{ t(`${KEY}.empty.retry`) }}
+            </AppButton>
+          </section>
+
+          <div v-else-if="views.length" key="list" class="sdir" :aria-busy="checking">
+            <header class="sdir__head">
+              <span class="sdir__head-cell sdir__head-cell--person">{{
+                t(`${KEY}.table.student`)
+              }}</span>
+              <span class="sdir__head-cell">{{ t(`${KEY}.table.department`) }}</span>
+              <span class="sdir__head-cell">{{ t(`${KEY}.table.progress`) }}</span>
+              <span class="sdir__head-cell">{{ t(`${KEY}.table.year`) }}</span>
+              <span class="sdir__head-cell">{{ t(`${KEY}.table.standing`) }}</span>
+            </header>
+
+            <ul class="sdir__list">
+              <StudentRow
+                v-for="(view, index) in views"
+                :key="view.id"
+                :can-delete="can.delete.value"
+                :index="index"
+                :view="view"
+                @delete="requestDelete(view)"
+                @open="editor.openStudent(view)"
+              />
+            </ul>
+
+            <AppPagination
+              :busy="checking"
+              :from="from"
+              :page="page"
+              :page-size="pageSize"
+              :to="to"
+              :total="total"
+              @update:page="setPage"
+              @update:page-size="setPageSize"
+            />
           </div>
 
-          <div class="sh__actions">
-            <AppActionButton
-              v-if="can.create.value"
+          <section v-else key="empty" class="sempty">
+            <span class="sempty__icon" :class="{ 'sempty__icon--brand': !filtered }">
+              <i :class="filtered ? 'bi bi-search' : 'bi bi-mortarboard'" aria-hidden="true"></i>
+            </span>
+            <h2 class="sempty__title">
+              {{ filtered ? t(`${KEY}.empty.searchTitle`) : t(`${KEY}.empty.noneTitle`) }}
+            </h2>
+            <p class="sempty__text">
+              {{ filtered ? t(`${KEY}.empty.searchText`) : t(`${KEY}.empty.noneText`) }}
+            </p>
+            <AppButton v-if="filtered" icon="bi bi-x-lg" @click="clearFilters">
+              {{ t(`${KEY}.empty.clearFilters`) }}
+            </AppButton>
+            <AppButton
+              v-else-if="can.create.value"
               icon="bi bi-person-plus"
               variant="primary"
               @click="editor.openCreate()"
             >
               {{ t(`${KEY}.actions.newStudent`) }}
-            </AppActionButton>
-          </div>
-        </div>
+            </AppButton>
+          </section>
+        </transition>
+      </div>
+    </transition>
+  </div>
 
-        <dl class="sh__stats">
-          <div
-            v-for="(stat, index) in statCells"
-            :key="stat.key"
-            class="stat"
-            :style="{ '--s': index }"
-          >
-            <dt class="stat__label">
-              <i :class="stat.icon" aria-hidden="true"></i>
-              {{ stat.label }}
-            </dt>
-            <dd
-              class="stat__value"
-              :class="[
-                { 'stat__value--brand': index === 0 },
-                stat.tone ? `stat__value--${stat.tone}` : '',
-              ]"
-            >
-              <AppCountUp :delay="index * 80" :suffix="stat.suffix || ''" :value="stat.value" />
-              <small v-if="stat.note">{{ stat.note }}</small>
-            </dd>
-          </div>
-        </dl>
-      </header>
+  <StudentEditor :editor="editor" :faculties="faculties" />
 
-      <!-- A student the generator can never seat is a silent hole in every timetable -->
-      <button
-        v-if="totals.blocked > 0 && placement !== 'blocked'"
-        type="button"
-        class="alarm"
-        @click="placement = 'blocked'"
-      >
-        <i class="bi bi-exclamation-octagon-fill" aria-hidden="true"></i>
-        <span class="alarm__text">
-          <strong>{{ t(`${KEY}.alarm.title`, { count: totals.blocked }) }}</strong>
-          <span>{{ t(`${KEY}.alarm.text`) }}</span>
-        </span>
-        <span class="alarm__cta">{{ t(`${KEY}.alarm.show`) }}</span>
-      </button>
-
-      <!-- Everything is done but the record still says they are studying -->
-      <button
-        v-else-if="totals.finished > 0 && placement !== 'finished'"
-        type="button"
-        class="alarm alarm--good"
-        @click="placement = 'finished'"
-      >
-        <i class="bi bi-patch-check-fill" aria-hidden="true"></i>
-        <span class="alarm__text">
-          <strong>{{ t(`${KEY}.finishedBanner.title`, { count: totals.finished }) }}</strong>
-          <span>{{ t(`${KEY}.finishedBanner.text`) }}</span>
-        </span>
-        <span class="alarm__cta">{{ t(`${KEY}.alarm.show`) }}</span>
-      </button>
-
-      <!-- Which college? The boxes stand in for the list until one is picked. -->
-      <transition name="swap" mode="out-in">
-        <AppFacultyGateway
-          v-if="showGateway"
-          key="gate"
-          :all-label="t('common.faculty.all')"
-          :empty-label="t('common.faculty.none')"
-          :extra-label="t(`${KEY}.gate.inactive`)"
-          :groups="groups"
-          icon="bi bi-mortarboard"
-          shared-icon="bi bi-person-dash"
-          :subtitle="t(`${KEY}.gate.subtitle`)"
-          :title="t('common.faculty.pickTitle')"
-          :unit="t(`${KEY}.gate.unit`)"
-          @select="facultyId = $event"
-        />
-
-        <div v-else key="body" class="scoped">
-          <button v-if="canGroupByFaculty" type="button" class="back" @click="facultyId = ''">
-            <i
-              class="bi"
-              :class="isRtl ? 'bi-arrow-right' : 'bi-arrow-left'"
-              aria-hidden="true"
-            ></i>
-            {{ t('common.faculty.back') }}
-            <span v-if="scopeName" class="back__now">{{ scopeName }}</span>
-          </button>
-
-          <!-- Filters -->
-          <div class="sbar">
-            <div class="sbar__chips" role="group" :aria-label="t(`${KEY}.filters.label`)">
-              <button
-                v-for="option in PLACEMENT_FILTERS"
-                :key="option"
-                type="button"
-                class="chip"
-                :class="{ 'is-on': placement === option }"
-                :aria-pressed="placement === option ? 'true' : 'false'"
-                @click="placement = option"
-              >
-                {{ t(`${KEY}.filters.${option}`) }}
-                <span v-if="filterCount(option) !== null" class="chip__count">{{
-                  filterCount(option)
-                }}</span>
-              </button>
-            </div>
-
-            <label v-if="departmentOptions.length > 1" class="sbar__select">
-              <span class="visually-hidden">{{ t(`${KEY}.filters.department`) }}</span>
-              <i class="bi bi-diagram-3" aria-hidden="true"></i>
-              <select v-model="department" :aria-label="t(`${KEY}.filters.department`)">
-                <option value="">{{ t(`${KEY}.filters.allDepartments`) }}</option>
-                <option v-for="option in departmentOptions" :key="option.id" :value="option.id">
-                  {{ option.label }} ({{ option.count }})
-                </option>
-              </select>
-              <i class="bi bi-chevron-down sbar__chev" aria-hidden="true"></i>
-            </label>
-
-            <label v-if="years.length > 1" class="sbar__select sbar__select--tight">
-              <span class="visually-hidden">{{ t(`${KEY}.filters.year`) }}</span>
-              <i class="bi bi-layers" aria-hidden="true"></i>
-              <select v-model="year" :aria-label="t(`${KEY}.filters.year`)">
-                <option value="">{{ t(`${KEY}.filters.allYears`) }}</option>
-                <option v-for="option in years" :key="option" :value="option">
-                  {{ t(`${KEY}.row.year`, { count: option }) }}
-                </option>
-              </select>
-              <i class="bi bi-chevron-down sbar__chev" aria-hidden="true"></i>
-            </label>
-
-            <label class="sbar__select">
-              <span class="visually-hidden">{{ t(`${KEY}.filters.status`) }}</span>
-              <i class="bi bi-mortarboard" aria-hidden="true"></i>
-              <select v-model="status" :aria-label="t(`${KEY}.filters.status`)">
-                <option v-for="option in STATUS_FILTERS" :key="option" :value="option">
-                  {{ t(`${KEY}.filters.status_${option}`) }}
-                </option>
-              </select>
-              <i class="bi bi-chevron-down sbar__chev" aria-hidden="true"></i>
-            </label>
-
-            <label class="sbar__select">
-              <span class="visually-hidden">{{ t(`${KEY}.sort.label`) }}</span>
-              <i class="bi bi-sort-down" aria-hidden="true"></i>
-              <select v-model="sort" :aria-label="t(`${KEY}.sort.label`)">
-                <option v-for="option in SORTS" :key="option" :value="option">
-                  {{ t(`${KEY}.sort.${option}`) }}
-                </option>
-              </select>
-              <i class="bi bi-chevron-down sbar__chev" aria-hidden="true"></i>
-            </label>
-
-            <label class="sbar__search">
-              <i class="bi bi-search" aria-hidden="true"></i>
-              <input
-                v-model="search"
-                type="search"
-                spellcheck="false"
-                :placeholder="t(`${KEY}.search.placeholder`)"
-                :aria-label="t(`${KEY}.search.placeholder`)"
-              />
-              <button
-                v-if="search"
-                type="button"
-                class="sbar__clear"
-                :aria-label="t(`${KEY}.search.clear`)"
-                @click="search = ''"
-              >
-                <i class="bi bi-x-lg" aria-hidden="true"></i>
-              </button>
-            </label>
-          </div>
-
-          <!-- Directory -->
-          <transition name="swap" mode="out-in">
-            <div v-if="!initialized && loading" key="loading" class="sdir" aria-busy="true">
-              <div v-for="n in 6" :key="n" class="skel" :style="{ '--i': n }">
-                <span class="skel__block skel__block--avatar"></span>
-                <span class="skel__lines">
-                  <span class="skel__block skel__block--title"></span>
-                  <span class="skel__block skel__block--sub"></span>
-                </span>
-                <span class="skel__block skel__block--ring"></span>
-              </div>
-            </div>
-
-            <section v-else-if="loadError && !views.length" key="error" class="sempty">
-              <span class="sempty__icon"><i class="bi bi-wifi-off" aria-hidden="true"></i></span>
-              <h2 class="sempty__title">{{ t(`${KEY}.empty.errorTitle`) }}</h2>
-              <p class="sempty__text">{{ t(`${KEY}.empty.errorText`) }}</p>
-              <AppActionButton icon="bi bi-arrow-clockwise" :loading="loading" @click="refresh">
-                {{ t(`${KEY}.empty.retry`) }}
-              </AppActionButton>
-            </section>
-
-            <div v-else-if="visible.length" key="list" class="sdir">
-              <header class="sdir__head">
-                <span class="sdir__head-cell sdir__head-cell--person">{{
-                  t(`${KEY}.table.student`)
-                }}</span>
-                <span class="sdir__head-cell">{{ t(`${KEY}.table.department`) }}</span>
-                <span class="sdir__head-cell">{{ t(`${KEY}.table.progress`) }}</span>
-                <span class="sdir__head-cell">{{ t(`${KEY}.table.year`) }}</span>
-                <span class="sdir__head-cell">{{ t(`${KEY}.table.standing`) }}</span>
-              </header>
-
-              <ul class="sdir__list">
-                <StudentRow
-                  v-for="(view, index) in pageItems"
-                  :key="view.id"
-                  :can-delete="can.delete.value"
-                  :index="index"
-                  :view="view"
-                  @delete="requestDelete(view)"
-                  @open="editor.openStudent(view)"
-                />
-              </ul>
-
-              <AppPagination
-                :from="from"
-                :page="page"
-                :page-size="pageSize"
-                :to="to"
-                :total="total"
-                @update:page="setPage"
-                @update:page-size="setPageSize"
-              />
-            </div>
-
-            <section v-else key="empty" class="sempty">
-              <span class="sempty__icon" :class="{ 'sempty__icon--brand': !filtered }">
-                <i :class="filtered ? 'bi bi-search' : 'bi bi-mortarboard'" aria-hidden="true"></i>
-              </span>
-              <h2 class="sempty__title">
-                {{ filtered ? t(`${KEY}.empty.searchTitle`) : t(`${KEY}.empty.noneTitle`) }}
-              </h2>
-              <p class="sempty__text">
-                {{ filtered ? t(`${KEY}.empty.searchText`) : t(`${KEY}.empty.noneText`) }}
-              </p>
-              <AppActionButton v-if="filtered" icon="bi bi-x-lg" @click="clearFilters">
-                {{ t(`${KEY}.empty.clearFilters`) }}
-              </AppActionButton>
-              <AppActionButton
-                v-else-if="can.create.value"
-                icon="bi bi-person-plus"
-                variant="primary"
-                @click="editor.openCreate()"
-              >
-                {{ t(`${KEY}.actions.newStudent`) }}
-              </AppActionButton>
-            </section>
-          </transition>
-        </div>
-      </transition>
-    </div>
-
-    <StudentEditor :editor="editor" :faculties="faculties" />
-
-    <StudentDeleteDialog
-      :busy="deleting"
-      :error="deleteError"
-      :graded="deleteGraded"
-      :sessions="deleteSessions"
-      :target="pendingDelete"
-      @cancel="pendingDelete = null"
-      @confirm="confirmDelete"
-    />
-  </AppShell>
+  <StudentDeleteDialog
+    :busy="deleting"
+    :error="deleteError"
+    :graded="deleteGraded"
+    :sessions="deleteSessions"
+    :target="pendingDelete"
+    @cancel="pendingDelete = null"
+    @confirm="confirmDelete"
+  />
 </template>
 
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { ALL_FACULTIES } from '@/lib/facultyGroups'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useToast } from 'vue-toastification'
-import AppActionButton from '@/components/common/AppActionButton.vue'
+import AppButton from '@/components/common/AppButton.vue'
 import AppFacultyGateway from '@/components/common/AppFacultyGateway.vue'
 import AppCountUp from '@/components/common/AppCountUp.vue'
 import AppPagination from '@/components/common/AppPagination.vue'
-import AppShell from '@/components/layout/AppShell.vue'
-import { usePagination } from '@/lib/usePagination'
+import GroupedOptions from '@/components/common/GroupedOptions.vue'
+import { useOptionGroups } from '@/lib/useOptionGroups'
+import { studentsService } from '@/features/students/api/students.service'
+import { RECORD_FILTERS } from '@/features/students/lib/studentDirectory'
 import { gradeRecordFrom, studentErrorKey } from '@/features/students/lib/studentErrors'
 import { useStudentEditor } from '@/features/students/model/composables/useStudentEditor'
 import { useStudentsManagementPage } from '@/features/students/model/composables/useStudentsManagementPage'
-import { useStudentsStore } from '@/features/students/model/stores/students.store'
 import StudentDeleteDialog from '@/features/students/ui/components/StudentDeleteDialog.vue'
 import StudentEditor from '@/features/students/ui/components/StudentEditor.vue'
 import StudentRow from '@/features/students/ui/components/StudentRow.vue'
@@ -327,24 +332,20 @@ const KEY = 'pages.studentsManagement'
 const PLACEMENT_FILTERS = ['all', 'ready', 'blocked', 'graduating', 'finished']
 const STATUS_FILTERS = ['all', 'regular', 'suspended', 'graduated', 'inactive']
 const SORTS = ['name', 'progress', 'behind', 'year', 'hours', 'number']
-const PAGE_SIZE = 25
 
 const { t, locale } = useI18n()
 const isRtl = computed(() => locale.value === 'ar')
 const toast = useToast()
-const store = useStudentsStore()
 
 const {
-  initialized,
+  list,
   facultyId,
   canGroupByFaculty,
   groups,
-  loading,
-  loadError,
   refresh,
   faculties,
+  programs,
   views,
-  visible,
   totals,
   years,
   search,
@@ -353,11 +354,23 @@ const {
   department,
   departmentOptions,
   year,
+  record,
   sort,
   filtered,
   clearFilters,
   can,
 } = useStudentsManagementPage()
+const { loading, failed, checking, page, pageSize, total, from, to, setPage, setPageSize } = list
+
+/** The departments under their college, as every department list shows them. */
+const { groupChoices } = useOptionGroups()
+const departmentGroups = computed(() =>
+  groupChoices(departmentOptions.value, {
+    value: (option) => option.id,
+    label: (option) => option.label,
+    heading: (option) => option.faculty,
+  }),
+)
 
 /** The boxes stand in for the list until a college is picked. */
 // A search looks across the whole university: with words in the box the
@@ -366,11 +379,18 @@ const {
 const showGateway = computed(
   () => canGroupByFaculty.value && !facultyId.value && !search.value.trim(),
 )
-const scopeName = computed(
-  () => groups.value.find((group) => group.id === facultyId.value)?.name ?? '',
+const scopeName = computed(() =>
+  facultyId.value === ALL_FACULTIES
+    ? t('common.faculty.all')
+    : (groups.value.find((group) => group.id === facultyId.value)?.name ?? ''),
 )
 
-const editor = useStudentEditor({ faculties, canUpdate: can.update })
+const editor = useStudentEditor({
+  faculties,
+  programs,
+  canUpdate: can.update,
+  onSaved: refresh,
+})
 
 const statCells = computed(() => [
   {
@@ -385,13 +405,12 @@ const statCells = computed(() => [
     icon: 'bi bi-check2-circle',
     label: t(`${KEY}.stats.ready`),
     value: totals.value.ready,
-    note: t(`${KEY}.stats.seats`, { count: totals.value.seats }),
   },
   {
     key: 'progress',
     icon: 'bi bi-graph-up-arrow',
     label: t(`${KEY}.stats.averageProgress`),
-    value: totals.value.averageProgress,
+    value: totals.value.average_progress,
     suffix: '%',
   },
   {
@@ -402,26 +421,6 @@ const statCells = computed(() => [
     tone: totals.value.blocked ? 'danger' : '',
   },
 ])
-
-function filterCount(option) {
-  const counts = {
-    all: totals.value.all,
-    ready: totals.value.ready,
-    blocked: totals.value.blocked,
-    graduating: totals.value.graduating,
-    finished: totals.value.finished,
-  }
-  return counts[option] ?? null
-}
-
-/* ---- One page of students at a time ------------------------------------------------- */
-
-const { page, pageSize, total, from, to, pageItems, setPage, setPageSize, reset } = usePagination(
-  () => visible.value,
-  { pageSize: PAGE_SIZE, storageKey: 'students' },
-)
-
-watch([search, status, placement, department, year, sort], reset)
 
 /* ---- Delete -------------------------------------------------------------------------- */
 
@@ -443,7 +442,8 @@ async function confirmDelete() {
   deleting.value = true
   deleteError.value = ''
   try {
-    await store.removeStudent(pendingDelete.value.id)
+    await studentsService.deleteStudent(pendingDelete.value.id)
+    refresh()
     toast.success(t(`${KEY}.toasts.deleted`))
     pendingDelete.value = null
   } catch (error) {
@@ -480,7 +480,7 @@ async function confirmDelete() {
   background: var(--ot-surface, #fff);
   color: var(--ot-text-muted, #5b6081);
   font: inherit;
-  font-size: 0.8rem;
+  font-size: var(--ot-t-sm);
   font-weight: 600;
   cursor: pointer;
   transition:
@@ -502,8 +502,8 @@ async function confirmDelete() {
   border-radius: var(--ot-r-pill, 999px);
   background: var(--ot-brand-50, #eef0ff);
   color: var(--ot-brand-700, #4a32cf);
-  font-size: 0.74rem;
-  font-weight: 700;
+  font-size: var(--ot-t-xs);
+  font-weight: 600;
   overflow-wrap: anywhere;
 }
 
@@ -543,7 +543,7 @@ async function confirmDelete() {
   width: 300px;
   height: 300px;
   background: radial-gradient(circle at 35% 35%, rgba(217, 119, 6, 0.3), transparent 70%);
-  animation: drift 13s var(--ot-ease-in-out) infinite;
+  animation: ot-drift 13s var(--ot-ease-in-out) infinite;
 }
 
 .sh__orb--b {
@@ -552,13 +552,7 @@ async function confirmDelete() {
   width: 250px;
   height: 250px;
   background: radial-gradient(circle at 60% 40%, rgba(124, 58, 237, 0.18), transparent 70%);
-  animation: drift 17s var(--ot-ease-in-out) infinite reverse;
-}
-
-@keyframes drift {
-  50% {
-    transform: translate3d(-22px, 16px, 0) scale(1.08);
-  }
+  animation: ot-drift 17s var(--ot-ease-in-out) infinite reverse;
 }
 
 .sh__mesh {
@@ -681,9 +675,9 @@ async function confirmDelete() {
 .sh__title {
   margin: 0;
   font-size: var(--ot-t-xl);
-  font-weight: 900;
+  font-weight: 700;
   color: #451a03;
-  letter-spacing: -0.01em;
+  letter-spacing: var(--ot-track-tight);
 }
 
 .sh__subtitle {
@@ -691,7 +685,7 @@ async function confirmDelete() {
   max-width: 62ch;
   font-size: var(--ot-t-sm);
   color: #78350f;
-  line-height: 1.6;
+  line-height: var(--ot-lh-base);
 }
 
 .sh__actions {
@@ -713,24 +707,17 @@ async function confirmDelete() {
 .stat {
   padding: 13px 20px;
   background: color-mix(in srgb, #fffbeb 76%, transparent);
-  animation: stat-in 520ms var(--ot-ease-out) backwards;
+  animation: ot-settle 520ms var(--ot-ease-out) backwards;
   animation-delay: calc(var(--s) * 70ms + 120ms);
-}
-
-@keyframes stat-in {
-  from {
-    opacity: 0;
-    transform: translateY(7px);
-  }
 }
 
 .stat__label {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 0.66rem;
-  font-weight: 800;
-  letter-spacing: 0.04em;
+  font-size: var(--ot-t-2xs);
+  font-weight: 600;
+  letter-spacing: var(--ot-track-wide);
   text-transform: uppercase;
   color: #92400e;
 }
@@ -745,7 +732,7 @@ async function confirmDelete() {
   gap: 7px;
   margin: 3px 0 0;
   font-size: var(--ot-t-lg);
-  font-weight: 900;
+  font-weight: 700;
   color: #451a03;
   font-variant-numeric: tabular-nums;
 }
@@ -759,8 +746,8 @@ async function confirmDelete() {
 }
 
 .stat__value small {
-  font-size: 0.64rem;
-  font-weight: 700;
+  font-size: var(--ot-t-2xs);
+  font-weight: 600;
   color: #92400e;
   opacity: 0.85;
 }
@@ -802,14 +789,7 @@ async function confirmDelete() {
   transition:
     background var(--ot-d-fast) var(--ot-ease),
     transform var(--ot-d-fast) var(--ot-ease-spring);
-  animation: alarm-in 460ms var(--ot-ease-out) backwards;
-}
-
-@keyframes alarm-in {
-  from {
-    opacity: 0;
-    transform: translateY(-6px);
-  }
+  animation: ot-drop 460ms var(--ot-ease-out) backwards;
 }
 
 .alarm:hover {
@@ -848,7 +828,7 @@ async function confirmDelete() {
 
 .alarm__text strong {
   font-size: var(--ot-t-sm);
-  font-weight: 800;
+  font-weight: 600;
 }
 
 .alarm__text span {
@@ -859,7 +839,7 @@ async function confirmDelete() {
 .alarm__cta {
   flex: none;
   font-size: var(--ot-t-xs);
-  font-weight: 800;
+  font-weight: 600;
   text-decoration: underline;
 }
 
@@ -889,7 +869,7 @@ async function confirmDelete() {
   background: var(--ot-surface);
   color: var(--ot-text-muted);
   font-size: var(--ot-t-xs);
-  font-weight: 700;
+  font-weight: 600;
   cursor: pointer;
   transition:
     border-color var(--ot-d-fast) var(--ot-ease),
@@ -918,8 +898,8 @@ async function confirmDelete() {
   padding: 0 5px;
   border-radius: var(--ot-r-pill);
   background: color-mix(in srgb, var(--ot-text) 9%, transparent);
-  font-size: 0.62rem;
-  font-weight: 800;
+  font-size: var(--ot-t-2xs);
+  font-weight: 600;
   text-align: center;
 }
 
@@ -962,7 +942,7 @@ async function confirmDelete() {
   background: none;
   font: inherit;
   font-size: var(--ot-t-xs);
-  font-weight: 700;
+  font-weight: 600;
   color: var(--ot-text);
   appearance: none;
   cursor: pointer;
@@ -1075,9 +1055,9 @@ async function confirmDelete() {
 
 /* The avatar column has no header, and the actions column needs none. */
 .sdir__head-cell {
-  font-size: 0.62rem;
-  font-weight: 800;
-  letter-spacing: 0.05em;
+  font-size: var(--ot-t-2xs);
+  font-weight: 600;
+  letter-spacing: var(--ot-track-wide);
   text-transform: uppercase;
   color: var(--ot-text-faint);
 }
@@ -1106,18 +1086,12 @@ async function confirmDelete() {
   gap: 14px;
   padding: 14px 22px;
   border-top: 1px solid var(--ot-border-soft);
-  animation: fade-in 400ms var(--ot-ease-out) backwards;
+  animation: ot-fade 400ms var(--ot-ease-out) backwards;
   animation-delay: calc(var(--i) * 60ms);
 }
 
 .skel:first-child {
   border-top: none;
-}
-
-@keyframes fade-in {
-  from {
-    opacity: 0;
-  }
 }
 
 .skel__lines {
@@ -1137,16 +1111,7 @@ async function confirmDelete() {
     var(--ot-surface-3) 63%
   );
   background-size: 400% 100%;
-  animation: shimmer 1.5s var(--ot-ease-in-out) infinite;
-}
-
-@keyframes shimmer {
-  from {
-    background-position: 100% 0;
-  }
-  to {
-    background-position: 0 0;
-  }
+  animation: ot-sweep 1.5s var(--ot-ease-in-out) infinite;
 }
 
 .skel__block--avatar {
@@ -1203,7 +1168,7 @@ async function confirmDelete() {
 .sempty__title {
   margin: 4px 0 0;
   font-size: var(--ot-t-md);
-  font-weight: 800;
+  font-weight: 600;
   color: var(--ot-text);
 }
 
@@ -1212,7 +1177,7 @@ async function confirmDelete() {
   max-width: 46ch;
   font-size: var(--ot-t-sm);
   color: var(--ot-text-muted);
-  line-height: 1.6;
+  line-height: var(--ot-lh-base);
 }
 
 /* ---- Motion ---------------------------------------------------------------------------- */
