@@ -6,8 +6,13 @@ use App\Http\Controllers\Controller;
 use App\Models\Instructor;
 use App\Models\Specialization;
 use App\Services\AuditLogger;
+use App\Support\Database\TableWatch;
+use App\Support\Organization\Colleges;
+use App\Support\Scheduling\Seats;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -23,23 +28,44 @@ use Illuminate\Validation\ValidationException;
  */
 class AdminSpecializationController extends Controller
 {
+    /** A specialization's figures are made again at least this often, in minutes, and whenever one changes. */
+    private const USAGE_KEPT = 720;
+
+    public function __construct(private readonly TableWatch $watch) {}
+
     public function index(): JsonResponse
     {
-        $usage = $this->usageContext();
+        $usage = $this->usage();
 
-        return response()->json(
-            Specialization::query()->orderBy('code')->get()
-                ->map(fn (Specialization $row) => $this->toResource($row, $usage))
-                ->values()
-                ->all()
-        );
+        return response()->json(Specialization::query()->orderBy('code')->get()->map(fn (Specialization $row) => $this->toResource($row, $usage)));
+    }
+
+    /**
+     * The specializations' page in one answer: each with its figures, the
+     * departments its teachers belong to and their ranks, and the colleges
+     * those departments are named by. Only counts are given, never who, so
+     * whoever may see the specializations sees all of it.
+     */
+    public function register(): JsonResponse
+    {
+        $usage = $this->usage();
+        $spread = $this->spread();
+
+        return response()->json([
+            'specializations' => Specialization::query()->orderBy('code')->get()
+                ->map(fn (Specialization $row) => $this->toResource($row, $usage) + [
+                    'departments' => $spread['departments'][$row->id] ?? [],
+                    'ranks' => $spread['ranks'][$row->id] ?? [],
+                ])->all(),
+            'faculties' => Colleges::within(null)->all(),
+        ]);
     }
 
     public function show(string $id): JsonResponse
     {
         $row = Specialization::query()->findOrFail($id);
 
-        return response()->json($this->toResource($row, $this->usageContext()));
+        return response()->json($this->toResource($row, $this->usage()));
     }
 
     public function store(Request $request): JsonResponse
@@ -49,7 +75,7 @@ class AdminSpecializationController extends Controller
 
         AuditLogger::log($request->user(), 'specializations.create', Specialization::class, $row->id, $data, $request);
 
-        return response()->json($this->toResource($row->fresh(), $this->usageContext()), 201);
+        return response()->json($this->toResource($row->fresh(), $this->usage()), 201);
     }
 
     public function update(Request $request, string $id): JsonResponse
@@ -60,7 +86,7 @@ class AdminSpecializationController extends Controller
 
         AuditLogger::log($request->user(), 'specializations.update', Specialization::class, $id, $data, $request);
 
-        return response()->json($this->toResource($row->fresh(), $this->usageContext()));
+        return response()->json($this->toResource($row->fresh(), $this->usage()));
     }
 
     /**
@@ -71,22 +97,18 @@ class AdminSpecializationController extends Controller
     public function destroy(Request $request, string $id): JsonResponse
     {
         $row = Specialization::query()->findOrFail($id);
-        $usage = $this->usageFor((string) $row->id);
+        $usage = self::figuresOf($row, $this->usage());
         $moveTo = trim((string) $request->input('move_to', ''));
 
-        if ($usage['instructors'] > 0 && $moveTo === '') {
+        if ($usage['instructors_count'] > 0 && $moveTo === '') {
             return response()->json([
                 'message' => 'Teaching staff still belong to this specialization.',
                 'code' => 'has_dependents',
-                'instructors_count' => $usage['instructors'],
-                'sections_count' => $usage['sections'],
-                'lectures_count' => $usage['lectures'],
-                'graded_count' => $usage['graded'],
-            ], 422);
+            ] + Arr::except($usage, 'active_instructors_count'), 422);
         }
 
         $moved = 0;
-        if ($usage['instructors'] > 0) {
+        if ($usage['instructors_count'] > 0) {
             $target = Specialization::query()->find($moveTo);
             if (! $target || (string) $target->id === (string) $row->id) {
                 throw ValidationException::withMessages([
@@ -164,103 +186,73 @@ class AdminSpecializationController extends Controller
     }
 
     /**
-     * Staff, teaching and marks under every specialization, read once per request.
+     * Staff, teaching and marks under every specialization.
      *
-     * @return array<string, array{instructors:int, active:int, sections:int, lectures:int, graded:int}>
+     * @return array<string, array<string, int>> each figure, by specialization
      */
-    private function usageContext(): array
+    private function usage(): array
     {
-        $usage = [];
-        $cell = fn () => ['instructors' => 0, 'active' => 0, 'sections' => 0, 'lectures' => 0, 'graded' => 0];
+        $teachers = fn () => DB::table('instructors as teacher');
+        $taught = fn () => $teachers()->join('course_section_instructors as assignment', 'assignment.instructor_id', '=', 'teacher.id');
+        $held = fn () => $taught()->join('schedule_sessions as lecture', 'lecture.section_instructor_id', '=', 'assignment.id');
+        $count = fn (Builder $query, string $what = '*') => $query->groupBy('teacher.specialization_id')
+            ->selectRaw("teacher.specialization_id as id, count({$what}) as total")->pluck('total', 'id')->all();
 
-        $staff = DB::table('instructors as i')
-            ->join('users as u', 'u.id', '=', 'i.user_id')
-            ->groupBy('i.specialization_id')
-            ->select('i.specialization_id as specialization_id')
-            ->selectRaw('COUNT(*) as total')
-            ->selectRaw('SUM(CASE WHEN u.is_active = 1 THEN 1 ELSE 0 END) as active')
-            ->get();
-        foreach ($staff as $registry) {
-            $key = (string) $registry->specialization_id;
-            $usage[$key] ??= $cell();
-            $usage[$key]['instructors'] = (int) $registry->total;
-            $usage[$key]['active'] = (int) $registry->active;
-        }
-
-        $sections = DB::table('course_section_instructors as csi')
-            ->join('instructors as i', 'i.id', '=', 'csi.instructor_id')
-            ->groupBy('i.specialization_id')
-            ->select('i.specialization_id as specialization_id')
-            ->selectRaw('COUNT(DISTINCT csi.section_id) as sections')
-            ->get();
-        foreach ($sections as $registry) {
-            $key = (string) $registry->specialization_id;
-            $usage[$key] ??= $cell();
-            $usage[$key]['sections'] = (int) $registry->sections;
-        }
-
-        $lectures = DB::table('schedule_sessions as ss')
-            ->join('course_section_instructors as csi', 'csi.id', '=', 'ss.section_instructor_id')
-            ->join('instructors as i', 'i.id', '=', 'csi.instructor_id')
-            ->groupBy('i.specialization_id')
-            ->select('i.specialization_id as specialization_id')
-            ->selectRaw('COUNT(*) as lectures')
-            ->get();
-        foreach ($lectures as $registry) {
-            $key = (string) $registry->specialization_id;
-            $usage[$key] ??= $cell();
-            $usage[$key]['lectures'] = (int) $registry->lectures;
-        }
-
-        $graded = DB::table('schedule_session_students as sss')
-            ->join('schedule_sessions as ss', 'ss.id', '=', 'sss.schedule_session_id')
-            ->join('course_section_instructors as csi', 'csi.id', '=', 'ss.section_instructor_id')
-            ->join('instructors as i', 'i.id', '=', 'csi.instructor_id')
-            ->whereNotNull('sss.grade_entered_at')
-            ->groupBy('i.specialization_id')
-            ->select('i.specialization_id as specialization_id')
-            ->selectRaw('COUNT(*) as graded')
-            ->get();
-        foreach ($graded as $registry) {
-            $key = (string) $registry->specialization_id;
-            $usage[$key] ??= $cell();
-            $usage[$key]['graded'] = (int) $registry->graded;
-        }
-
-        return $usage;
+        return $this->watch->kept('specializations.usage', self::USAGE_KEPT, fn () => [
+            'instructors_count' => $count($teachers()),
+            'active_instructors_count' => $count($teachers()->join('users as person', 'person.id', '=', 'teacher.user_id')->where('person.is_active', true)),
+            'sections_count' => $count($taught(), 'distinct assignment.section_id'),
+            'lectures_count' => $count($held()),
+            // From the grades out: never more of them than seats, and far fewer until a term ends.
+            'graded_count' => $count(Seats::gradedFrom(DB::table('final_grades as grade'))
+                ->join('instructors as teacher', 'teacher.id', '=', 'seat_teaching.instructor_id')),
+        ]);
     }
 
     /**
-     * @return array{instructors:int, active:int, sections:int, lectures:int, graded:int}
+     * Where each specialization's teachers are, and their ranks: the most first.
+     * A teacher of no department is counted under a null one, and one of no
+     * rank under a null rank, so the counts add up to its teachers.
+     *
+     * @return array{departments: array<string, list<array{id: ?string, count: int}>>, ranks: array<string, list<array{key: ?string, count: int}>>}
      */
-    private function usageFor(string $specializationId): array
+    private function spread(): array
     {
-        return $this->usageContext()[$specializationId]
-            ?? ['instructors' => 0, 'active' => 0, 'sections' => 0, 'lectures' => 0, 'graded' => 0];
+        $count = fn (string $column) => DB::table('instructors as teacher')
+            ->join('users as person', 'person.id', '=', 'teacher.user_id')
+            ->groupBy('teacher.specialization_id', $column)
+            ->selectRaw("teacher.specialization_id as specialization, {$column} as value, count(*) as total")
+            ->get()->groupBy('specialization');
+        $listed = fn ($rows, string $name) => $rows->map(fn ($one) => [$name => $one->value, 'count' => (int) $one->total])
+            ->sortBy([['count', 'desc'], [$name, 'asc']])->values()->all();
+
+        return $this->watch->kept('specializations.spread', self::USAGE_KEPT, fn () => [
+            'departments' => $count('person.department_id')->map(fn ($rows) => $listed($rows, 'id'))->all(),
+            'ranks' => $count('teacher.academic_rank')->map(fn ($rows) => $listed($rows, 'key'))->all(),
+        ]);
     }
 
     /**
-     * @param  array<string, array{instructors:int, active:int, sections:int, lectures:int, graded:int}>  $usage
+     * @param  array<string, array<string, int>>  $usage
+     * @return array<string, int>
+     */
+    private static function figuresOf(Specialization $row, array $usage): array
+    {
+        return array_map(fn (array $figure) => (int) ($figure[$row->id] ?? 0), $usage);
+    }
+
+    /**
+     * @param  array<string, array<string, int>>  $usage
      * @return array<string, mixed>
      */
     private function toResource(Specialization $row, array $usage): array
     {
-        $counts = $usage[(string) $row->id]
-            ?? ['instructors' => 0, 'active' => 0, 'sections' => 0, 'lectures' => 0, 'graded' => 0];
-
         return [
             'id' => $row->id,
             'code' => $row->code,
             'name_ar' => $row->name_ar,
             'name_en' => $row->name_en,
             'is_active' => (bool) $row->is_active,
-            'created_at' => $row->created_at,
-            'updated_at' => $row->updated_at,
-            'instructors_count' => $counts['instructors'],
-            'active_instructors_count' => $counts['active'],
-            'sections_count' => $counts['sections'],
-            'lectures_count' => $counts['lectures'],
-            'graded_count' => $counts['graded'],
-        ];
+        ] + self::figuresOf($row, $usage);
     }
 }

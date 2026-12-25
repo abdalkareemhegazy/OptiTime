@@ -7,6 +7,11 @@ use App\Models\CoursePrerequisite;
 use App\Models\CourseSection;
 use App\Models\CourseSectionInstructor;
 use App\Models\ScheduleSession;
+use App\Models\Semester;
+use App\Models\StudyPlanCourse;
+use App\Support\Scheduling\Seats;
+use Closure;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Support\Facades\DB;
 
@@ -32,48 +37,62 @@ final class CourseStructureService
     /**
      * Lectures hanging off each assignment, and how many are beyond reach.
      *
-     * @param  list<string>|null  $assignmentIds  null for every assignment
+     * @param  list<string>  $assignmentIds
      * @return array<string, array{sessions: int, published: int, graded: int}>
      */
-    public function assignmentUsage(?array $assignmentIds = null): array
+    public function assignmentUsage(array $assignmentIds): array
     {
         if ($assignmentIds === []) {
             return [];
         }
+        $which = fn (Builder $lectures) => $lectures->whereIn('lecture.section_instructor_id', $assignmentIds);
 
-        $usage = [];
+        return $this->usage($which, Seats::graded(Seats::join($this->lectures($which))));
+    }
 
-        $sessions = DB::table('schedule_sessions as ss')
-            ->join('semester_schedule_plans as p', 'p.id', '=', 'ss.schedule_plan_id')
-            ->when($assignmentIds !== null, fn ($query) => $query->whereIn('ss.section_instructor_id', $assignmentIds))
-            ->groupBy('ss.section_instructor_id')
-            ->select('ss.section_instructor_id as assignment_id')
-            ->selectRaw('COUNT(*) as total')
-            ->selectRaw("SUM(CASE WHEN p.status = 'published' THEN 1 ELSE 0 END) as published")
-            ->get();
-        foreach ($sessions as $row) {
-            $usage[(string) $row->assignment_id] = [
-                'sessions' => (int) $row->total,
-                'published' => (int) $row->published,
-                'graded' => 0,
-            ];
-        }
+    /**
+     * The same, for every assignment of a term. Its graded seats are counted
+     * from the term's complete grades out: 0.06 s on a term of two versions,
+     * where from its lectures out took 0.7.
+     *
+     * @return array<string, array{sessions: int, published: int, graded: int}>
+     */
+    public function termUsage(?string $semesterId): array
+    {
+        return $this->usage(
+            fn (Builder $lectures) => $lectures->where('version.semester_id', $semesterId),
+            Seats::gradedFrom(DB::table('final_grades as grade')->where('grade.semester_id', $semesterId))
+                ->groupBy('lecture.section_instructor_id')->select('lecture.section_instructor_id as assignment_id'),
+        );
+    }
 
-        $graded = DB::table('schedule_session_students as sss')
-            ->join('schedule_sessions as ss', 'ss.id', '=', 'sss.schedule_session_id')
-            ->whereNotNull('sss.grade_entered_at')
-            ->when($assignmentIds !== null, fn ($query) => $query->whereIn('ss.section_instructor_id', $assignmentIds))
-            ->groupBy('ss.section_instructor_id')
-            ->select('ss.section_instructor_id as assignment_id')
-            ->selectRaw('COUNT(*) as graded')
-            ->get();
-        foreach ($graded as $row) {
-            $key = (string) $row->assignment_id;
-            $usage[$key] ??= self::EMPTY_USAGE;
-            $usage[$key]['graded'] = (int) $row->graded;
-        }
+    /**
+     * @param  Closure(Builder): Builder  $which  the lectures counted
+     * @param  Builder  $graded  their graded seats, by `assignment_id`
+     * @return array<string, array{sessions: int, published: int, graded: int}>
+     */
+    private function usage(Closure $which, Builder $graded): array
+    {
+        $graded = $graded->selectRaw('count(*) as total')->pluck('total', 'assignment_id');
 
-        return $usage;
+        return $this->lectures($which)
+            ->selectRaw('count(*) as sessions')
+            // Published at some time, in force or archived since (Phase 6, step 5).
+            ->selectRaw("sum(case when version.status in ('published', 'archived') then 1 else 0 end) as published")
+            ->get()->keyBy('assignment_id')
+            ->map(fn (object $row) => ['sessions' => (int) $row->sessions, 'published' => (int) $row->published, 'graded' => (int) ($graded[$row->assignment_id] ?? 0)])
+            ->all();
+    }
+
+    /**
+     * The lectures `$which` narrows, with their version, by assignment.
+     *
+     * @param  Closure(Builder): Builder  $which
+     */
+    private function lectures(Closure $which): Builder
+    {
+        return $which(DB::table('schedule_sessions as lecture')->join('semester_schedule_plans as version', 'version.id', '=', 'lecture.schedule_plan_id'))
+            ->groupBy('lecture.section_instructor_id')->select('lecture.section_instructor_id as assignment_id');
     }
 
     /**
@@ -109,12 +128,17 @@ final class CourseStructureService
      * the list are removed; those with an id are updated; the rest are created.
      * Every check runs before anything is deleted, so a refusal changes nothing.
      *
+     * Sections belong to a term (Phase 6, step 4): only the term's are
+     * touched, and new ones are made in it.
+     *
      * @param  list<array{id?: string|null, section_name: string, section_type: string, capacity: int, instructor_ids: list<string>}>  $sections
+     * @param  string|null  $semesterId  the term; the current one when not given
      * @return int lectures removed from draft timetables
      */
-    public function syncSections(Course $course, array $sections): int
+    public function syncSections(Course $course, array $sections, ?string $semesterId = null): int
     {
-        $existing = $course->sections()->with('sectionInstructors')->get()->keyBy(fn ($section) => (string) $section->id);
+        $semesterId ??= Semester::query()->where('is_active', true)->value('id');
+        $existing = $course->sections()->inTerm($semesterId)->with('sectionInstructors')->get()->keyBy(fn ($section) => (string) $section->id);
         $keptIds = array_values(array_filter(array_map(
             fn ($section) => isset($section['id']) && $section['id'] !== '' ? (string) $section['id'] : null,
             $sections,
@@ -215,40 +239,12 @@ final class CourseStructureService
                 $section = $existing[$id];
                 $section->update($fields);
             } else {
-                $section = CourseSection::query()->create($fields + ['course_id' => $course->id]);
+                $section = CourseSection::query()->create($fields + ['course_id' => $course->id]
+                    + (['semester_id' => $semesterId]));
             }
 
             $this->applyInstructors($section, $row['instructor_ids'] ?? []);
         }
-
-        return $removed;
-    }
-
-    /**
-     * Sets one section's teachers by difference, used by the section endpoints.
-     *
-     * @param  list<string>  $instructorIds
-     * @return int lectures removed from draft timetables
-     */
-    public function syncInstructors(CourseSection $section, array $instructorIds): int
-    {
-        $wanted = array_values(array_unique(array_map('strval', $instructorIds)));
-        $leaving = CourseSectionInstructor::query()
-            ->where('section_id', $section->id)
-            ->whereNotIn('instructor_id', $wanted === [] ? [''] : $wanted)
-            ->get();
-
-        $usage = $this->assignmentUsage($leaving->pluck('id')->map(fn ($id) => (string) $id)->all());
-        foreach ($leaving as $assignment) {
-            $this->refuseIfProtected($usage[(string) $assignment->id] ?? self::EMPTY_USAGE, $section, $assignment);
-        }
-
-        $removed = 0;
-        foreach ($usage as $counts) {
-            $removed += $counts['sessions'];
-        }
-
-        $this->applyInstructors($section, $wanted);
 
         return $removed;
     }
@@ -292,17 +288,19 @@ final class CourseStructureService
     {
         $usage = $this->sectionUsage($course->sections()->pluck('id')->map(fn ($id) => (string) $id)->all());
         $requiredBy = (int) CoursePrerequisite::query()->where('prerequisite_course_id', $course->id)->count();
+        $inPlans = (int) StudyPlanCourse::query()->where('course_id', $course->id)->distinct()->count('study_plan_id');
 
-        if ($usage['published'] === 0 && $usage['graded'] === 0 && $requiredBy === 0) {
+        if ($usage['published'] === 0 && $usage['graded'] === 0 && $requiredBy === 0 && $inPlans === 0) {
             return null;
         }
 
         return [
-            'message' => 'This course still has published lectures, marks, or courses that require it.',
+            'message' => 'This course still has published lectures, marks, courses that require it, or study plans that list it.',
             'code' => 'has_dependents',
             'published_sessions_count' => $usage['published'],
             'graded_count' => $usage['graded'],
             'required_by_count' => $requiredBy,
+            'study_plans_count' => $inPlans,
             'draft_sessions_count' => $usage['sessions'] - $usage['published'],
         ];
     }
@@ -329,42 +327,6 @@ final class CourseStructureService
         ];
     }
 
-    /**
-     * Whether the proposed prerequisites would lead back to the course itself,
-     * which would leave every course on the loop impossible to take.
-     *
-     * @param  list<string>  $prerequisiteIds
-     */
-    public function wouldCreateCycle(string $courseId, array $prerequisiteIds): bool
-    {
-        $edges = [];
-        foreach (DB::table('course_prerequisites')->get(['course_id', 'prerequisite_course_id']) as $row) {
-            $from = (string) $row->course_id;
-            if ($from === $courseId) {
-                continue; // replaced by the proposal
-            }
-            $edges[$from][] = (string) $row->prerequisite_course_id;
-        }
-
-        $stack = array_values(array_unique(array_map('strval', $prerequisiteIds)));
-        $seen = [];
-        while ($stack !== []) {
-            $node = array_pop($stack);
-            if ($node === $courseId) {
-                return true;
-            }
-            if (isset($seen[$node])) {
-                continue;
-            }
-            $seen[$node] = true;
-            foreach ($edges[$node] ?? [] as $next) {
-                $stack[] = $next;
-            }
-        }
-
-        return false;
-    }
-
     /** Assignments are added and removed individually; the ones kept are never touched. */
     private function applyInstructors(CourseSection $section, array $instructorIds): void
     {
@@ -376,6 +338,10 @@ final class CourseStructureService
                 $assignment->delete();
             }
         }
+
+        // The primary teacher gone, one of those staying carries the lectures;
+        // a teacher added after them joins as a co-instructor.
+        CourseSectionInstructor::ensurePrimary((string) $section->id);
 
         $have = $current->pluck('instructor_id')->map(fn ($id) => (string) $id)->all();
         foreach ($wanted as $instructorId) {

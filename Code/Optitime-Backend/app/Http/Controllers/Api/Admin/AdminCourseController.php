@@ -2,14 +2,22 @@
 
 namespace App\Http\Controllers\Api\Admin;
 
+use App\Exceptions\BusinessRuleException;
 use App\Http\Controllers\Controller;
 use App\Models\Course;
 use App\Models\CourseConstraint;
-use App\Models\CoursePrerequisite;
+use App\Models\CourseOffering;
 use App\Models\CourseSection;
+use App\Models\Semester;
 use App\Services\AuditLogger;
 use App\Services\CourseStructureService;
+use App\Services\Curriculum\CourseCatalogue;
+use App\Services\Curriculum\CourseEquivalencies;
+use App\Services\Curriculum\CourseRegister;
+use App\Services\Curriculum\CourseRequirements;
+use App\Services\Exams\AssessmentComponents;
 use App\Services\SectionMeetingPlanner;
+use App\Support\Access\Reach;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -20,12 +28,16 @@ use Illuminate\Validation\ValidationException;
  * Courses, saved whole: the course, who may take it, and its sections with their
  * teachers, in one request and one transaction. The page used to send a chain
  * of separate requests, so a failure halfway left a half-saved course.
+ *
+ * A course also carries what it is (Phase 4, step 2): the credit hours a
+ * student earns, apart from the weekly hours it is taught; its category, which
+ * decides the kinds of section it may have; the year it is meant for; its
+ * descriptions; whether it is letter-graded or pass/fail; whether it may be
+ * repeated; and whether it is still in use. An archived course keeps its
+ * history and cannot be offered.
  */
 class AdminCourseController extends Controller
 {
-    /** A course meeting more than this many hours a week is a typing slip. */
-    private const MAX_HOURS = 30;
-
     /** Matches faculties.studying_level and the students' year levels. */
     private const MAX_YEAR_LEVEL = 10;
 
@@ -34,34 +46,47 @@ class AdminCourseController extends Controller
 
     private const MAX_SECTIONS = 40;
 
-    public function __construct(private CourseStructureService $structure) {}
+    public function __construct(
+        private CourseStructureService $structure,
+        private CourseCatalogue $catalogue,
+        private CourseRequirements $requirements,
+        private CourseEquivalencies $equivalencies,
+    ) {}
 
-    public function index(): JsonResponse
+    public function index(Request $request): JsonResponse
     {
-        $context = $this->usageContext();
-
-        return response()->json(
-            $this->courseQuery()->orderBy('created_at')->get()
-                ->map(fn (Course $course) => $this->toResource($course, $context))
-                ->values()
-                ->all()
-        );
+        // A dean or head sees their own faculty's or department's courses.
+        return response()->json($this->catalogue->whole(Reach::departmentIds($request->user(), 'courses.view'), $this->term($request)));
     }
 
-    public function show(string $id): JsonResponse
+    /** All the courses page shows, in one answer, for the running term. */
+    public function register(Request $request, CourseRegister $register): JsonResponse
     {
-        return response()->json($this->toResource($this->courseQuery()->findOrFail($id), $this->usageContext()));
+        return response()->json($register->read($request->user(), Semester::query()->where('is_active', true)->first()));
+    }
+
+    public function show(Request $request, string $id): JsonResponse
+    {
+        $course = Course::query()->findOrFail($id);
+        Reach::assertCovers($request->user(), 'courses.view', (string) $course->department_id);
+
+        return response()->json($this->catalogue->one($id, $this->term($request)));
     }
 
     public function store(Request $request): JsonResponse
     {
         $data = $this->validateCourse($request, null);
+        Reach::assertCovers($request->user(), 'courses.create', isset($data['department_id']) ? (string) $data['department_id'] : null);
 
         $course = DB::transaction(function () use ($data, $request) {
-            $course = Course::query()->create($this->coreFields($data) + ['has_lab_component' => false]);
+            $core = $this->coreFields($data);
+            // Older clients and imports send weekly hours only: the credit starts equal.
+            $core['credit_hours'] ??= $core['required_hours'] ?? null;
+            $core['category'] ??= $this->categoryOf(array_column($data['sections'] ?? [], 'section_type'));
+            $course = Course::query()->create($core + ['has_lab_component' => false]);
             $this->syncExtras($course, $data);
             if (array_key_exists('sections', $data)) {
-                $this->structure->syncSections($course, $data['sections']);
+                $this->structure->syncSections($course, $data['sections'], $this->term($request));
             }
             $this->deriveLabFlag($course);
 
@@ -73,38 +98,129 @@ class AdminCourseController extends Controller
             return $course;
         });
 
-        return response()->json($this->toResource($this->courseQuery()->findOrFail($course->id), $this->usageContext()), 201);
+        return response()->json($this->catalogue->one($course->id, $this->term($request)), 201);
     }
 
     public function update(Request $request, string $id): JsonResponse
     {
-        $course = $this->courseQuery()->findOrFail($id);
+        $term = $this->term($request);
+        $course = Course::query()->with(['sections' => fn ($sections) => $sections->inTerm($term)])->findOrFail($id);
+        Reach::assertCovers($request->user(), 'courses.update', (string) $course->department_id);
         $data = $this->validateCourse($request, $course);
+        if (isset($data['department_id']) && (string) $data['department_id'] !== (string) $course->department_id) {
+            Reach::assertCovers($request->user(), 'courses.update', (string) $data['department_id']);
+        }
 
-        $removed = DB::transaction(function () use ($course, $data, $request) {
+        $modeBefore = (string) $course->grading_mode;
+        $removed = DB::transaction(function () use ($course, $data, $request, $term) {
             $core = $this->coreFields($data);
             if ($core !== []) {
                 $course->update($core);
             }
+            $requirementsBefore = isset($data['_requirements']) ? $this->requirements->summary($course) : null;
+            $equivalenciesBefore = isset($data['_equivalencies']) ? $this->equivalencies->summary((string) $course->id) : null;
             $this->syncExtras($course, $data);
+            if ($equivalenciesBefore !== null) {
+                $equivalenciesAfter = $this->equivalencies->summary((string) $course->id);
+                if ($equivalenciesAfter !== $equivalenciesBefore) {
+                    AuditLogger::record(
+                        action: 'courses.equivalencies',
+                        user: $request->user(),
+                        entity: Course::class,
+                        entityId: (string) $course->id,
+                        payload: ['code' => (string) $course->code],
+                        request: $request,
+                        before: ['equivalencies' => $equivalenciesBefore],
+                        after: ['equivalencies' => $equivalenciesAfter],
+                    );
+                }
+            }
+            // Requirements changed from the course panel are recorded as on their own screen.
+            if ($requirementsBefore !== null) {
+                $requirementsAfter = $this->requirements->summary($course);
+                if ($requirementsAfter !== $requirementsBefore) {
+                    AuditLogger::record(
+                        action: 'courses.requirements',
+                        user: $request->user(),
+                        entity: Course::class,
+                        entityId: (string) $course->id,
+                        payload: ['code' => (string) $course->code],
+                        request: $request,
+                        before: $requirementsBefore,
+                        after: $requirementsAfter,
+                    );
+                }
+            }
             $removed = array_key_exists('sections', $data)
-                ? $this->structure->syncSections($course, $data['sections'])
+                ? $this->structure->syncSections($course, $data['sections'], $term)
                 : 0;
             $this->deriveLabFlag($course);
 
             AuditLogger::log($request->user(), 'courses.update', Course::class, $course->id, [
-                'fields' => array_keys($data),
+                'fields' => array_values(array_diff(array_keys($data), ['_requirements', '_equivalencies'])),
                 'removed_draft_sessions' => $removed,
             ], $request);
 
             return $removed;
         });
 
-        $resource = $this->toResource($this->courseQuery()->findOrFail($course->id), $this->usageContext());
-        // Lectures that went with a removed teacher or section, from draft timetables only.
-        $resource['removed_draft_sessions'] = $removed;
+        // Letters or P/NP: the grades still open are given again in the new mode.
+        if (isset($data['grading_mode']) && $data['grading_mode'] !== $modeBefore) {
+            app(AssessmentComponents::class)->relabelCourse((string) $course->id);
+        }
 
-        return response()->json($resource);
+        // Lectures that went with a removed teacher or section, from draft timetables only.
+        return response()->json($this->catalogue->one($id, $term) + ['removed_draft_sessions' => $removed]);
+    }
+
+    /**
+     * Puts a course out of use: it keeps its sections, lectures, marks and
+     * place in other courses' prerequisites, and can no longer be offered.
+     *
+     * Refused while it is offered in a term that is not closed, since that
+     * term's timetable and marks still count on it.
+     */
+    public function archive(Request $request, string $id): JsonResponse
+    {
+        $course = Course::query()->findOrFail($id);
+        Reach::assertCovers($request->user(), 'courses.update', (string) $course->department_id);
+
+        $open = CourseOffering::query()
+            ->where('course_id', $course->id)
+            ->where('is_active', true)
+            ->whereHas('semester', fn ($q) => $q->where('status', '!=', 'closed'))
+            ->with('semester')
+            ->get();
+        if ($open->isNotEmpty()) {
+            throw BusinessRuleException::of('CUR_COURSE_OFFERED', 409, details: [
+                'semesters' => $open->map(fn (CourseOffering $o) => [
+                    'id' => (string) $o->semester_id,
+                    'name_ar' => (string) $o->semester?->name_ar,
+                    'name_en' => (string) $o->semester?->name_en,
+                ])->values()->all(),
+            ]);
+        }
+
+        if ($course->is_active) {
+            $course->forceFill(['is_active' => false])->save();
+            AuditLogger::log($request->user(), 'courses.archive', Course::class, $course->id, ['code' => $course->code], $request);
+        }
+
+        return response()->json($this->catalogue->one($id, $this->term($request)));
+    }
+
+    /** Back in use, to be offered again. */
+    public function restore(Request $request, string $id): JsonResponse
+    {
+        $course = Course::query()->findOrFail($id);
+        Reach::assertCovers($request->user(), 'courses.update', (string) $course->department_id);
+
+        if (! $course->is_active) {
+            $course->forceFill(['is_active' => true])->save();
+            AuditLogger::log($request->user(), 'courses.restore', Course::class, $course->id, ['code' => $course->code], $request);
+        }
+
+        return response()->json($this->catalogue->one($id, $this->term($request)));
     }
 
     /**
@@ -115,6 +231,7 @@ class AdminCourseController extends Controller
     public function destroy(Request $request, string $id): JsonResponse
     {
         $course = Course::query()->findOrFail($id);
+        Reach::assertCovers($request->user(), 'courses.delete', (string) $course->department_id);
 
         // Shared with the section and coordinator endpoints, so every way in refuses alike.
         $refusal = $this->structure->courseDeletionRefusal($course);
@@ -157,16 +274,28 @@ class AdminCourseController extends Controller
                     ->ignore($course?->id)],
             'name_ar' => [$required, 'string', 'max:190'],
             'name_en' => [$required, 'string', 'max:190'],
-            'required_hours' => [$required, 'integer', 'min:1', 'max:'.self::MAX_HOURS],
+            'required_hours' => [$required, 'integer', 'min:1', 'max:'.Course::MAX_HOURS],
+            // What a student earns for it; 0 for a course that earns none.
+            'credit_hours' => ['sometimes', 'integer', 'min:0', 'max:'.Course::MAX_CREDIT_HOURS],
+            'category' => ['sometimes', Rule::in(Course::CATEGORIES)],
+            'level' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:'.Course::MAX_LEVEL],
+            'description_ar' => ['sometimes', 'nullable', 'string', 'max:5000'],
+            'description_en' => ['sometimes', 'nullable', 'string', 'max:5000'],
+            'grading_mode' => ['sometimes', Rule::in(Course::GRADING_MODES)],
+            'is_repeatable' => ['sometimes', 'boolean'],
             // Zero is refused: the generator turns it into one lecture anyway.
-            'room_consumed_hours' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:'.self::MAX_HOURS],
-            'lab_consumed_hours' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:'.self::MAX_HOURS],
+            'room_consumed_hours' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:'.Course::MAX_HOURS],
+            'lab_consumed_hours' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:'.Course::MAX_HOURS],
             // Accepted for older clients, but derived from the sections below.
             'has_lab_component' => ['sometimes', 'boolean'],
             'min_student_year_level' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:'.self::MAX_YEAR_LEVEL],
             'max_student_year_level' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:'.self::MAX_YEAR_LEVEL],
-            'prerequisite_course_ids' => ['sometimes', 'nullable', 'array'],
-            'prerequisite_course_ids.*' => ['uuid', 'distinct', 'exists:courses,id'],
+            // Requirements in groups (all groups needed, any one course of a
+            // group): checked in CourseRequirements.
+            'prerequisites' => ['sometimes', 'nullable', 'array'],
+            'corequisites' => ['sometimes', 'nullable', 'array'],
+            // Equivalent courses, each with how it counts: CourseEquivalencies.
+            'equivalencies' => ['sometimes', 'nullable', 'array'],
             'sections' => ['sometimes', 'array', 'max:'.self::MAX_SECTIONS],
             'sections.*.id' => ['nullable', 'uuid'],
             'sections.*.section_name' => ['required', 'string', 'max:120'],
@@ -190,12 +319,30 @@ class AdminCourseController extends Controller
             $errors['max_student_year_level'][] = 'The highest year cannot be below the lowest year.';
         }
 
-        if (array_key_exists('prerequisite_course_ids', $data) && $course !== null) {
-            $ids = array_values(array_unique($data['prerequisite_course_ids'] ?? []));
-            if (in_array((string) $course->id, $ids, true)) {
-                $errors['prerequisite_course_ids'][] = 'A course cannot require itself.';
-            } elseif ($this->structure->wouldCreateCycle((string) $course->id, $ids)) {
-                $errors['prerequisite_course_ids'][] = 'These prerequisites form a loop, so no student could ever take the course.';
+        // Equivalencies saved with the course: a course cannot be both required and equivalent.
+        $pendingEquivalents = array_key_exists('equivalencies', $data)
+            ? collect($data['equivalencies'] ?? [])->map(fn ($item) => is_array($item) ? (string) ($item['course_id'] ?? '') : '')->filter()->values()->all()
+            : null;
+        if ($errors === [] && (array_key_exists('prerequisites', $data) || array_key_exists('corequisites', $data))) {
+            $data['_requirements'] = $this->requirements->resolve($course, array_intersect_key($data, array_flip(['prerequisites', 'corequisites'])), $pendingEquivalents);
+        }
+        if ($errors === [] && array_key_exists('equivalencies', $data)) {
+            $requirementIds = isset($data['_requirements'])
+                ? collect($data['_requirements'])->flatten(2)->pluck('course_id')->map(fn ($id) => (string) $id)->all()
+                : null;
+            $data['_equivalencies'] = $this->equivalencies->resolve($course, $data['equivalencies'] ?? [], $request->user(), $requirementIds);
+        }
+
+        // A theoretical course has classroom sections, a practical one lab
+        // sections, a mixed one either. A category given has to fit; one not
+        // given follows the sections (a section of the other kind makes the
+        // course mixed, in CourseSection).
+        if (array_key_exists('category', $data)) {
+            $types = array_key_exists('sections', $data)
+                ? array_column($data['sections'], 'section_type')
+                : ($course ? $course->sections->pluck('section_type')->all() : []);
+            if (array_diff(array_unique($types), Course::sectionTypesFor((string) $data['category'])) !== []) {
+                $errors['category'][] = 'The category does not fit the sections: a theoretical course has classroom sections only, a practical one lab sections only.';
             }
         }
 
@@ -229,9 +376,18 @@ class AdminCourseController extends Controller
     private function coreFields(array $data): array
     {
         $fields = [];
-        foreach (['department_id', 'code', 'name_ar', 'name_en', 'required_hours', 'room_consumed_hours', 'lab_consumed_hours'] as $key) {
+        foreach ([
+            'department_id', 'code', 'name_ar', 'name_en', 'required_hours', 'room_consumed_hours', 'lab_consumed_hours',
+            'credit_hours', 'category', 'level', 'description_ar', 'description_en', 'grading_mode', 'is_repeatable',
+        ] as $key) {
             if (array_key_exists($key, $data)) {
                 $fields[$key] = is_string($data[$key]) ? trim($data[$key]) : $data[$key];
+            }
+        }
+        // An emptied description is no description.
+        foreach (['description_ar', 'description_en'] as $key) {
+            if (array_key_exists($key, $fields) && $fields[$key] === '') {
+                $fields[$key] = null;
             }
         }
 
@@ -255,15 +411,27 @@ class AdminCourseController extends Controller
             ]);
         }
 
-        if (array_key_exists('prerequisite_course_ids', $data)) {
-            CoursePrerequisite::query()->where('course_id', $course->id)->delete();
-            foreach (array_values(array_unique($data['prerequisite_course_ids'] ?? [])) as $prerequisiteId) {
-                CoursePrerequisite::query()->create([
-                    'course_id' => $course->id,
-                    'prerequisite_course_id' => $prerequisiteId,
-                ]);
-            }
+        if (isset($data['_requirements'])) {
+            [$prerequisites, $corequisites] = $data['_requirements'];
+            $this->requirements->sync($course, $prerequisites, $corequisites);
         }
+        if (isset($data['_equivalencies'])) {
+            $this->equivalencies->sync($course, $data['_equivalencies']);
+        }
+    }
+
+    /**
+     * The category the section types make, for a course that did not say:
+     * classroom and lab → mixed, lab only → practical, else theoretical.
+     *
+     * @param  list<string>  $types
+     */
+    private function categoryOf(array $types): string
+    {
+        $lab = in_array('lab', $types, true);
+        $room = array_diff($types, ['lab']) !== [];
+
+        return $lab ? ($room ? 'mixed' : 'practical') : 'theoretical';
     }
 
     /** The generator reads lab needs from the sections, so the flag follows them. */
@@ -274,126 +442,17 @@ class AdminCourseController extends Controller
         ])->saveQuietly();
     }
 
-    private function courseQuery()
-    {
-        return Course::query()->with(['sections.sectionInstructors', 'courseConstraint', 'coursePrerequisites']);
-    }
-
     /**
-     * Figures shared by every row, read once per request.
-     *
-     * @return array{usage: array<string, array{sessions: int, published: int, graded: int}>, students: array<string, int>, required_by: array<string, int>}
+     * The term whose sections a request is about (Phase 6, step 4): the one
+     * asked for, else the current one.
      */
-    private function usageContext(): array
+    private function term(Request $request): ?string
     {
-        $students = [];
-        $rows = DB::table('schedule_session_students as sss')
-            ->join('schedule_sessions as ss', 'ss.id', '=', 'sss.schedule_session_id')
-            ->join('course_offerings as co', 'co.id', '=', 'ss.course_offering_id')
-            ->groupBy('co.course_id')
-            ->select('co.course_id')
-            ->selectRaw('COUNT(DISTINCT sss.student_id) as total')
-            ->get();
-        foreach ($rows as $row) {
-            $students[(string) $row->course_id] = (int) $row->total;
+        $asked = $request->input('semester_id', $request->query('semester_id'));
+        if (is_string($asked) && $asked !== '' && Semester::query()->whereKey($asked)->exists()) {
+            return $asked;
         }
 
-        $requiredBy = [];
-        $rows = DB::table('course_prerequisites')
-            ->groupBy('prerequisite_course_id')
-            ->select('prerequisite_course_id')
-            ->selectRaw('COUNT(*) as total')
-            ->get();
-        foreach ($rows as $row) {
-            $requiredBy[(string) $row->prerequisite_course_id] = (int) $row->total;
-        }
-
-        return [
-            'usage' => $this->structure->assignmentUsage(null),
-            'students' => $students,
-            'required_by' => $requiredBy,
-        ];
-    }
-
-    /** Lectures one teacher gives a section each week, exactly as the generator counts them. */
-    private function unitsFor(Course $course, CourseSection $section): int
-    {
-        $raw = $section->section_type === 'lab'
-            ? ($course->lab_consumed_hours ?? $course->required_hours)
-            : ($course->room_consumed_hours ?? $course->required_hours);
-
-        return max(1, (int) $raw);
-    }
-
-    /**
-     * @param  array{usage: array<string, array{sessions: int, published: int, graded: int}>, students: array<string, int>, required_by: array<string, int>}  $context
-     * @return array<string, mixed>
-     */
-    private function toResource(Course $course, array $context): array
-    {
-        $sections = $course->sections->sortBy('created_at')->values()->map(function (CourseSection $section) use ($course, $context) {
-            $units = $this->unitsFor($course, $section);
-            $assignments = $section->sectionInstructors->map(function ($assignment) use ($context) {
-                $usage = $context['usage'][(string) $assignment->id] ?? ['sessions' => 0, 'published' => 0, 'graded' => 0];
-
-                return [
-                    'id' => $assignment->id,
-                    'instructor_id' => $assignment->instructor_id,
-                    'sessions_count' => $usage['sessions'],
-                    'published_sessions_count' => $usage['published'],
-                    'graded_count' => $usage['graded'],
-                ];
-            })->values();
-
-            return [
-                'id' => $section->id,
-                'course_id' => $section->course_id,
-                'section_name' => $section->section_name,
-                'meetings_per_week' => $section->meetings_per_week !== null ? (int) $section->meetings_per_week : null,
-                'meeting_minutes' => $section->meeting_minutes !== null ? (int) $section->meeting_minutes : null,
-                'section_type' => $section->section_type,
-                'capacity' => (int) $section->capacity,
-                // Kept in this shape for the screens that read section teachers.
-                'instructors' => $assignments->map(fn ($assignment) => ['id' => $assignment['instructor_id']])->all(),
-                'assignments' => $assignments->all(),
-                // Every teacher of a section is given the full weekly hours.
-                'units_per_instructor' => $units,
-                'weekly_sessions' => $units * $assignments->count(),
-                'sessions_count' => $assignments->sum('sessions_count'),
-                'published_sessions_count' => $assignments->sum('published_sessions_count'),
-                'graded_count' => $assignments->sum('graded_count'),
-            ];
-        });
-
-        $constraint = $course->courseConstraint;
-
-        return [
-            'id' => $course->id,
-            'department_id' => $course->department_id,
-            'code' => $course->code,
-            'name_ar' => $course->name_ar,
-            'name_en' => $course->name_en,
-            'required_hours' => (int) $course->required_hours,
-            'room_consumed_hours' => $course->room_consumed_hours !== null ? (int) $course->room_consumed_hours : null,
-            'lab_consumed_hours' => $course->lab_consumed_hours !== null ? (int) $course->lab_consumed_hours : null,
-            'has_lab_component' => (bool) $course->has_lab_component,
-            'created_at' => $course->created_at,
-            'updated_at' => $course->updated_at,
-            'course_constraint' => $constraint ? [
-                'min_student_year_level' => $constraint->min_student_year_level !== null ? (int) $constraint->min_student_year_level : null,
-                'max_student_year_level' => $constraint->max_student_year_level !== null ? (int) $constraint->max_student_year_level : null,
-            ] : null,
-            'course_prerequisites' => $course->coursePrerequisites
-                ->map(fn ($row) => ['prerequisite_course_id' => $row->prerequisite_course_id])
-                ->values()
-                ->all(),
-            'sections' => $sections->all(),
-            'weekly_sessions' => $sections->sum('weekly_sessions'),
-            'sessions_count' => $sections->sum('sessions_count'),
-            'published_sessions_count' => $sections->sum('published_sessions_count'),
-            'graded_count' => $sections->sum('graded_count'),
-            'students_count' => $context['students'][(string) $course->id] ?? 0,
-            'required_by_count' => $context['required_by'][(string) $course->id] ?? 0,
-        ];
+        return Semester::query()->where('is_active', true)->value('id');
     }
 }

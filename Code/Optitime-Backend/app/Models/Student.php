@@ -4,7 +4,6 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Student extends Model
 {
@@ -15,12 +14,38 @@ class Student extends Model
     protected $keyType = 'string';
 
     protected $fillable = [
-        'user_id', 'university_number', 'completed_hours', 'year_level', 'study_status',
+        'user_id', 'program_id', 'university_number', 'completed_hours', 'year_level', 'study_status',
+        // The student's own record (App\Support\Students\StudentDetails). The
+        // identity document is written by StudentDetails::fill only, with its hash.
+        'gender', 'date_of_birth', 'place_of_birth', 'nationality', 'residency',
+        'address_country', 'address_city', 'address_line',
+        'guardian_name', 'guardian_relation', 'guardian_phone',
+        'certificate_type', 'certificate_year', 'certificate_score', 'certificate_score_max',
+        'certificate_country', 'certificate_institution',
     ];
 
     protected $casts = [
         'completed_hours' => 'integer',
         'year_level' => 'integer',
+        'date_of_birth' => 'date:Y-m-d',
+        'certificate_year' => 'integer',
+        'certificate_score' => 'decimal:2',
+        'certificate_score_max' => 'decimal:2',
+        'id_document_number' => 'encrypted',
+    ];
+
+    /**
+     * Personal data never leaves with the model by accident: the session
+     * payload and any other place that serialises a student get none of it.
+     * The students screen sends what it needs explicitly (StudentDetails::present).
+     */
+    protected $hidden = [
+        'gender', 'date_of_birth', 'place_of_birth', 'nationality', 'residency',
+        'id_document_type', 'id_document_number', 'id_document_hash',
+        'address_country', 'address_city', 'address_line',
+        'guardian_name', 'guardian_relation', 'guardian_phone',
+        'certificate_type', 'certificate_year', 'certificate_score', 'certificate_score_max',
+        'certificate_country', 'certificate_institution',
     ];
 
     protected static function booted(): void
@@ -54,9 +79,9 @@ class Student extends Model
         return $this->belongsTo(User::class, 'user_id');
     }
 
-    /** Roster rows: the sessions this student sits on, and their marks. */
-    public function sessionRows(): HasMany
+    /** The degree they are reading for, under their department. */
+    public function program(): BelongsTo
     {
-        return $this->hasMany(ScheduleSessionStudent::class, 'student_id', 'user_id');
+        return $this->belongsTo(Program::class);
     }
 }

@@ -10,7 +10,9 @@ use Illuminate\Database\Eloquent\Model;
 
 /**
  * Courses, as the courses screen creates them (AdminCourseController): a code
- * unique within its department, both names, hours, the year levels allowed
+ * unique within its department, both names, credit hours and weekly hours
+ * (one of them needed, the other starting equal), the category, the year it
+ * is suggested for, the grading mode, descriptions, the year levels allowed
  * to take it, and optionally a number of theory and lab sections to start
  * with. Sections of an existing course are left alone on update; they are
  * edited on the course screen, where their teachers and lectures are shown.
@@ -22,6 +24,27 @@ final class CourseImporter extends Importer
     public const MAX_YEAR_LEVEL = 10;
 
     public const MAX_SECTIONS = 20;
+
+    private const CATEGORY_ALIASES = [
+        'theory' => 'theoretical',
+        'نظري' => 'theoretical',
+        'practical' => 'practical',
+        'lab' => 'practical',
+        'عملي' => 'practical',
+        'both' => 'mixed',
+        'نظري وعملي' => 'mixed',
+        'مختلط' => 'mixed',
+    ];
+
+    private const GRADING_ALIASES = [
+        'letters' => 'letter',
+        'حرفي' => 'letter',
+        'حروف' => 'letter',
+        'pass/fail' => 'pass_fail',
+        'pass fail' => 'pass_fail',
+        'ناجح راسب' => 'pass_fail',
+        'نجاح رسوب' => 'pass_fail',
+    ];
 
     public function __construct(private readonly CourseStructureService $structure) {}
 
@@ -42,7 +65,10 @@ final class CourseImporter extends Importer
             'code' => ['required' => true, 'synonyms' => ['course code', 'رمز المقرر', 'الرمز', 'رمز المادة'], 'example' => 'CS101'],
             'name_ar' => ['required' => true, 'synonyms' => ['arabic name', 'name', 'اسم المقرر', 'الاسم', 'اسم المادة'], 'example' => 'مقدمة في البرمجة'],
             'name_en' => ['required' => true, 'synonyms' => ['english name', 'course name', 'الاسم بالانجليزية'], 'example' => 'Introduction to Programming'],
-            'required_hours' => ['required' => true, 'synonyms' => ['credit hours', 'credits', 'hours', 'الساعات', 'الساعات المعتمدة'], 'example' => '3'],
+            // What a student earns, and the weekly hours it is taught: one of
+            // the two is needed; the other starts equal to it.
+            'credit_hours' => ['synonyms' => ['credit hours', 'credits', 'الساعات المعتمدة'], 'example' => '3'],
+            'required_hours' => ['synonyms' => ['weekly hours', 'hours a week', 'hours', 'الساعات', 'الساعات الأسبوعية'], 'example' => '3'],
             'room_consumed_hours' => ['synonyms' => ['theory hours', 'lecture hours', 'ساعات النظري'], 'example' => '3'],
             'lab_consumed_hours' => ['synonyms' => ['lab hours', 'ساعات العملي'], 'example' => '2'],
             'min_student_year_level' => ['synonyms' => ['min year', 'from year', 'من السنة'], 'example' => '1'],
@@ -50,6 +76,11 @@ final class CourseImporter extends Importer
             'theory_sections' => ['synonyms' => ['sections', 'room sections', 'شعب النظري', 'عدد الشعب'], 'example' => '2'],
             'lab_sections' => ['synonyms' => ['lab sections', 'شعب العملي'], 'example' => '1'],
             'section_capacity' => ['synonyms' => ['capacity', 'seats', 'السعة', 'سعة الشعبة'], 'example' => '40'],
+            'category' => ['synonyms' => ['course category', 'الفئة', 'نوع المقرر'], 'options' => Course::CATEGORIES, 'example' => 'mixed'],
+            'level' => ['synonyms' => ['year', 'suggested year', 'study year', 'السنة', 'السنة المقترحة', 'المستوى'], 'example' => '1'],
+            'grading_mode' => ['synonyms' => ['grading', 'pass fail', 'نمط التقييم', 'التقييم'], 'options' => Course::GRADING_MODES, 'example' => 'letter'],
+            'description_ar' => ['synonyms' => ['arabic description', 'الوصف', 'وصف المقرر'], 'example' => ''],
+            'description_en' => ['synonyms' => ['english description', 'description'], 'example' => ''],
         ];
     }
 
@@ -82,7 +113,19 @@ final class CourseImporter extends Importer
         $data['code'] = self::text($values['code'] ?? '', 50, true, $errors, 'code');
         $data['name_ar'] = self::text($values['name_ar'] ?? '', 190, true, $errors, 'name_ar');
         $data['name_en'] = self::text($values['name_en'] ?? '', 190, true, $errors, 'name_en');
-        $data['required_hours'] = self::integer($values['required_hours'] ?? '', 1, self::MAX_HOURS, true, $errors, 'required_hours');
+        $data['credit_hours'] = self::integer($values['credit_hours'] ?? '', 0, Course::MAX_CREDIT_HOURS, false, $errors, 'credit_hours');
+        $data['required_hours'] = self::integer($values['required_hours'] ?? '', 1, self::MAX_HOURS, false, $errors, 'required_hours');
+        if ($data['credit_hours'] === null && $data['required_hours'] === null && ! isset($errors['credit_hours']) && ! isset($errors['required_hours'])) {
+            $errors['credit_hours'] = 'required';
+        }
+        // The one not given starts equal to the other (weekly hours are at least 1).
+        $data['credit_hours'] ??= $data['required_hours'];
+        $data['required_hours'] ??= max(1, (int) $data['credit_hours']);
+        $data['category'] = self::option($values['category'] ?? '', Course::CATEGORIES, false, $errors, 'category', self::CATEGORY_ALIASES);
+        $data['level'] = self::integer($values['level'] ?? '', 1, Course::MAX_LEVEL, false, $errors, 'level');
+        $data['grading_mode'] = self::option($values['grading_mode'] ?? '', Course::GRADING_MODES, false, $errors, 'grading_mode', self::GRADING_ALIASES);
+        $data['description_ar'] = self::text($values['description_ar'] ?? '', 5000, false, $errors, 'description_ar');
+        $data['description_en'] = self::text($values['description_en'] ?? '', 5000, false, $errors, 'description_en');
         // Zero is refused: the generator turns it into one lecture anyway.
         $data['room_consumed_hours'] = self::integer($values['room_consumed_hours'] ?? '', 1, self::MAX_HOURS, false, $errors, 'room_consumed_hours');
         $data['lab_consumed_hours'] = self::integer($values['lab_consumed_hours'] ?? '', 1, self::MAX_HOURS, false, $errors, 'lab_consumed_hours');
@@ -98,6 +141,16 @@ final class CourseImporter extends Importer
         $data['section_capacity'] = self::integer($values['section_capacity'] ?? '', 1, 5000, false, $errors, 'section_capacity');
         if (($data['theory_sections'] ?? 0) + ($data['lab_sections'] ?? 0) > 0 && $data['section_capacity'] === null && ! isset($errors['section_capacity'])) {
             $errors['section_capacity'] = 'required';
+        }
+
+        // A category the row's own sections contradict: a theoretical course
+        // has no lab sections, a practical one no classroom sections.
+        if ($data['category'] !== null) {
+            $allowed = Course::sectionTypesFor($data['category']);
+            if (((int) ($data['lab_sections'] ?? 0) > 0 && ! in_array('lab', $allowed, true))
+                || ((int) ($data['theory_sections'] ?? 0) > 0 && ! in_array('room', $allowed, true))) {
+                $errors['category'] = 'category_sections';
+            }
         }
 
         // Unique within the department, which is what the course screen checks.
@@ -124,6 +177,13 @@ final class CourseImporter extends Importer
             'room_consumed_hours' => $data['room_consumed_hours'],
             'lab_consumed_hours' => $data['lab_consumed_hours'],
             'has_lab_component' => false,
+            'credit_hours' => $data['credit_hours'],
+            // Unsaid, it follows the sections the row asks for.
+            'category' => $data['category'] ?? $this->categoryFor($data),
+            'level' => $data['level'],
+            'grading_mode' => $data['grading_mode'] ?? 'letter',
+            'description_ar' => $data['description_ar'],
+            'description_en' => $data['description_en'],
         ]);
         $this->constraint($course, $data);
 
@@ -153,9 +213,31 @@ final class CourseImporter extends Importer
             'required_hours' => $data['required_hours'],
             'room_consumed_hours' => $data['room_consumed_hours'],
             'lab_consumed_hours' => $data['lab_consumed_hours'],
+            'credit_hours' => $data['credit_hours'],
+            'category' => $data['category'],
+            'level' => $data['level'],
+            'grading_mode' => $data['grading_mode'],
+            'description_ar' => $data['description_ar'],
+            'description_en' => $data['description_en'],
         ], fn ($v) => $v !== null));
+        // Never a category the course's own sections contradict.
+        if ($data['category'] !== null) {
+            $types = $record->sections()->pluck('section_type')->unique()->all();
+            if (array_diff($types, Course::sectionTypesFor($data['category'])) !== []) {
+                $record->category = $record->getOriginal('category');
+            }
+        }
         $record->save();
         $this->constraint($record, $data);
+    }
+
+    /** Classroom and lab sections → mixed, lab only → practical, else theoretical. */
+    private function categoryFor(array $data): string
+    {
+        $lab = (int) ($data['lab_sections'] ?? 0) > 0;
+        $room = (int) ($data['theory_sections'] ?? 0) > 0;
+
+        return $lab ? ($room ? 'mixed' : 'practical') : 'theoretical';
     }
 
     private function constraint(Course $course, array $data): void

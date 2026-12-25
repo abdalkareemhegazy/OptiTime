@@ -1,69 +1,71 @@
 import { apiJson } from '@/api/client'
+import { read } from '@/api/fresh'
 
-function toCount(value) {
-  return Number(value) || 0
-}
+const count = (value) => Number(value) || 0
 
 /**
- * One speciality row, in the shape the screens use.
+ * One speciality in the shape the screens use: its figures, the departments
+ * its teachers are in and their ranks, each with how many.
  *
- * The endpoint now also reports who stands on it — staff, the sections they
- * hold and the lectures placed for them — because deleting a speciality takes
- * every one of those with it.
- *
- * @param {Record<string, unknown>} apiRow
+ * @param {Record<string, any>} row
  */
-export function mapApiSpecialityToRow(apiRow) {
+function specialityOf(row) {
   return {
-    id: apiRow?.id,
-    code: apiRow?.code ?? '',
-    name_ar: apiRow?.name_ar ?? '',
-    name_en: apiRow?.name_en ?? '',
-    is_active: apiRow?.is_active !== false,
-    instructors_count: toCount(apiRow?.instructors_count),
-    active_instructors_count: toCount(apiRow?.active_instructors_count),
-    sections_count: toCount(apiRow?.sections_count),
-    lectures_count: toCount(apiRow?.lectures_count),
-    graded_count: toCount(apiRow?.graded_count),
+    id: row?.id,
+    code: row?.code ?? '',
+    name_ar: row?.name_ar ?? '',
+    name_en: row?.name_en ?? '',
+    is_active: row?.is_active !== false,
+    instructors_count: count(row?.instructors_count),
+    active_instructors_count: count(row?.active_instructors_count),
+    sections_count: count(row?.sections_count),
+    lectures_count: count(row?.lectures_count),
+    departments: (row?.departments ?? []).map((one) => ({
+      id: one.id ?? '',
+      count: count(one.count),
+    })),
+    ranks: (row?.ranks ?? []).map((one) => ({ key: one.key ?? '', count: count(one.count) })),
   }
 }
 
 /** The editor's draft as one request body. */
-export function toApiPayload(draft) {
-  return {
-    code: String(draft?.code ?? '').trim(),
-    name_ar: String(draft?.name_ar ?? '').trim(),
-    name_en: String(draft?.name_en ?? '').trim(),
-    is_active: Boolean(draft?.is_active),
-  }
-}
+const bodyOf = (draft) => ({
+  code: String(draft?.code ?? '').trim(),
+  name_ar: String(draft?.name_ar ?? '').trim(),
+  name_en: String(draft?.name_en ?? '').trim(),
+  is_active: Boolean(draft?.is_active),
+})
 
 export const specialitiesService = {
-  async getSpecialities() {
-    const { data } = await apiJson('/admin/specializations')
-    return (Array.isArray(data) ? data : []).map((row) => mapApiSpecialityToRow(row))
+  /** The specialities' page in one answer, with the colleges its departments are named by. */
+  async register(get = read) {
+    const data = await get('/admin/specializations/register')
+    return {
+      specialities: (data?.specializations ?? []).map(specialityOf),
+      faculties: data?.faculties ?? [],
+    }
   },
 
-  /** @returns {Promise<object>} the saved row, counts included */
-  async saveSpeciality(id, draft) {
+  /** @returns {Promise<object>} the saved one */
+  async save(id, draft) {
     const { data } = await apiJson(id ? `/admin/specializations/${id}` : '/admin/specializations', {
       method: id ? 'PUT' : 'POST',
-      json: toApiPayload(draft),
+      json: bodyOf(draft),
     })
-    return mapApiSpecialityToRow(data)
+    return specialityOf(data)
   },
 
   /**
-   * Deleting one that still carries staff needs somewhere for them to go; the
-   * server moves them and deletes it in one transaction.
+   * One that still has teachers needs somewhere for them to go; the server
+   * moves them and deletes it in one transaction.
    *
-   * @returns {Promise<number>} teaching staff moved
+   * @returns {Promise<number>} the teachers moved
    */
-  async deleteSpeciality(id, { moveTo = '' } = {}) {
+  async remove(id, moveTo = '') {
     const { data } = await apiJson(`/admin/specializations/${id}`, {
       method: 'DELETE',
       json: moveTo ? { move_to: moveTo } : {},
     })
-    return toCount(data?.moved_instructors)
+    return count(data?.moved_instructors)
   },
 }
