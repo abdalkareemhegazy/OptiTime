@@ -1,27 +1,62 @@
+import { compareCodes } from '@/lib/formats'
 import { computed, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useToast } from 'vue-toastification'
 import {
+  CATEGORIES,
   CODE_PATTERN,
+  MAX_CREDIT_HOURS,
+  MAX_DESCRIPTION,
   MAX_HOURS,
+  MAX_LEVEL,
   MAX_MEETING_MINUTES,
   MAX_MEETINGS,
   MAX_SECTION_CAPACITY,
   MAX_SECTIONS,
   MAX_YEAR_LEVEL,
   MIN_MEETING_MINUTES,
-  unitsFor,
-  wouldCreateLoop,
-} from '@/features/courses/lib/courseCatalog'
+  heldSections,
+  meetingsFor,
+  sectionTypesFor,
+} from '@/features/courses/lib/courseRules'
+import {
+  MAX_GROUPS,
+  MAX_PER_GROUP,
+  ROW_FIELD,
+  closesLoop,
+  copyGroups,
+  describeGroups,
+  flatIds,
+  requiredByOf,
+  requirementEdges,
+  sentenceOf,
+} from '@/features/courses/lib/requirements'
+import {
+  DIRECTIONS,
+  MAX_EQUIVALENCIES,
+  MAX_NOTES,
+  copyEquivalencies,
+  describeEquivalencies,
+  equivalentIds,
+} from '@/features/courses/lib/equivalencies'
+import { coursesService } from '@/features/courses/api/courses.service'
+import { stripOf } from '@/features/exams/lib/assessmentComponents'
 import {
   courseErrorKey,
   courseFieldErrors,
+  loopCourses,
   protectionFrom,
 } from '@/features/courses/lib/courseErrors'
 import { useCoursesStore } from '@/features/courses/model/stores/courses.store'
-import { useInstructorsStore } from '@/features/instructors/model/stores/instructors.store'
 
 const KEY = 'pages.coursesManagement.editor'
+
+/** The fields that hold a number, the course's and each section's. */
+const NUMBERS =
+  /^(credit_hours|required_hours|room_consumed_hours|lab_consumed_hours|level|min_student_year_level|max_student_year_level)$|\.(capacity|meetings_per_week|meeting_minutes)$/
+
+/** The letters a minimum grade may name; read once, then kept. */
+let lettersCache = null
 
 let keySeed = 0
 /** Client keys are never reused, so removing a section can never collide two others. */
@@ -50,22 +85,15 @@ function snapshot(draft) {
  * out; prerequisites that would close a loop cannot be chosen; and whatever a
  * save would remove from draft timetables is counted before it happens.
  */
-export function useCourseEditor({
-  courses,
-  faculties,
-  departmentIndex,
-  instructorIndex,
-  roomFit,
-  canUpdate,
-}) {
+export function useCourseEditor({ courses, faculties, departmentIndex, teacherIndex, canUpdate }) {
   const store = useCoursesStore()
-  const instructorsStore = useInstructorsStore()
   const { t, locale } = useI18n()
   const toast = useToast()
 
   const open = ref(false)
   const mode = ref('create')
   const view = ref(null)
+
   const draft = reactive({
     code: '',
     name_ar: '',
@@ -75,9 +103,18 @@ export function useCourseEditor({
     required_hours: 3,
     room_consumed_hours: '',
     lab_consumed_hours: '',
+    credit_hours: 3,
+    category: 'theoretical',
+    level: '',
+    description_ar: '',
+    description_en: '',
+    grading_mode: 'letter',
+    is_repeatable: false,
     min_student_year_level: '',
     max_student_year_level: '',
-    prerequisite_course_ids: [],
+    prerequisite_groups: [],
+    corequisite_groups: [],
+    equivalencies: [],
     sections: [],
   })
   const baseline = ref('')
@@ -86,10 +123,40 @@ export function useCourseEditor({
   const serverError = ref('')
   const serverFields = ref({})
   const confirmingDiscard = ref(false)
-  const prerequisiteQuery = ref('')
+  // The course list open under one requirement: its kind, and which group
+  // ('new' starts one).
+  const requirementPicker = reactive({ kind: '', group: -1, query: '' })
+  // The course list open under the equivalencies.
+  const equivalencyPicker = reactive({ open: false, query: '' })
+  const letters = ref(lettersCache || [])
   const teacherPicker = reactive({ key: '', query: '' })
+  // A cancelled section is kept for its history: not edited here, and sent
+  // back as it is, since a section left out of a save is deleted.
+  let cancelledSections = []
 
   const readOnly = computed(() => mode.value === 'view')
+
+  /** The kinds of section the category allows. */
+  const sectionTypes = computed(() => sectionTypesFor(draft.category))
+
+  /**
+   * The course's usual grade components, shown as a strip. Read when a saved
+   * course is opened; a new course has the standard four until it is saved.
+   */
+  const template = reactive({ loading: false, failed: false, hasOwn: false, strip: [] })
+
+  async function loadTemplate(courseId) {
+    Object.assign(template, { loading: true, failed: false, hasOwn: false, strip: [] })
+    try {
+      const data = await coursesService.getAssessmentTemplate(courseId)
+      template.hasOwn = Boolean(data?.has_template)
+      template.strip = stripOf(data?.components ?? [])
+    } catch {
+      template.failed = true
+    } finally {
+      template.loading = false
+    }
+  }
 
   function sectionDraft(type, index) {
     return {
@@ -115,13 +182,17 @@ export function useCourseEditor({
     serverError.value = ''
     serverFields.value = {}
     confirmingDiscard.value = false
-    prerequisiteQuery.value = ''
+    closeRequirementPicker()
+    equivalencyPicker.open = false
+    equivalencyPicker.query = ''
+    loadLetters()
     teacherPicker.key = ''
     teacherPicker.query = ''
     open.value = true
   }
 
   function openCreate() {
+    cancelledSections = []
     load(
       {
         code: '',
@@ -132,9 +203,18 @@ export function useCourseEditor({
         required_hours: 3,
         room_consumed_hours: '',
         lab_consumed_hours: '',
+        credit_hours: 3,
+        category: 'theoretical',
+        level: '',
+        description_ar: '',
+        description_en: '',
+        grading_mode: 'letter',
+        is_repeatable: false,
         min_student_year_level: '',
         max_student_year_level: '',
-        prerequisite_course_ids: [],
+        prerequisite_groups: [],
+        corequisite_groups: [],
+        equivalencies: [],
         sections: [sectionDraft('room', 1)],
       },
       'create',
@@ -144,6 +224,7 @@ export function useCourseEditor({
 
   function openCourse(target) {
     const row = target.row
+    cancelledSections = (row.sections || []).filter((section) => section.cancelled)
     load(
       {
         code: row.code,
@@ -154,10 +235,19 @@ export function useCourseEditor({
         required_hours: row.required_hours,
         room_consumed_hours: blank(row.room_consumed_hours),
         lab_consumed_hours: blank(row.lab_consumed_hours),
+        credit_hours: blank(row.credit_hours),
+        category: row.category || 'theoretical',
+        level: blank(row.level),
+        description_ar: row.description_ar || '',
+        description_en: row.description_en || '',
+        grading_mode: row.grading_mode || 'letter',
+        is_repeatable: Boolean(row.is_repeatable),
         min_student_year_level: blank(row.min_student_year_level),
         max_student_year_level: blank(row.max_student_year_level),
-        prerequisite_course_ids: [...(row.prerequisite_course_ids || [])],
-        sections: (row.sections || []).map((section) => ({
+        prerequisite_groups: copyGroups(row.prerequisite_groups),
+        corequisite_groups: copyGroups(row.corequisite_groups),
+        equivalencies: copyEquivalencies(row.equivalencies),
+        sections: heldSections(row).map((section) => ({
           key: nextKey(),
           id: section.id,
           section_name: section.section_name,
@@ -171,6 +261,7 @@ export function useCourseEditor({
       canUpdate.value ? 'edit' : 'view',
       target,
     )
+    loadTemplate(row.id)
   }
 
   /* ---- What the saved course already holds --------------------------------------- */
@@ -178,7 +269,7 @@ export function useCourseEditor({
   /** Saved section id → its lectures, and each teacher's lectures in it. */
   const savedUsage = computed(() => {
     const index = new Map()
-    for (const section of view.value?.row?.sections || []) {
+    for (const section of view.value ? heldSections(view.value.row) : []) {
       index.set(section.id, {
         type: section.section_type,
         sessions: section.sessions_count,
@@ -255,6 +346,8 @@ export function useCourseEditor({
         'required_hours',
         'room_consumed_hours',
         'lab_consumed_hours',
+        'credit_hours',
+        'level',
         'min_student_year_level',
         'max_student_year_level',
       ].includes(field)
@@ -286,8 +379,10 @@ export function useCourseEditor({
     clearServerField(field)
   }
 
+  /** A kind of section the category does not take is refused, not quietly changed. */
   function addSection(type) {
     if (readOnly.value || draft.sections.length >= MAX_SECTIONS) return
+    if (!sectionTypes.value.includes(type)) return
     const sameType = draft.sections.filter((section) => section.section_type === type).length
     draft.sections.push(sectionDraft(type, sameType + 1))
     serverError.value = ''
@@ -318,6 +413,7 @@ export function useCourseEditor({
     // A section with published lectures keeps its kind: a lab turned into a room
     // would leave those lectures in the wrong kind of room.
     if (field === 'section_type' && sectionLocked(section)) return
+    if (field === 'section_type' && !sectionTypes.value.includes(value)) return
     section[field] = value
     clearServerField(sectionPath(key, field))
   }
@@ -345,20 +441,101 @@ export function useCourseEditor({
     teacherPicker.query = String(value ?? '')
   }
 
-  function setPrerequisiteQuery(value) {
-    prerequisiteQuery.value = String(value ?? '')
+  /* ---- Requirements ---------------------------------------------------------------- */
+
+  async function loadLetters() {
+    if (lettersCache) return
+    try {
+      lettersCache = await coursesService.getRequirementLetters()
+      letters.value = lettersCache
+    } catch {
+      // Without the letters a minimum grade just cannot be chosen.
+    }
   }
 
-  function togglePrerequisite(courseId) {
+  function groupsOf(kind) {
+    return draft[ROW_FIELD[kind]]
+  }
+
+  function openRequirementPicker(kind, group) {
+    if (readOnly.value || !ROW_FIELD[kind]) return
+    if (group === 'new' && groupsOf(kind).length >= MAX_GROUPS) return
+    const same = requirementPicker.kind === kind && requirementPicker.group === group
+    requirementPicker.kind = same ? '' : kind
+    requirementPicker.group = same ? -1 : group
+    requirementPicker.query = ''
+  }
+
+  function closeRequirementPicker() {
+    requirementPicker.kind = ''
+    requirementPicker.group = -1
+    requirementPicker.query = ''
+  }
+
+  function setRequirementQuery(value) {
+    requirementPicker.query = String(value ?? '')
+  }
+
+  function touchedRequirements() {
+    clearServerField('requirements')
+  }
+
+  /** A course of the open picker chosen, or taken back out of its group. */
+  function toggleRequirement(courseId) {
     if (readOnly.value) return
-    const index = draft.prerequisite_course_ids.indexOf(courseId)
-    if (index >= 0) {
-      draft.prerequisite_course_ids.splice(index, 1)
-    } else {
-      if (wouldCreateLoop(courses.value, view.value?.id, courseId)) return
-      draft.prerequisite_course_ids.push(courseId)
+    const { kind, group } = requirementPicker
+    if (!ROW_FIELD[kind]) return
+    const groups = groupsOf(kind)
+    if (group !== 'new' && groups[group]) {
+      const at = groups[group].findIndex((item) => item.course_id === courseId)
+      if (at >= 0) {
+        removeRequirement(kind, group, at)
+        return
+      }
     }
-    clearServerField('prerequisite_course_ids')
+    const choice = requirementChoices.value.find((item) => item.id === courseId)
+    if (!choice || choice.blocked) return
+    const item = { course_id: courseId, min_grade: null }
+    if (group === 'new' || !groups[group]) {
+      if (groups.length >= MAX_GROUPS) return
+      groups.push([item])
+      // Further choices become the new requirement's alternatives.
+      requirementPicker.group = groups.length - 1
+    } else {
+      if (groups[group].length >= MAX_PER_GROUP) return
+      groups[group].push(item)
+    }
+    touchedRequirements()
+  }
+
+  function removeRequirement(kind, group, index) {
+    if (readOnly.value || !ROW_FIELD[kind]) return
+    const groups = groupsOf(kind)
+    if (!groups[group]) return
+    groups[group].splice(index, 1)
+    if (!groups[group].length) removeGroup(kind, group)
+    touchedRequirements()
+  }
+
+  function removeGroup(kind, group) {
+    if (readOnly.value || !ROW_FIELD[kind]) return
+    const groups = groupsOf(kind)
+    if (!groups[group]) return
+    groups.splice(group, 1)
+    // The picker follows its group, or closes with it.
+    if (requirementPicker.kind === kind && typeof requirementPicker.group === 'number') {
+      if (requirementPicker.group === group) closeRequirementPicker()
+      else if (requirementPicker.group > group) requirementPicker.group -= 1
+    }
+    touchedRequirements()
+  }
+
+  function setMinGrade(group, index, letter) {
+    if (readOnly.value) return
+    const item = draft.prerequisite_groups[group]?.[index]
+    if (!item) return
+    item.min_grade = letter && letters.value.includes(letter) ? letter : null
+    touchedRequirements()
   }
 
   /* ---- Choices ------------------------------------------------------------------- */
@@ -370,7 +547,7 @@ export function useCourseEditor({
       (faculty.departments || []).map((department) => ({
         id: department.id,
         entity: department,
-        faculty: draft.faculty_id ? null : faculty,
+        faculty,
       })),
     )
   })
@@ -384,7 +561,7 @@ export function useCourseEditor({
     const section = draft.sections.find((item) => item.key === teacherPicker.key)
     if (!section) return []
     const needle = teacherPicker.query.trim().toLowerCase()
-    return [...instructorIndex.value.values()]
+    return [...teacherIndex.value.values()]
       .filter(
         (person) =>
           !needle ||
@@ -406,20 +583,82 @@ export function useCourseEditor({
       )
   })
 
-  const prerequisiteChoices = computed(() => {
-    const needle = prerequisiteQuery.value.trim().toLowerCase()
+  function nameOf(row) {
+    return locale.value === 'ar' ? row.name_ar || row.name_en : row.name_en || row.name_ar
+  }
+
+  /** Every course by id: its code, its name, and whether it is archived. */
+  const requirementIndex = computed(
+    () =>
+      new Map(
+        (courses.value || []).map((row) => [
+          row.id,
+          {
+            id: row.id,
+            code: row.code,
+            name: nameOf(row),
+            archived: row.is_active === false,
+            departmentId: row.department_id || '',
+          },
+        ]),
+      ),
+  )
+
+  /** The catalogue as it would be with this draft saved. */
+  const requirementGraph = computed(() =>
+    requirementEdges(courses.value, {
+      id: view.value?.id,
+      prerequisites: draft.prerequisite_groups,
+      corequisites: draft.corequisite_groups,
+    }),
+  )
+
+  /**
+   * The courses the open picker offers. Those already in the group are ticked;
+   * the rest are blocked when they would repeat a requirement, sit on both
+   * sides, tie a loop, or are archived.
+   */
+  const requirementChoices = computed(() => {
+    const { kind, group, query } = requirementPicker
+    if (!ROW_FIELD[kind]) return []
+    const needle = query.trim().toLowerCase()
     const self = view.value?.id
+    const groups = groupsOf(kind)
+    const inGroup = new Map()
+    groups.forEach((items, g) => items.forEach((item) => inGroup.set(item.course_id, g)))
+    const otherKind = new Set(
+      flatIds(groupsOf(kind === 'prerequisites' ? 'corequisites' : 'prerequisites')),
+    )
+    const type = kind === 'prerequisites' ? 'prerequisite' : 'corequisite'
+    const full = group !== 'new' && (groups[group]?.length || 0) >= MAX_PER_GROUP
+    const equivalent = new Set(equivalentIds(draft.equivalencies))
+
     return (courses.value || [])
       .filter((row) => row.id !== self)
-      .map((row) => ({
-        id: row.id,
-        code: row.code,
-        name: locale.value === 'ar' ? row.name_ar || row.name_en : row.name_en || row.name_ar,
-        chosen: draft.prerequisite_course_ids.includes(row.id),
-        loops:
-          !draft.prerequisite_course_ids.includes(row.id) &&
-          wouldCreateLoop(courses.value, self, row.id),
-      }))
+      .map((row) => {
+        const at = inGroup.has(row.id) ? inGroup.get(row.id) : -1
+        const chosen = at >= 0 && at === group
+        let reason = ''
+        if (!chosen) {
+          if (at >= 0) reason = 'inGroup'
+          else if (otherKind.has(row.id)) reason = 'otherKind'
+          else if (equivalent.has(row.id)) reason = 'equivalent'
+          else if (row.is_active === false) reason = 'archived'
+          else if (closesLoop(requirementGraph.value, self, row.id, type)) reason = 'loop'
+          else if (full) reason = 'full'
+        }
+        return {
+          id: row.id,
+          code: row.code,
+          name: nameOf(row),
+          chosen,
+          reason,
+          groupNumber: at + 1,
+          blocked: reason !== '',
+          // The course's own department first, as the teacher list does.
+          sameDepartment: Boolean(draft.department_id) && row.department_id === draft.department_id,
+        }
+      })
       .filter(
         (item) =>
           item.chosen ||
@@ -430,31 +669,165 @@ export function useCourseEditor({
       .sort(
         (a, b) =>
           Number(b.chosen) - Number(a.chosen) ||
-          a.code.localeCompare(b.code, undefined, { numeric: true }),
+          Number(a.blocked) - Number(b.blocked) ||
+          Number(b.sameDepartment) - Number(a.sameDepartment) ||
+          compareCodes(a.code, b.code),
       )
   })
+
+  /** Both kinds as the builder shows them: each course with its code and name. */
+  const requirementView = computed(() => ({
+    prerequisites: describeGroups(draft.prerequisite_groups, requirementIndex.value),
+    corequisites: describeGroups(draft.corequisite_groups, requirementIndex.value),
+  }))
+
+  /** The requirements in words: "CS101 with C or better and (CS102 or CS103)". */
+  const requirementSummary = computed(() => {
+    const word = (key, params) => t(`${KEY}.requirements.words.${key}`, params || {})
+    return {
+      before: sentenceOf(requirementView.value.prerequisites, word),
+      with: sentenceOf(requirementView.value.corequisites, word),
+    }
+  })
+
+  /** The courses that already require this one, and how. */
+  const requiredBy = computed(() =>
+    requiredByOf(courses.value, view.value?.id, requirementIndex.value),
+  )
+
+  /* ---- Equivalencies ----------------------------------------------------------------- */
+
+  const equivalencyView = computed(() =>
+    describeEquivalencies(draft.equivalencies, requirementIndex.value),
+  )
+
+  function openEquivalencyPicker() {
+    if (readOnly.value || draft.equivalencies.length >= MAX_EQUIVALENCIES) return
+    equivalencyPicker.open = !equivalencyPicker.open
+    equivalencyPicker.query = ''
+  }
+
+  function closeEquivalencyPicker() {
+    equivalencyPicker.open = false
+    equivalencyPicker.query = ''
+  }
+
+  function setEquivalencyQuery(value) {
+    equivalencyPicker.query = String(value ?? '')
+  }
+
+  function touchedEquivalencies() {
+    clearServerField('equivalencies')
+  }
+
+  /** A course chosen as equivalent (both ways to begin with), or taken out. */
+  function toggleEquivalency(courseId) {
+    if (readOnly.value) return
+    const at = draft.equivalencies.findIndex((item) => item.course_id === courseId)
+    if (at >= 0) {
+      draft.equivalencies.splice(at, 1)
+    } else {
+      const choice = equivalencyChoices.value.find((item) => item.id === courseId)
+      if (!choice || choice.blocked || draft.equivalencies.length >= MAX_EQUIVALENCIES) return
+      draft.equivalencies.push({ course_id: courseId, direction: 'both', notes: '' })
+    }
+    touchedEquivalencies()
+  }
+
+  function removeEquivalency(index) {
+    if (readOnly.value) return
+    draft.equivalencies.splice(index, 1)
+    touchedEquivalencies()
+  }
+
+  function setEquivalencyDirection(index, value) {
+    if (readOnly.value || !draft.equivalencies[index] || !DIRECTIONS.includes(value)) return
+    draft.equivalencies[index].direction = value
+    touchedEquivalencies()
+  }
+
+  function setEquivalencyNotes(index, value) {
+    if (readOnly.value || !draft.equivalencies[index]) return
+    draft.equivalencies[index].notes = String(value ?? '').slice(0, MAX_NOTES)
+    touchedEquivalencies()
+  }
+
+  /**
+   * The courses the equivalency list offers. Archived ones are welcome (an
+   * old course is the usual equivalent of a new one); a course required by
+   * this one, or requiring it, is not.
+   */
+  const equivalencyChoices = computed(() => {
+    if (!equivalencyPicker.open) return []
+    const needle = equivalencyPicker.query.trim().toLowerCase()
+    const self = view.value?.id
+    const chosen = new Set(equivalentIds(draft.equivalencies))
+    const required = new Set([
+      ...flatIds(draft.prerequisite_groups),
+      ...flatIds(draft.corequisite_groups),
+    ])
+    const requiring = new Set(requiredBy.value.map((item) => item.id))
+    const full = draft.equivalencies.length >= MAX_EQUIVALENCIES
+    return (courses.value || [])
+      .filter((row) => row.id !== self)
+      .map((row) => {
+        const on = chosen.has(row.id)
+        let reason = ''
+        if (!on) {
+          if (required.has(row.id)) reason = 'required'
+          else if (requiring.has(row.id)) reason = 'requiring'
+          else if (full) reason = 'full'
+        }
+        return {
+          id: row.id,
+          code: row.code,
+          name: nameOf(row),
+          chosen: on,
+          reason,
+          archived: row.is_active === false,
+          blocked: reason !== '',
+          sameDepartment: Boolean(draft.department_id) && row.department_id === draft.department_id,
+        }
+      })
+      .filter(
+        (item) =>
+          item.chosen ||
+          !needle ||
+          item.code.toLowerCase().includes(needle) ||
+          item.name.toLowerCase().includes(needle),
+      )
+      .sort(
+        (a, b) =>
+          Number(b.chosen) - Number(a.chosen) ||
+          Number(a.blocked) - Number(b.blocked) ||
+          Number(b.sameDepartment) - Number(a.sameDepartment) ||
+          compareCodes(a.code, b.code),
+      )
+  })
+
+  /** The rooms the course's college may use: its own and the shared ones. */
+  const place = computed(() => departmentIndex.value.get(draft.department_id) ?? null)
 
   /** Each section with what the generator will make of it. */
   const sectionFacts = computed(() =>
     draft.sections.map((section) => {
       const stated = Number(section.meetings_per_week) || 0
-      const units = stated > 0 ? stated : unitsFor(draft, section.section_type)
-      const limit =
-        section.section_type === 'lab' ? roomFit.value.largestLab : roomFit.value.largestAny
+      const units = meetingsFor(section)
+      const known = Boolean(place.value)
+      const limit = known ? place.value.seats[section.section_type] : 0
       const capacity = Number(section.capacity) || 0
       const teachers = section.instructor_ids
-        .map((id) => instructorIndex.value.get(id))
+        .map((id) => teacherIndex.value.get(id))
         .filter(Boolean)
       return {
         key: section.key,
         units,
         statedPlan: stated > 0 || Number(section.meeting_minutes) > 0,
         meetingMinutes: Number(section.meeting_minutes) || 0,
-        weeklySessions: units * section.instructor_ids.length,
-        roomLimit: roomFit.value.known ? limit : null,
-        tooBig: roomFit.value.known && limit > 0 && capacity > limit,
-        noLab:
-          roomFit.value.known && section.section_type === 'lab' && roomFit.value.labCount === 0,
+        weeklySessions: section.instructor_ids.length ? units : 0,
+        roomLimit: known ? limit : null,
+        tooBig: known && limit > 0 && capacity > limit,
+        noLab: known && section.section_type === 'lab' && !place.value.labs,
         noTeacher: section.instructor_ids.length === 0,
         teachersOff: teachers.length > 0 && teachers.every((person) => !person.isActive),
         overloaded: teachers.filter((person) => person.over).map((person) => person.name),
@@ -494,6 +867,22 @@ export function useCourseEditor({
     if (!String(draft.name_ar || '').trim()) found.name_ar = t(`${KEY}.errors.nameRequired`)
     if (!String(draft.name_en || '').trim()) found.name_en = t(`${KEY}.errors.nameRequired`)
     if (!draft.department_id) found.department_id = t(`${KEY}.errors.departmentRequired`)
+
+    // Required: an empty box is not a course that earns nothing.
+    if (draft.credit_hours === '' || !inRange(draft.credit_hours, 0, MAX_CREDIT_HOURS)) {
+      found.credit_hours = t(`${KEY}.errors.creditRange`, { max: MAX_CREDIT_HOURS })
+    }
+    if (draft.level !== '' && !inRange(draft.level, 1, MAX_LEVEL)) {
+      found.level = t(`${KEY}.errors.levelRange`, { max: MAX_LEVEL })
+    }
+    if (!CATEGORIES.includes(draft.category)) found.category = t(`${KEY}.errors.categoryRequired`)
+    else if (draft.sections.some((section) => !sectionTypes.value.includes(section.section_type))) {
+      found.category = t(`${KEY}.errors.categorySections`)
+    }
+    for (const field of ['description_ar', 'description_en']) {
+      if (String(draft[field] || '').length > MAX_DESCRIPTION)
+        found[field] = t(`${KEY}.errors.descriptionLong`)
+    }
 
     const hoursMessage = t(`${KEY}.errors.hoursRange`, { max: MAX_HOURS })
     if (!inRange(draft.required_hours, 1, MAX_HOURS)) found.required_hours = hoursMessage
@@ -567,8 +956,14 @@ export function useCourseEditor({
     return found
   })
 
+  /**
+   * What is wrong is said once a save was tried; a number out of its range is
+   * said as soon as it is typed.
+   */
   const visibleErrors = computed(() => {
-    const client = attempted.value ? errors.value : {}
+    const client = attempted.value
+      ? errors.value
+      : Object.fromEntries(Object.entries(errors.value).filter(([field]) => NUMBERS.test(field)))
     return { ...serverErrors.value, ...client }
   })
 
@@ -583,7 +978,6 @@ export function useCourseEditor({
    * tooBig            — a section larger than any room that could hold it
    * noLabRoom         — lab sections, but no lab in service
    * labHoursWithoutLab— lab hours set on a course with no lab section
-   * sharedTeaching    — each teacher of a section gives the full hours again
    * yearOffProgramme  — the lowest year is past the end of the programme
    * noSections        — nothing to place at all
    */
@@ -606,8 +1000,6 @@ export function useCourseEditor({
     ) {
       list.push({ key: 'labHoursWithoutLab', tone: 'info' })
     }
-    const shared = draft.sections.filter((section) => section.instructor_ids.length > 1).length
-    if (shared) list.push({ key: 'sharedTeaching', count: shared, tone: 'info' })
     if (
       programmeYears.value > 0 &&
       draft.min_student_year_level !== '' &&
@@ -653,7 +1045,7 @@ export function useCourseEditor({
     try {
       const { removedDraftSessions } = await store.saveCourse(
         mode.value === 'edit' ? view.value.id : null,
-        draft,
+        { ...draft, sections: [...draft.sections, ...cancelledSections] },
       )
       toast.success(
         t(`pages.coursesManagement.toasts.${mode.value === 'edit' ? 'saved' : 'created'}`),
@@ -664,7 +1056,7 @@ export function useCourseEditor({
         )
       }
       // Teachers' planned hours change with their sections.
-      if (instructorsStore.initialized) instructorsStore.refresh()
+      store.refresh()
       open.value = false
     } catch (error) {
       const protection = protectionFrom(error)
@@ -674,7 +1066,9 @@ export function useCourseEditor({
             published: protection.published,
             graded: protection.graded,
           })
-        : t(courseErrorKey(error))
+        : t(courseErrorKey(error), {
+            courses: loopCourses(error).join(locale.value === 'ar' ? '، ' : ', '),
+          })
       serverFields.value = courseFieldErrors(error)
     } finally {
       saving.value = false
@@ -687,12 +1081,26 @@ export function useCourseEditor({
     view,
     draft,
     readOnly,
+    sectionTypes,
+    template,
+    loadTemplate,
     departmentOptions,
     programmeYears,
     teacherPicker,
     teacherChoices,
-    prerequisiteQuery,
-    prerequisiteChoices,
+    requirementPicker,
+    requirementChoices,
+    requirementView,
+    requirementSummary,
+    requiredBy,
+    equivalencyPicker,
+    equivalencyView,
+    equivalencyChoices,
+    maxEquivalencies: MAX_EQUIVALENCIES,
+    maxNotes: MAX_NOTES,
+    letters,
+    maxGroups: MAX_GROUPS,
+    maxPerGroup: MAX_PER_GROUP,
     sectionFacts,
     weeklySessions,
     draftLecturesLost,
@@ -714,8 +1122,20 @@ export function useCourseEditor({
     teacherLocked,
     openTeacherPicker,
     setTeacherQuery,
-    setPrerequisiteQuery,
-    togglePrerequisite,
+    openRequirementPicker,
+    closeRequirementPicker,
+    setRequirementQuery,
+    toggleRequirement,
+    removeRequirement,
+    removeGroup,
+    setMinGrade,
+    openEquivalencyPicker,
+    closeEquivalencyPicker,
+    setEquivalencyQuery,
+    toggleEquivalency,
+    removeEquivalency,
+    setEquivalencyDirection,
+    setEquivalencyNotes,
     requestClose,
     discard,
     keepEditing,

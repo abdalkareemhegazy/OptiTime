@@ -1,88 +1,66 @@
 import { defineStore } from 'pinia'
-import { computed, ref, unref } from 'vue'
-import { coursesService, pickCurrentSemester } from '@/features/courses/api/courses.service'
-import { useOrganizationStore } from '@/features/organization/model/stores/organization.store'
-import { useAuthStore } from '@/store/auth.store'
+import { computed, ref, shallowRef } from 'vue'
+import { useShelf } from '@/api/useShelf'
+import { coursesService } from '@/features/courses/api/courses.service'
+import { flatIds } from '@/features/courses/lib/requirements'
+
+const MIRROR = {
+  both: 'both',
+  counts_for_this: 'counts_for_other',
+  counts_for_other: 'counts_for_this',
+}
+
+/** Another course's row with its side of a pair with `courseId` as it now stands. */
+function withPairFrom(row, courseId, pair) {
+  const list = (row.equivalencies || []).filter((item) => item.course_id !== courseId)
+  const had = list.length !== (row.equivalencies || []).length
+  if (!pair && !had) return row
+  if (pair) {
+    list.push({
+      course_id: courseId,
+      direction: MIRROR[pair.direction] || 'both',
+      notes: pair.notes || '',
+    })
+  }
+  return { ...row, equivalencies: list }
+}
+
+/** Every course a row requires, of either kind. */
+function requirementIds(row) {
+  if (!row) return []
+  return [...flatIds(row.prerequisite_groups), ...flatIds(row.corequisite_groups)]
+}
+
+const NOTHING = { term: null, faculties: [], teachers: [], offerings: [], courses: [] }
 
 /**
- * Courses and this semester's offerings.
+ * The register of courses, with what the running term offers of them, where
+ * they belong and who teaches them.
  *
  * The coordinator timetable reads courses, semesterOfferings and
  * ensureInitialized from here, so those keep their names and row shape.
  */
 export const useCoursesStore = defineStore('courses', () => {
-  const courses = ref([])
-  const initialized = ref(false)
-  const loading = ref(false)
-  const loadError = ref(false)
-  const currentSemester = ref(null)
-  const semesterOfferings = ref([])
+  const courses = shallowRef([])
+  const faculties = shallowRef([])
+  const teachers = shallowRef([])
+  const currentSemester = shallowRef(null)
+  const semesterOfferings = shallowRef([])
   const togglingCourseIds = ref([])
-  let loadPromise = null
 
   const currentSemesterId = computed(() => currentSemester.value?.id ?? '')
 
-  const coursesCount = computed(() => courses.value.length)
-  const coursesWithLabCount = computed(
-    () =>
-      courses.value.filter((course) =>
-        course.sections.some((section) => section.section_type === 'lab'),
-      ).length,
+  const { initialized, loading, loadError, refresh, ensureInitialized } = useShelf(
+    coursesService.getRegister,
+    (register) => {
+      courses.value = register.courses
+      faculties.value = register.faculties
+      teachers.value = register.teachers
+      currentSemester.value = register.term
+      semesterOfferings.value = register.offerings
+    },
+    NOTHING,
   )
-  const coursesWithoutLabCount = computed(() => coursesCount.value - coursesWithLabCount.value)
-  const activeCoursesCount = computed(
-    () => semesterOfferings.value.filter((item) => item.is_active).length,
-  )
-  const inactiveCoursesCount = computed(() => coursesCount.value - activeCoursesCount.value)
-  const isCourseToggleInFlight = computed(
-    () => (courseId) => togglingCourseIds.value.includes(courseId),
-  )
-
-  async function facultiesList() {
-    // Only to name each course's faculty and department. The coordinator keeps
-    // the catalogue but may not read the organisation chart, and asking anyway
-    // fired two requests that could only ever be refused; the rows simply carry
-    // no place name instead.
-    if (!useAuthStore().hasPermission('faculties.view')) return []
-
-    const organization = useOrganizationStore()
-    await organization.ensureInitialized()
-    return unref(organization.faculties) ?? []
-  }
-
-  async function refresh() {
-    loading.value = true
-    loadError.value = false
-    try {
-      const faculties = await facultiesList()
-      const [rows, semesters] = await Promise.all([
-        coursesService.getCourses(faculties),
-        coursesService.getSemesters(),
-      ])
-      courses.value = rows
-      currentSemester.value = pickCurrentSemester(semesters)
-      semesterOfferings.value = await coursesService.getCourseOfferingsBySemester(
-        currentSemesterId.value,
-      )
-      initialized.value = true
-      return true
-    } catch {
-      loadError.value = true
-      return false
-    } finally {
-      loading.value = false
-    }
-  }
-
-  function ensureInitialized() {
-    if (initialized.value) return Promise.resolve(true)
-    if (!loadPromise) loadPromise = refresh().finally(() => (loadPromise = null))
-    return loadPromise
-  }
-
-  function isCourseActiveThisSemester(courseId) {
-    return Boolean(semesterOfferings.value.find((item) => item.course_id === courseId)?.is_active)
-  }
 
   /**
    * Throws the API error on failure; the caller turns it into a message.
@@ -90,12 +68,49 @@ export const useCoursesStore = defineStore('courses', () => {
    * @returns {Promise<{ course: object, removedDraftSessions: number }>}
    */
   async function saveCourse(id, draft) {
-    const faculties = await facultiesList()
-    const result = await coursesService.saveCourse(id, draft, faculties)
-    courses.value = id
-      ? courses.value.map((item) => (item.id === id ? result.course : item))
-      : [...courses.value, result.course]
+    const before = id ? courses.value.find((item) => item.id === id) : null
+    const result = await coursesService.saveCourse(id, draft, faculties.value)
+    // The courses it now requires, or no longer requires, count it in or out.
+    const was = new Set(requirementIds(before))
+    const now = new Set(requirementIds(result.course))
+    const pairs = new Map((result.course.equivalencies || []).map((item) => [item.course_id, item]))
+    courses.value = (
+      id
+        ? courses.value.map((item) => (item.id === id ? result.course : item))
+        : [...courses.value, result.course]
+    ).map((item) => {
+      const change = Number(now.has(item.id)) - Number(was.has(item.id))
+      let next = change
+        ? { ...item, required_by_count: Math.max(0, (item.required_by_count || 0) + change) }
+        : item
+      if (item.id !== result.course.id)
+        next = withPairFrom(next, result.course.id, pairs.get(item.id))
+      return next
+    })
     return result
+  }
+
+  /** Throws the API error on failure (CUR_COURSE_OFFERED while a running term offers it). */
+  async function setArchived(id, archived) {
+    const course = archived
+      ? await coursesService.archiveCourse(id, faculties.value)
+      : await coursesService.restoreCourse(id, faculties.value)
+    courses.value = courses.value.map((item) => (item.id === id ? course : item))
+    return course
+  }
+
+  /** A syllabus's figures, after it was saved. */
+  function setTopicStats(id, count, lastWeek) {
+    courses.value = courses.value.map((item) =>
+      item.id === id ? { ...item, topics_count: count, topics_last_week: lastWeek || null } : item,
+    )
+  }
+
+  /** The number of usual grade components, after they were saved or cleared. */
+  function setTemplateCount(id, count) {
+    courses.value = courses.value.map((item) =>
+      item.id === id ? { ...item, assessment_template_count: count } : item,
+    )
   }
 
   /** @returns {Promise<number>} lectures removed from draft timetables */
@@ -103,65 +118,64 @@ export const useCoursesStore = defineStore('courses', () => {
     const removed = await coursesService.deleteCourse(id)
     courses.value = courses.value.filter((item) => item.id !== id)
     semesterOfferings.value = semesterOfferings.value.filter((item) => item.course_id !== id)
-    // Other courses may have listed it as a prerequisite count.
     return removed
   }
 
-  async function refreshCurrentSemesterOfferings() {
-    semesterOfferings.value = await coursesService.getCourseOfferingsBySemester(
-      currentSemesterId.value,
-    )
-  }
-
-  /** Throws the API error on failure. */
-  async function toggleCourseActivation(courseId) {
-    if (!currentSemesterId.value || togglingCourseIds.value.includes(courseId)) return null
-    togglingCourseIds.value = [...togglingCourseIds.value, courseId]
+  /**
+   * Offers a course this term, or withdraws it: shown at once, and put back as
+   * it was should the server refuse. Throws the API error then.
+   */
+  async function setOffered(courseId, isActive) {
+    if (!currentSemesterId.value || togglingCourseIds.value.includes(courseId)) return
+    const before = semesterOfferings.value.find((item) => item.course_id === courseId)
+    const put = (offering) => {
+      semesterOfferings.value = [
+        ...semesterOfferings.value.filter((item) => item.course_id !== courseId),
+        ...(offering ? [offering] : []),
+      ]
+    }
+    togglingCourseIds.value.push(courseId)
+    put({
+      ...before,
+      course_id: courseId,
+      semester_id: currentSemesterId.value,
+      is_active: isActive,
+      status: isActive ? 'draft' : 'cancelled',
+    })
     try {
-      const updated = await coursesService.setCourseOfferingActivation({
-        semesterId: currentSemesterId.value,
-        courseId,
-        isActive: !isCourseActiveThisSemester(courseId),
-      })
-      if (!updated?.id) return null
-      semesterOfferings.value = semesterOfferings.value.some((item) => item.id === updated.id)
-        ? semesterOfferings.value.map((item) => (item.id === updated.id ? updated : item))
-        : [...semesterOfferings.value, updated]
-      return updated
+      put(
+        await coursesService.setCourseOfferingActivation({
+          semesterId: currentSemesterId.value,
+          courseId,
+          isActive,
+        }),
+      )
+    } catch (error) {
+      put(before)
+      throw error
     } finally {
       togglingCourseIds.value = togglingCourseIds.value.filter((id) => id !== courseId)
     }
   }
 
-  function resetCache() {
-    courses.value = []
-    semesterOfferings.value = []
-    currentSemester.value = null
-    initialized.value = false
-    loadError.value = false
-  }
-
   return {
     courses,
+    faculties,
+    teachers,
     initialized,
     loading,
     loadError,
     currentSemester,
     currentSemesterId,
     semesterOfferings,
-    coursesCount,
-    coursesWithLabCount,
-    coursesWithoutLabCount,
-    activeCoursesCount,
-    inactiveCoursesCount,
-    isCourseToggleInFlight,
+    togglingCourseIds,
     refresh,
     ensureInitialized,
-    isCourseActiveThisSemester,
     saveCourse,
+    setArchived,
+    setTemplateCount,
+    setTopicStats,
     removeCourse,
-    refreshCurrentSemesterOfferings,
-    toggleCourseActivation,
-    resetCache,
+    setOffered,
   }
 })
