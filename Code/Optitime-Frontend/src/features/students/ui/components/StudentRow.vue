@@ -23,12 +23,34 @@
           view.email
         }}</a>
       </span>
+      <!-- Their own record: where they come from, and whether it still lacks something -->
+      <span v-if="view.residency === 'international' || view.incomplete" class="srow__badges">
+        <span
+          v-if="view.residency === 'international'"
+          class="badge badge--abroad"
+          :title="t(`${KEY}.row.internationalHint`)"
+        >
+          <i class="bi bi-globe2" aria-hidden="true"></i>
+          {{ countryName(view.nationality, locale) || t(`${KEY}.row.international`) }}
+        </span>
+        <span v-if="view.incomplete" class="badge badge--missing" :title="missingHint">
+          <i class="bi bi-person-exclamation" aria-hidden="true"></i>
+          {{
+            t(countKey(`${KEY}.row.missing`, view.missing.length), { count: view.missing.length })
+          }}
+        </span>
+      </span>
     </div>
 
     <div class="srow__where">
       <span v-if="view.departmentName" class="srow__department">{{ view.departmentName }}</span>
       <span v-else class="srow__none">{{ t(`${KEY}.row.noDepartment`) }}</span>
-      <span v-if="view.facultyName" class="srow__faculty">{{ view.facultyName }}</span>
+      <span v-if="view.facultyName || view.programCode" class="srow__faculty">
+        <code v-if="view.programCode" class="srow__program" dir="ltr" :title="view.programName">{{
+          view.programCode
+        }}</code>
+        {{ view.facultyName }}
+      </span>
     </div>
 
     <div class="srow__progress">
@@ -41,13 +63,13 @@
         <strong>{{
           view.hasTarget
             ? t(`${KEY}.row.hoursOf`, {
-                done: format(view.completedHours),
-                total: format(view.graduationHours),
+                done: number(view.completedHours),
+                total: number(view.graduationHours),
               })
-            : t(`${KEY}.row.hoursOnly`, { count: format(view.completedHours) })
+            : t(`${KEY}.row.hoursOnly`, { count: number(view.completedHours) })
         }}</strong>
         <small v-if="view.hasTarget && !view.finished">{{
-          t(`${KEY}.row.remaining`, { count: format(view.remainingHours) })
+          t(`${KEY}.row.remaining`, { count: number(view.remainingHours) })
         }}</small>
         <small v-else-if="view.finished" class="srow__done">{{ t(`${KEY}.row.allDone`) }}</small>
         <small v-else>{{ t(`${KEY}.row.noTarget`) }}</small>
@@ -91,8 +113,11 @@
 <script setup>
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { countKey } from '@/lib/countKey'
+import { countryName } from '@/lib/countries'
 import ProgressRing from '@/features/students/ui/components/ProgressRing.vue'
 import UserAvatar from '@/features/users/ui/components/UserAvatar.vue'
+import { number } from '@/lib/formats'
 
 const KEY = 'pages.studentsManagement'
 
@@ -115,13 +140,16 @@ defineEmits(['open', 'delete'])
 
 const { t, locale } = useI18n()
 
-function format(value) {
-  return new Intl.NumberFormat(locale.value === 'ar' ? 'ar-EG-u-nu-latn' : 'en-US').format(
-    Number(value) || 0,
-  )
-}
-
 const placementHint = computed(() => t(`${KEY}.placementHint.${props.view.placement}`))
+
+/** What the record still lacks, named. */
+const missingHint = computed(() =>
+  t(`${KEY}.row.missingHint`, {
+    fields: props.view.missing
+      .map((field) => t(`${KEY}.editor.details.essential.${field}`))
+      .join(locale.value === 'ar' ? '، ' : ', '),
+  }),
+)
 
 const deleteLabel = computed(() =>
   props.view.graded > 0 ? t(`${KEY}.row.deleteGraded`) : t(`${KEY}.actions.delete`),
@@ -140,15 +168,8 @@ const deleteLabel = computed(() =>
   padding: 12px 22px;
   border-top: 1px solid var(--ot-border-soft);
   transition: background var(--ot-d-fast) var(--ot-ease);
-  animation: row-in 460ms var(--ot-ease-out) backwards;
+  animation: ot-settle 460ms var(--ot-ease-out) backwards;
   animation-delay: calc(var(--i) * 28ms);
-}
-
-@keyframes row-in {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
 }
 
 .srow:first-child {
@@ -193,7 +214,7 @@ const deleteLabel = computed(() =>
   background: none;
   font: inherit;
   font-size: var(--ot-t-sm);
-  font-weight: 800;
+  font-weight: 600;
   color: var(--ot-text);
   text-align: start;
   white-space: nowrap;
@@ -231,8 +252,8 @@ const deleteLabel = computed(() =>
   border-radius: 5px;
   background: color-mix(in srgb, var(--ot-amber) 12%, transparent);
   color: #b45309;
-  font-size: 0.66rem;
-  font-weight: 700;
+  font-size: var(--ot-t-2xs);
+  font-weight: 600;
 }
 
 .srow__email {
@@ -252,6 +273,44 @@ const deleteLabel = computed(() =>
   text-decoration: underline;
 }
 
+.srow__badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  margin-top: 2px;
+  min-width: 0;
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: var(--ot-r-pill);
+  font-size: var(--ot-t-2xs);
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1;
+}
+
+.badge i {
+  font-size: 10px;
+}
+
+.badge--abroad {
+  background: color-mix(in srgb, #0284c7 12%, transparent);
+  color: #075985;
+}
+
+.badge--missing {
+  background: color-mix(in srgb, var(--ot-amber) 15%, transparent);
+  color: #92400e;
+}
+
 /* ---- Where they study --------------------------------------------------------- */
 
 .srow__where {
@@ -262,15 +321,25 @@ const deleteLabel = computed(() =>
 
 .srow__department {
   font-size: var(--ot-t-xs);
-  font-weight: 700;
+  font-weight: 600;
   color: var(--ot-text);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
+.srow__program {
+  margin-inline-end: 5px;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--ot-brand-500) 10%, transparent);
+  color: var(--ot-brand-700);
+  font-size: var(--ot-t-2xs);
+  font-weight: 600;
+}
+
 .srow__faculty {
-  font-size: 0.68rem;
+  font-size: var(--ot-t-xs);
   color: var(--ot-text-faint);
   white-space: nowrap;
   overflow: hidden;
@@ -300,21 +369,21 @@ const deleteLabel = computed(() =>
 
 .srow__hours strong {
   font-size: var(--ot-t-xs);
-  font-weight: 800;
+  font-weight: 600;
   color: var(--ot-text);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
 .srow__hours small {
-  font-size: 0.66rem;
+  font-size: var(--ot-t-2xs);
   color: var(--ot-text-faint);
   white-space: nowrap;
 }
 
 .srow__done {
   color: #047857 !important;
-  font-weight: 700;
+  font-weight: 600;
 }
 
 /* ---- Year --------------------------------------------------------------------- */
@@ -334,12 +403,12 @@ const deleteLabel = computed(() =>
   background: var(--ot-surface-3);
   color: var(--ot-text);
   font-size: var(--ot-t-xs);
-  font-weight: 800;
+  font-weight: 600;
   white-space: nowrap;
 }
 
 .year__of {
-  font-size: 0.62rem;
+  font-size: var(--ot-t-2xs);
   color: var(--ot-text-faint);
 }
 
@@ -360,8 +429,8 @@ const deleteLabel = computed(() =>
   height: 24px;
   padding: 0 10px;
   border-radius: var(--ot-r-pill);
-  font-size: 0.68rem;
-  font-weight: 800;
+  font-size: var(--ot-t-xs);
+  font-weight: 600;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -394,7 +463,7 @@ const deleteLabel = computed(() =>
 }
 
 .srow__seats {
-  font-size: 0.62rem;
+  font-size: var(--ot-t-2xs);
   color: var(--ot-text-faint);
   white-space: nowrap;
 }

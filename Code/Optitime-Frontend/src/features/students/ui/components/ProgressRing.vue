@@ -21,6 +21,7 @@
 <script setup>
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { number } from '@/lib/formats'
 
 const KEY = 'pages.studentsManagement.progress'
 const RADIUS = 19
@@ -34,18 +35,12 @@ const props = defineProps({
   size: { type: String, default: 'md' },
 })
 
-const { t, locale } = useI18n()
+const { t } = useI18n()
 
 const hasTarget = computed(() => props.graduationHours > 0)
 
-function format(value) {
-  return new Intl.NumberFormat(locale.value === 'ar' ? 'ar-EG-u-nu-latn' : 'en-US').format(
-    Number(value) || 0,
-  )
-}
-
 const percent = computed(() => Math.round(Math.min(1, Math.max(0, props.ratio)) * 100))
-const percentText = computed(() => `${format(percent.value)}%`)
+const percentText = computed(() => `${number(percent.value)}%`)
 const offset = computed(() => CIRCUMFERENCE * (1 - Math.min(1, Math.max(0, props.ratio))))
 
 const tone = computed(() => {
@@ -59,9 +54,9 @@ const tone = computed(() => {
 const label = computed(() =>
   hasTarget.value
     ? t(`${KEY}.aria`, {
-        percent: format(percent.value),
-        done: format(props.completedHours),
-        total: format(props.graduationHours),
+        percent: number(percent.value),
+        done: number(props.completedHours),
+        total: number(props.graduationHours),
       })
     : t(`${KEY}.noTarget`),
 )
@@ -142,8 +137,8 @@ html[dir='rtl'] .ring__svg {
   inset: 0;
   display: grid;
   place-items: center;
-  font-size: 0.62rem;
-  font-weight: 800;
+  font-size: var(--ot-t-2xs);
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
   color: color-mix(in srgb, var(--tone) 78%, #000);
 }
