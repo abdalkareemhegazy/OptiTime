@@ -10,33 +10,20 @@
  * scheduled looked exactly like one who could.
  */
 
+import { initialsOf, localName } from '@/lib/names'
+
 export const STUDY_STATUSES = ['regular', 'suspended', 'graduated']
+
+/** The record filter: local or international, or records still missing essentials. */
+export const RECORD_FILTERS = ['all', 'local', 'international', 'incomplete']
 export const MAX_COMPLETED_HOURS = 400
-export const MAX_YEAR_LEVEL = 10
+export const MAX_YEAR_LEVEL = 12
 export const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
-export const MIN_PASSWORD_LENGTH = 8
+
 export const UNIVERSITY_NUMBER_PATTERN = /^[A-Za-z0-9][A-Za-z0-9\-/_]{1,39}$/
 
 /** A student this close to the finish line is treated as graduating. */
 const GRADUATING_RATIO = 0.9
-
-function text(value) {
-  return String(value ?? '').trim()
-}
-
-export function initialsOf(name) {
-  const words = text(name).split(/\s+/).filter(Boolean)
-  if (!words.length) return '?'
-  const letters =
-    words.length === 1 ? [...words[0]].slice(0, 2) : [[...words[0]][0], [...words[1]][0]]
-  return letters.join('').toUpperCase()
-}
-
-function localizedName(entity, locale) {
-  if (!entity) return ''
-  const own = text(locale === 'ar' ? entity.name_ar : entity.name_en)
-  return own || text(locale === 'ar' ? entity.name_en : entity.name_ar) || text(entity.code)
-}
 
 /**
  * Department id → its own and its faculty's name, plus the two numbers the
@@ -46,14 +33,14 @@ function localizedName(entity, locale) {
 export function buildDepartmentIndex(faculties, locale) {
   const index = new Map()
   for (const faculty of faculties || []) {
-    const facultyName = localizedName(faculty, locale)
+    const facultyName = localName(faculty, locale)
     for (const department of faculty.departments || []) {
       index.set(department.id, {
         facultyId: faculty.id,
         facultyName,
         facultyColor: faculty.color || '',
         facultyActive: faculty.is_active !== false,
-        departmentName: localizedName(department, locale),
+        departmentName: localName(department, locale),
         graduationHours: Number(faculty.graduation_hours) || 0,
         programmeYears: Number(faculty.studying_level) || 0,
       })
@@ -72,7 +59,7 @@ export function buildDepartmentIndex(faculties, locale) {
  * suspended     — enrolment is paused
  * graduated     — finished; they hold no seat by design
  */
-export function placementOf({ isActive, studyStatus, departmentId, yearLevel, programmeYears }) {
+function placementOf({ isActive, studyStatus, departmentId, yearLevel, programmeYears }) {
   if (studyStatus === 'graduated') return 'graduated'
   if (studyStatus === 'suspended') return 'suspended'
   if (!isActive) return 'inactive'
@@ -82,7 +69,7 @@ export function placementOf({ isActive, studyStatus, departmentId, yearLevel, pr
 }
 
 /** A placement a coordinator should act on, rather than one that is simply by design. */
-export const BLOCKING_PLACEMENTS = ['noDepartment', 'offProgramme']
+const BLOCKING_PLACEMENTS = ['noDepartment', 'offProgramme']
 
 /**
  * Everything a row, the editor header and the dialogs display.
@@ -90,12 +77,20 @@ export const BLOCKING_PLACEMENTS = ['noDepartment', 'offProgramme']
  * Names are already localized inside the department index, so this needs no
  * locale of its own.
  */
-export function decorateStudent(row, { departmentIndex }) {
+export function decorateStudent(row, { departmentIndex, locale = 'ar' }) {
   const place = departmentIndex.get(row.department_id ?? '') ?? null
   const completedHours = Number(row.completed_hours) || 0
   const yearLevel = Number(row.year_level) || 0
-  const graduationHours = place?.graduationHours ?? 0
-  const programmeYears = place?.programmeYears ?? 0
+  // Measured against their own programme; the faculty's numbers stand in for
+  // a student who is in none yet.
+  const program = row.program || null
+  const graduationHours = program
+    ? Number(program.total_credit_hours) || 0
+    : (place?.graduationHours ?? 0)
+  const programmeYears = program
+    ? (program.level_thresholds || []).length ||
+      Math.ceil((Number(program.duration_semesters) || 0) / 2)
+    : (place?.programmeYears ?? 0)
   const studyStatus = row.study_status || 'regular'
   const isActive = row.is_active !== false
   const departmentId = row.department_id ?? ''
@@ -112,17 +107,24 @@ export function decorateStudent(row, { departmentIndex }) {
   const progress = graduationHours > 0 ? Math.min(1, completedHours / graduationHours) : 0
   const remainingHours = graduationHours > 0 ? Math.max(0, graduationHours - completedHours) : 0
 
+  const details = row.details ?? null
+
   return {
     id: row.id,
-    row,
-    userId: row.user_id,
-    name: row.name,
-    email: row.email,
+    name: row.name ?? '',
+    nameEn: row.name_en ?? '',
+    phone: row.phone ?? '',
+    email: row.email ?? '',
     avatar: row.avatar_url ?? '',
     initials: initialsOf(row.name),
     universityNumber: row.university_number ?? '',
     departmentId,
     departmentName: place?.departmentName ?? '',
+    programId: row.program_id ?? '',
+    programCode: program?.code ?? '',
+    programName: program ? localName(program, locale) : '',
+    // The year their hours put them in, when their programme says.
+    expectedLevel: Number(row.expected_level) || 0,
     facultyId: place?.facultyId ?? '',
     facultyName: place?.facultyName ?? '',
     facultyColor: place?.facultyColor ?? '',
@@ -151,98 +153,13 @@ export function decorateStudent(row, { departmentIndex }) {
     sessions: Number(row.sessions_count) || 0,
     graded: Number(row.graded_count) || 0,
     courses: Number(row.courses_count) || 0,
+
+    // Their own record, as far as a list knows it.
+    gender: details?.gender ?? '',
+    residency: details?.residency ?? '',
+    nationality: details?.nationality ?? '',
+    certificateType: details?.certificate_type ?? '',
+    missing: Array.isArray(details?.missing) ? details.missing : [],
+    incomplete: (details?.missing?.length ?? 0) > 0,
   }
-}
-
-const SORTERS = {
-  name: (a, b) => a.name.localeCompare(b.name),
-  number: (a, b) =>
-    a.universityNumber.localeCompare(b.universityNumber, undefined, { numeric: true }),
-  progress: (a, b) => b.progress - a.progress || a.name.localeCompare(b.name),
-  behind: (a, b) => a.progress - b.progress || a.name.localeCompare(b.name),
-  year: (a, b) => b.yearLevel - a.yearLevel || a.name.localeCompare(b.name),
-  hours: (a, b) => b.completedHours - a.completedHours || a.name.localeCompare(b.name),
-}
-
-/**
- * @param {{ query?: string, status?: string, placement?: string, department?: string,
- *           year?: string|number, sort?: string }} options
- *   status: all | regular | suspended | graduated | inactive
- *   placement: all | ready | blocked | graduating | finished
- */
-export function filterStudents(
-  views,
-  { query = '', status = 'all', placement = 'all', department = '', year = '', sort = 'name' } = {},
-) {
-  const needle = query.trim().toLowerCase()
-  const yearWanted = Number(year) || 0
-
-  const result = views.filter((view) => {
-    if (status === 'inactive' && view.isActive) return false
-    if (STUDY_STATUSES.includes(status) && view.studyStatus !== status) return false
-    if (placement === 'ready' && view.placement !== 'ready') return false
-    if (placement === 'blocked' && !view.blocked) return false
-    if (placement === 'graduating' && !view.graduating) return false
-    if (placement === 'finished' && !view.finished) return false
-    if (department && view.departmentId !== department) return false
-    if (yearWanted && view.yearLevel !== yearWanted) return false
-    if (!needle) return true
-    return [
-      view.name,
-      view.email,
-      view.universityNumber,
-      view.departmentName,
-      view.facultyName,
-    ].some((value) =>
-      String(value || '')
-        .toLowerCase()
-        .includes(needle),
-    )
-  })
-
-  return result.sort(SORTERS[sort] || SORTERS.name)
-}
-
-export function directoryTotals(views) {
-  const totals = views.reduce(
-    (acc, view) => ({
-      all: acc.all + 1,
-      ready: acc.ready + (view.placement === 'ready' ? 1 : 0),
-      blocked: acc.blocked + (view.blocked ? 1 : 0),
-      graduating: acc.graduating + (view.graduating ? 1 : 0),
-      finished: acc.finished + (view.finished ? 1 : 0),
-      regular: acc.regular + (view.studyStatus === 'regular' ? 1 : 0),
-      inactive: acc.inactive + (view.isActive ? 0 : 1),
-      seats: acc.seats + view.sessions,
-      progressSum: acc.progressSum + (view.hasTarget ? view.progress : 0),
-      withTarget: acc.withTarget + (view.hasTarget ? 1 : 0),
-    }),
-    {
-      all: 0,
-      ready: 0,
-      blocked: 0,
-      graduating: 0,
-      finished: 0,
-      regular: 0,
-      inactive: 0,
-      seats: 0,
-      progressSum: 0,
-      withTarget: 0,
-    },
-  )
-
-  return {
-    ...totals,
-    // Averaged only over students whose faculty actually sets a target.
-    averageProgress: totals.withTarget
-      ? Math.round((totals.progressSum / totals.withTarget) * 100)
-      : 0,
-  }
-}
-
-/** Year levels actually present, so the filter never offers an empty year. */
-export function yearOptions(views) {
-  const years = new Set()
-  for (const view of views) if (view.yearLevel > 0) years.add(view.yearLevel)
-  return [...years].sort((a, b) => a - b)
 }

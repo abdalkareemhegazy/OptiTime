@@ -1,228 +1,146 @@
-import { computed, reactive, ref } from 'vue'
+import { computed, reactive, ref, toRefs } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useToast } from 'vue-toastification'
-import { CODE_PATTERN, MAX_NAME_LENGTH } from '@/features/specialities/lib/specialityDirectory'
 import {
   specialityErrorKey,
   specialityFieldErrors,
 } from '@/features/specialities/lib/specialityErrors'
-import { useInstructorsStore } from '@/features/instructors/model/stores/instructors.store'
+import {
+  MAX_CODE,
+  MAX_NAME,
+  draftOf,
+  problemsOf,
+} from '@/features/specialities/lib/specialityRules'
 import { useSpecialitiesStore } from '@/features/specialities/model/stores/specialities.store'
+import { localName } from '@/lib/names'
+import { useCounted } from '@/lib/useCounted'
 
-const KEY = 'pages.specialitiesManagement.editor'
-
-function snapshot(draft) {
-  return JSON.stringify(draft)
-}
+const KEY = 'pages.specialities'
 
 /**
- * State for the speciality panel, returned as one reactive object.
+ * A speciality being made or changed, as AppFilePanel reads it. Switching one
+ * off while teachers stand under it is the quiet change worth saying: nobody
+ * new can be filed under it after, so the file says how many are already there.
  *
- * Switching a speciality off is the quiet change worth watching: nobody new can
- * be put under it afterwards, so the panel says how many people are already
- * there before the change is saved.
+ * @param {{ views: import('vue').Ref<any[]>, onSaved: (id: string) => unknown }} options
  */
-export function useSpecialityEditor({ specialities, canUpdate }) {
+export function useSpecialityEditor({ views, onSaved }) {
   const store = useSpecialitiesStore()
-  const instructorsStore = useInstructorsStore()
   const { t } = useI18n()
   const toast = useToast()
+  const counted = useCounted()
 
-  const open = ref(false)
-  const mode = ref('create')
-  const view = ref(null)
-  const draft = reactive({ code: '', name_ar: '', name_en: '', is_active: true })
+  const state = reactive({
+    open: false,
+    mode: 'create',
+    /** The speciality as the register shows it; none while a new one is made. */
+    view: null,
+    draft: draftOf(null),
+    tried: false,
+    /** What the server refused, by field. */
+    refused: {},
+    saving: false,
+    serverError: '',
+    confirmingDiscard: false,
+  })
   const baseline = ref('')
-  const attempted = ref(false)
-  const saving = ref(false)
-  const serverError = ref('')
-  const serverFields = ref({})
-  const confirmingDiscard = ref(false)
+  const snapshot = () => JSON.stringify(state.draft)
 
-  const readOnly = computed(() => mode.value === 'view')
-
-  function load(values, nextMode, target) {
-    mode.value = nextMode
-    view.value = target
-    Object.assign(draft, values)
-    baseline.value = snapshot(draft)
-    attempted.value = false
-    serverError.value = ''
-    serverFields.value = {}
-    confirmingDiscard.value = false
-    open.value = true
-  }
-
-  function openCreate() {
-    load({ code: '', name_ar: '', name_en: '', is_active: true }, 'create', null)
-  }
-
-  function openSpeciality(target) {
-    const row = target.row
-    load(
-      {
-        code: row.code,
-        name_ar: row.name_ar,
-        name_en: row.name_en,
-        is_active: row.is_active !== false,
-      },
-      canUpdate.value ? 'edit' : 'view',
-      target,
-    )
-  }
-
-  function clearServerField(field) {
-    if (serverFields.value[field]) {
-      const next = { ...serverFields.value }
-      delete next[field]
-      serverFields.value = next
-    }
-    serverError.value = ''
+  function load(view) {
+    Object.assign(state, {
+      open: true,
+      mode: view ? 'edit' : 'create',
+      view,
+      draft: draftOf(view?.row),
+      tried: false,
+      refused: {},
+      serverError: '',
+      confirmingDiscard: false,
+    })
+    baseline.value = snapshot()
   }
 
   function setField(field, value) {
-    if (readOnly.value) return
-    draft[field] = field === 'is_active' ? Boolean(value) : value
-    clearServerField(field)
+    state.draft[field] = value
+    state.refused = Object.fromEntries(
+      Object.entries(state.refused).filter(([key]) => key !== field),
+    )
+    state.serverError = ''
   }
 
-  /* ---- Checks -------------------------------------------------------------------- */
-
-  const errors = computed(() => {
-    const found = {}
-    const code = String(draft.code || '').trim()
-    if (!code) found.code = t(`${KEY}.errors.codeRequired`)
-    else if (!CODE_PATTERN.test(code)) found.code = t(`${KEY}.errors.codeFormat`)
-    else if (
-      (specialities.value || []).some(
-        (row) => row.id !== view.value?.id && String(row.code).toLowerCase() === code.toLowerCase(),
-      )
-    ) {
-      found.code = t(`${KEY}.errors.codeTaken`)
-    }
-
-    for (const field of ['name_ar', 'name_en']) {
-      const name = String(draft[field] || '').trim()
-      if (!name) found[field] = t(`${KEY}.errors.nameRequired`)
-      else if (name.length > MAX_NAME_LENGTH) {
-        found[field] = t(`${KEY}.errors.nameLength`, { max: MAX_NAME_LENGTH })
-      }
-    }
-    return found
-  })
-
-  const serverErrors = computed(() =>
-    Object.fromEntries(Object.entries(serverFields.value).map(([field, key]) => [field, t(key)])),
-  )
-
-  const visibleErrors = computed(() => ({
-    ...serverErrors.value,
-    ...(attempted.value ? errors.value : {}),
+  const problems = computed(() => problemsOf(state.draft, views.value, state.view?.id))
+  /** Each field's mistake in words: what the server refused, and once saving was tried, what it would. */
+  const said = (found) =>
+    Object.fromEntries(
+      Object.entries(found).map(([field, key]) => [
+        field,
+        t(key, { max: field === 'code' ? MAX_CODE : MAX_NAME }),
+      ]),
+    )
+  const errors = computed(() => ({
+    ...said(state.refused),
+    ...(state.tried
+      ? said(
+          Object.fromEntries(
+            Object.entries(problems.value).map(([field, key]) => [field, `${KEY}.errors.${key}`]),
+          ),
+        )
+      : {}),
   }))
+  const dirty = computed(() => state.open && snapshot() !== baseline.value)
 
-  const valid = computed(() => Object.keys(errors.value).length === 0)
-  const dirty = computed(() => open.value && snapshot(draft) !== baseline.value)
-
-  /** The people already standing on the speciality being edited. */
-  const staff = computed(() => ({
-    instructors: view.value?.instructors ?? 0,
-    active: view.value?.activeInstructors ?? 0,
-    sections: view.value?.sections ?? 0,
-    lectures: view.value?.lectures ?? 0,
-  }))
-
-  /**
-   * switchingOff   — it carries staff and is being switched off, which strands them
-   * stranded       — it was already switched off with staff under it
-   * allStaffOff    — everyone under it has a switched-off account
-   * emptyHeading   — nobody teaches under it yet
-   */
-  const notices = computed(() => {
-    const list = []
-    const wasActive = view.value?.isActive !== false
-    if (mode.value === 'edit' && wasActive && !draft.is_active && staff.value.instructors > 0) {
-      list.push({ key: 'switchingOff', count: staff.value.instructors, tone: 'warn' })
-    }
-    if (mode.value !== 'create' && !wasActive && staff.value.instructors > 0 && !draft.is_active) {
-      list.push({ key: 'stranded', count: staff.value.instructors, tone: 'hard' })
-    }
-    if (staff.value.instructors > 0 && staff.value.active === 0) {
-      list.push({ key: 'allStaffOff', count: staff.value.instructors, tone: 'info' })
-    }
-    if (mode.value === 'edit' && staff.value.instructors === 0) {
-      list.push({ key: 'emptyHeading', tone: 'info' })
-    }
-    return list
+  /** Said while it is being switched off with teachers under it. */
+  const stranding = computed(() => {
+    const { view } = state
+    return state.mode === 'edit' && view.isActive && !state.draft.is_active && view.teachers
+      ? t(`${KEY}.file.switchingOff`, { teachers: counted(`${KEY}.teachers`, view.teachers) })
+      : ''
   })
-
-  /* ---- Closing and saving -------------------------------------------------------- */
 
   function requestClose() {
-    if (saving.value) return
-    if (dirty.value && !readOnly.value) {
-      confirmingDiscard.value = true
-      return
-    }
-    open.value = false
-  }
-
-  function discard() {
-    confirmingDiscard.value = false
-    open.value = false
-  }
-
-  function keepEditing() {
-    confirmingDiscard.value = false
+    if (state.saving) return
+    if (dirty.value) state.confirmingDiscard = true
+    else state.open = false
   }
 
   async function save() {
-    if (readOnly.value || saving.value) return
-    attempted.value = true
-    if (!valid.value) return
-    if (mode.value === 'edit' && !dirty.value) {
-      open.value = false
+    if (state.saving) return
+    state.tried = true
+    if (Object.keys(problems.value).length) return
+    if (state.mode === 'edit' && !dirty.value) {
+      state.open = false
       return
     }
-
-    saving.value = true
-    serverError.value = ''
-    serverFields.value = {}
+    state.saving = true
+    state.serverError = ''
     try {
-      await store.saveSpeciality(mode.value === 'edit' ? view.value.id : null, draft)
+      const saved = await store.saveSpeciality(state.view?.id ?? null, state.draft)
       toast.success(
-        t(`pages.specialitiesManagement.toasts.${mode.value === 'edit' ? 'saved' : 'created'}`),
+        t(`${KEY}.toasts.${state.mode === 'edit' ? 'saved' : 'created'}`, {
+          name: localName(saved),
+        }),
       )
-      // A speciality switched off changes what the instructor panel may offer.
-      if (instructorsStore.initialized) instructorsStore.refresh()
-      open.value = false
+      state.open = false
+      onSaved(saved.id)
     } catch (error) {
-      serverError.value = t(specialityErrorKey(error))
-      serverFields.value = specialityFieldErrors(error)
+      state.serverError = t(specialityErrorKey(error))
+      state.refused = specialityFieldErrors(error)
     } finally {
-      saving.value = false
+      state.saving = false
     }
   }
 
   return reactive({
-    open,
-    mode,
-    view,
-    draft,
-    readOnly,
-    staff,
-    notices,
-    errors: visibleErrors,
-    valid,
+    ...toRefs(state),
+    errors,
     dirty,
-    saving,
-    serverError,
-    confirmingDiscard,
-    openCreate,
-    openSpeciality,
+    stranding,
+    openCreate: () => load(null),
+    openEdit: load,
     setField,
     requestClose,
-    discard,
-    keepEditing,
+    discard: () => Object.assign(state, { confirmingDiscard: false, open: false }),
+    keepEditing: () => (state.confirmingDiscard = false),
     save,
   })
 }

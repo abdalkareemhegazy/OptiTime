@@ -6,6 +6,14 @@
 
 const BASE = 'pages.studentsManagement.errors'
 
+/** The words the API gives for a programme it cannot place the student in. */
+const PROGRAM_KEYS = {
+  choose: 'programChoose',
+  closed: 'programClosed',
+  other_department: 'programOther',
+  not_found: 'programMissing',
+}
+
 const FIELD_KEYS = {
   email: 'emailTaken',
   password: 'passwordWeak',
@@ -25,19 +33,14 @@ export function studentErrorKey(error, fallback = 'save') {
   if (error.status === 404) return `${BASE}.missing`
 
   const fields = error.status === 422 ? error.data?.errors || {} : {}
+  if (Array.isArray(fields.program_id)) {
+    return `${BASE}.${PROGRAM_KEYS[String(fields.program_id[0])] || 'programMissing'}`
+  }
+  // The editor checks an address's and a number's shape before sending, so
+  // one the server still refuses is taken. Reading the English word "taken"
+  // out of the message failed in Arabic, where the message is Arabic.
   for (const [field, key] of Object.entries(FIELD_KEYS)) {
-    if (Array.isArray(fields[field])) {
-      if (field === 'email' && !/taken/i.test(String(fields.email[0]))) {
-        return `${BASE}.emailInvalid`
-      }
-      if (
-        field === 'university_number' &&
-        !/taken|unique/i.test(String(fields.university_number[0]))
-      ) {
-        return `${BASE}.numberInvalid`
-      }
-      return `${BASE}.${key}`
-    }
+    if (Array.isArray(fields[field])) return `${BASE}.${key}`
   }
 
   return `${BASE}.${fallback}`
