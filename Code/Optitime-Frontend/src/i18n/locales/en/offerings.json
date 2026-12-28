@@ -1,0 +1,249 @@
+{
+  "pages": {
+    "offerings": {
+      "title": "Course offerings",
+      "subtitle": "What the term offers, how many students each course should expect, and the sections that takes: estimated from the study plans and from earlier failures, then reviewed and confirmed.",
+      "term": "Term",
+      "ring": "{confirmed} of {count} confirmed",
+      "pending": "The database has not been updated for course offerings yet; the figures appear once the updates run.",
+      "closedNote": "This term is closed: what it offered is shown for reference only.",
+      "search": "Search by course code or name…",
+      "actions": {
+        "add": "Offer a course",
+        "estimate": "Estimate demand",
+        "confirmAll": "Confirm drafts ({count})",
+        "retry": "Try again",
+        "clearFilters": "Clear filters"
+      },
+      "stats": {
+        "offerings": "Courses offered",
+        "cancelled": "Cancelled: {count}",
+        "students": "Students expected",
+        "sections": "Sections planned",
+        "split": "Theory {theory} · Lab {lab}",
+        "drafts": "Awaiting confirmation",
+        "attention": "Worth a look"
+      },
+      "empty": {
+        "errorTitle": "The offerings could not be loaded",
+        "noTermTitle": "No term open for planning",
+        "noTermText": "Create the coming term on the academic calendar; its offerings are prepared here.",
+        "noneTitle": "Nothing is offered in {term} yet",
+        "noneText": "OptiTime estimates how many students each course should expect from the study plans and from those who failed it before, and suggests the sections it needs; the figures are reviewed before they are applied, then academic affairs confirms them.",
+        "noneTextRead": "This term's offerings have not been prepared yet.",
+        "filtered": "No courses match these filters."
+      },
+      "filters": {
+        "label": "Filter the offerings",
+        "all": "All",
+        "draft": "Drafts",
+        "confirmed": "Confirmed",
+        "cancelled": "Cancelled",
+        "attention": "Worth a look",
+        "department": "Department",
+        "allDepartments": "All departments"
+      },
+      "sort": {
+        "label": "Order",
+        "code": "Course code",
+        "students": "Most students",
+        "sections": "Most sections",
+        "status": "Status"
+      },
+      "confirmAll": {
+        "title": "Confirm the offerings of {term}",
+        "message": "Every draft ({count}) will be confirmed and locked; its figures change only once it is reopened.",
+        "confirm": "Confirm"
+      },
+      "status": {
+        "draft": "Draft",
+        "confirmed": "Confirmed",
+        "cancelled": "Cancelled"
+      },
+      "source": {
+        "plan": "From the plans",
+        "catalogue": "From the catalogue",
+        "repeaters": "From failures",
+        "manual": "By hand",
+        "none": "No demand"
+      },
+      "kinds": {
+        "theory": "Theory",
+        "lab": "Lab"
+      },
+      "flags": {
+        "not_estimated": "Not estimated",
+        "gap": "Sections missing",
+        "no_students": "No students",
+        "adjusted": "Adjusted by hand",
+        "catalogue": "From the catalogue",
+        "repeaters": "Has repeaters"
+      },
+      "row": {
+        "year": "Year {year}",
+        "expected": "expected",
+        "barLabel": "From the plans: {plan}; returning after a failure: {returning}",
+        "missing": "Missing: {count} (the course has {existing})",
+        "hasNotes": "Has a note"
+      },
+      "panel": {
+        "close": "Close",
+        "eyebrow": "Offered in {term}",
+        "loading": "Loading the offering…",
+        "how": "How the demand was estimated",
+        "fromPlans": "Sent by the study plans",
+        "noCohorts": "The plans send nobody to this course this term.",
+        "returning": "Failed it before × share returning",
+        "expected": "Students expected",
+        "perSection": "Seats per section: {seats}",
+        "roundedUp": "Divisions are rounded up, so no student is left without a section.",
+        "ahead": "The term is in a coming academic year: each student is counted in the year after their current one, and those past their programme are left out.",
+        "catalogueNote": "These students' programme has no plan in force, so they are counted from the course's year in the catalogue.",
+        "cohort": "{year} · plan semester {semester}",
+        "cohortCatalogue": "{year} · from the catalogue",
+        "less": "Fewer {what}",
+        "more": "More {what}",
+        "cancelledNote": "This course is cancelled for this term and is left out of the timetable.",
+        "confirmedNote": "This course's figures are confirmed and locked.",
+        "confirmedBy": "Confirmed {when} by {name}",
+        "confirmedAt": "Confirmed {when}",
+        "adjustedNote": "These figures were adjusted by hand, so a new estimate leaves them alone.",
+        "notEstimated": "This course's demand has not been estimated yet; the estimate works it out.",
+        "noStudents": "Nobody is expected in this course this term: it can be cancelled, or kept with figures entered by hand.",
+        "figures": "The offering's figures",
+        "fields": {
+          "expected": "Students expected",
+          "theory": "Theory sections",
+          "lab": "Lab sections",
+          "notes": "Note",
+          "notesHint": "Why the figures were changed, or what is worth knowing about this offering…"
+        },
+        "backToEstimate": "Back to the estimate's figures",
+        "save": "Save figures",
+        "saveFirst": "Save the changes first.",
+        "sectionsNow": "The course's sections now, against those planned",
+        "existingPlanned": "Now {existing} · planned {planned}",
+        "gap": "More sections are planned than the course has: add the missing ones on the sections page before the timetable is generated.",
+        "openSections": "Open the course's sections",
+        "history": "When it last ran",
+        "historyLine": "Students: {students} · sections: {sections}",
+        "noHistory": "It has not been in a published timetable before.",
+        "estimatedAt": "Estimated {when}",
+        "actions": {
+          "cancel": "Cancel offering",
+          "restore": "Offer again",
+          "reopen": "Reopen",
+          "confirm": "Confirm"
+        },
+        "invalid": {
+          "students": "The students expected are a whole number from 0 to 10,000.",
+          "sections": "Sections are a whole number from 0 to 99.",
+          "notes": "The note is longer than 1,000 characters."
+        }
+      },
+      "forecast": {
+        "close": "Close",
+        "title": "Estimate demand",
+        "formulaLabel": "The formula",
+        "formula": {
+          "plans": "Sent by the plans",
+          "returning": "Failures × {percent}",
+          "expected": "Expected",
+          "seats": "Seats per section",
+          "sections": "Sections"
+        },
+        "repeat": "Share of failed students who return",
+        "repeatHint": "How many of those who failed a course are expected to take it again this term.",
+        "capacity": {
+          "theory": "Seats per theory section",
+          "lab": "Seats per lab section"
+        },
+        "capacityPlaceholder": "Each course's own",
+        "capacityHint": "Empty: the course's largest section, else {seats}.",
+        "preview": "Recalculate",
+        "previewing": "Estimating the demand…",
+        "ahead": "This term is in a coming academic year: each student is counted in the year after their current one, and those past their programme are left out.",
+        "summer": "A summer term has no semester in the study plans: only students returning after a failure are counted.",
+        "actions": {
+          "add": "Added",
+          "update": "Updated",
+          "keep": "Kept",
+          "same": "Unchanged",
+          "cancelled": "Cancelled"
+        },
+        "empty": "The plans send nobody to any course this term, and nobody who failed one is waiting.",
+        "nothing": "The estimate suggests no change: the offerings match the plans.",
+        "groups": {
+          "add": "Courses to add: {count}",
+          "update": "Figures to update: {count}",
+          "keep": "Kept as they are: {count}",
+          "same": "Unchanged: {count}",
+          "cancelled": "Cancelled, left alone: {count}"
+        },
+        "include": "Include {course}",
+        "figures": {
+          "students": "Students",
+          "theory": "Theory",
+          "lab": "Lab"
+        },
+        "keepWhy": {
+          "confirmed": "Confirmed",
+          "adjusted": "Adjusted by hand"
+        },
+        "firstEstimate": "First estimate",
+        "breakdownChanged": "The breakdown changed",
+        "apply": "Apply ({count})"
+      },
+      "add": {
+        "close": "Close",
+        "title": "Offer a course",
+        "search": "Course code or name…",
+        "hint": "Active courses not offered in this term are listed; a course is estimated as soon as it is offered.",
+        "hours": "Credits: {hours}",
+        "offerOne": "Offer {course}",
+        "offer": "Offer",
+        "none": "No courses match the search.",
+        "allOffered": "Every active course is offered in this term."
+      },
+      "toasts": {
+        "addedOne": "1 course added",
+        "addedTwo": "2 courses added",
+        "added": "{count} courses added",
+        "addedMany": "{count} courses added",
+        "updatedOne": "1 course's figures updated",
+        "updatedTwo": "2 courses' figures updated",
+        "updated": "{count} courses' figures updated",
+        "updatedMany": "{count} courses' figures updated",
+        "and": "; ",
+        "nothing": "Nothing changed.",
+        "offered": "{course} is offered this term.",
+        "saved": "{course}'s figures saved.",
+        "cancel": "{course} is no longer offered this term.",
+        "restore": "{course} is offered again.",
+        "reopen": "{course}'s figures are open again.",
+        "confirmedCourse": "{course}'s figures are confirmed.",
+        "confirmedOne": "1 course confirmed",
+        "confirmedTwo": "2 courses confirmed",
+        "confirmed": "{count} courses confirmed",
+        "confirmedMany": "{count} courses confirmed",
+        "noneToConfirm": "No drafts are waiting for confirmation."
+      },
+      "errors": {
+        "network": "The server could not be reached.",
+        "forbidden": "This page is outside your permissions.",
+        "outOfReach": "This course is outside your reach.",
+        "missing": "This offering was not found.",
+        "load": "The offerings could not be loaded. Try again.",
+        "forecast": "The demand could not be estimated.",
+        "apply": "The estimate could not be applied.",
+        "search": "The courses could not be searched.",
+        "add": "The course could not be offered.",
+        "save": "The figures could not be saved.",
+        "cancel": "The offering could not be cancelled.",
+        "restore": "The course could not be offered again.",
+        "reopen": "The figures could not be reopened.",
+        "confirm": "The figures could not be confirmed."
+      }
+    }
+  }
+}

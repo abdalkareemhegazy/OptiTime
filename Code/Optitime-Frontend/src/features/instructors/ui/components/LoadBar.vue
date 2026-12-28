@@ -2,15 +2,15 @@
   <div class="load" :class="[`is-${state}`, { 'is-compact': compact }]">
     <div class="load__numbers">
       <span class="load__hours">
-        {{ t(`${KEY}.hours`, { count: format(plannedHours) }) }}
+        {{ t(`${KEY}.hours`, { count: number(plannedHours, 1) }) }}
       </span>
-      <span class="load__max">{{ t(`${KEY}.ofMax`, { max: format(maxHours) }) }}</span>
+      <span class="load__max">{{ t(`${KEY}.ofMax`, { max: number(maxHours, 1) }) }}</span>
     </div>
 
     <div
       class="load__track"
       role="img"
-      :aria-label="t(`${KEY}.aria`, { planned: format(plannedHours), max: format(maxHours) })"
+      :aria-label="t(`${KEY}.aria`, { planned: number(plannedHours, 1), max: number(maxHours, 1) })"
     >
       <!-- The minimum they expect to teach, marked on the track. -->
       <span
@@ -19,7 +19,7 @@
         :style="{ '--at': `${minMark}%` }"
         aria-hidden="true"
       >
-        <span class="load__min-tip">{{ t(`${KEY}.min`, { count: format(minHours) }) }}</span>
+        <span class="load__min-tip">{{ t(`${KEY}.min`, { count: number(minHours, 1) }) }}</span>
       </span>
       <span class="load__fill" :style="{ '--w': `${Math.round(ratio * 100)}%` }"></span>
     </div>
@@ -34,6 +34,7 @@
 <script setup>
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { number } from '@/lib/formats'
 
 const KEY = 'pages.instructorsManagement.load'
 
@@ -55,13 +56,7 @@ const props = defineProps({
   compact: { type: Boolean, default: false },
 })
 
-const { t, locale } = useI18n()
-
-function format(value) {
-  return new Intl.NumberFormat(locale.value === 'ar' ? 'ar-EG-u-nu-latn' : 'en-US', {
-    maximumFractionDigits: 1,
-  }).format(Number(value) || 0)
-}
+const { t } = useI18n()
 
 const minMark = computed(() =>
   props.maxHours > 0 ? Math.min(100, (props.minHours / props.maxHours) * 100) : 0,
@@ -69,7 +64,7 @@ const minMark = computed(() =>
 const icon = computed(() => STATE_ICONS[props.state] || STATE_ICONS.free)
 const label = computed(() =>
   props.state === 'over'
-    ? t(`${KEY}.states.over`, { count: format(props.overBy) })
+    ? t(`${KEY}.states.over`, { count: number(props.overBy, 1) })
     : t(`${KEY}.states.${props.state}`),
 )
 </script>
@@ -107,7 +102,7 @@ const label = computed(() =>
 
 .load__hours {
   font-size: var(--ot-t-sm);
-  font-weight: 800;
+  font-weight: 600;
   color: var(--ot-text);
 }
 
@@ -116,8 +111,8 @@ const label = computed(() =>
 }
 
 .load__max {
-  font-size: 0.68rem;
-  font-weight: 700;
+  font-size: var(--ot-t-xs);
+  font-weight: 600;
   color: var(--ot-text-faint);
 }
 
@@ -137,13 +132,7 @@ const label = computed(() =>
   border-radius: inherit;
   background: linear-gradient(90deg, color-mix(in srgb, var(--tone) 65%, #fff), var(--tone));
   transition: width var(--ot-d-slow) var(--ot-ease-out);
-  animation: fill 900ms var(--ot-ease-out) backwards;
-}
-
-@keyframes fill {
-  from {
-    width: 0;
-  }
+  animation: ot-fill 900ms var(--ot-ease-out) backwards;
 }
 
 /* A hairline where the minimum sits, so a light load is visible at a glance. */
@@ -166,8 +155,8 @@ const label = computed(() =>
   border-radius: 6px;
   background: var(--ot-text);
   color: #fff;
-  font-size: 0.6rem;
-  font-weight: 700;
+  font-size: var(--ot-t-2xs);
+  font-weight: 600;
   white-space: nowrap;
   opacity: 0;
   pointer-events: none;
@@ -187,8 +176,8 @@ html[dir='rtl'] .load__min-tip {
   align-items: center;
   gap: 6px;
   margin: 0;
-  font-size: 0.68rem;
-  font-weight: 700;
+  font-size: var(--ot-t-xs);
+  font-weight: 600;
   color: color-mix(in srgb, var(--tone) 75%, #000);
 }
 
