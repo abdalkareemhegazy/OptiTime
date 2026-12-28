@@ -7,12 +7,15 @@ use App\Models\CourseSectionInstructor;
 use App\Models\Instructor;
 use App\Models\Role;
 use App\Models\ScheduleSession;
-use App\Models\Semester;
 use App\Models\Specialization;
 use App\Models\User;
 use App\Models\UserSetting;
 use App\Services\AuditLogger;
 use App\Services\Identity\PasswordPolicy;
+use App\Services\Teaching\InstructorDirectory;
+use App\Services\Teaching\TeachingProfiles;
+use App\Support\Access\Reach;
+use App\Support\Identity\EmployeeNumbers;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -24,19 +27,18 @@ class AdminInstructorController extends Controller
     /** Nobody teaches more than this in a week; it keeps typing slips out. */
     private const MAX_WEEKLY_HOURS = 60;
 
-    public function index(): JsonResponse
+    public function __construct(private readonly InstructorDirectory $directory) {}
+
+    public function index(Request $request): JsonResponse
     {
-        $rows = Instructor::query()
-            ->with(['user.role', 'specialization'])
-            ->orderBy('created_at')
-            ->get();
+        // A dean or head sees the teachers of their own faculty or department.
+        return response()->json($this->directory->all(Reach::departmentIds($request->user(), 'instructors.view')));
+    }
 
-        $loads = $this->teachingLoads();
-        $availability = $this->availabilitySummaries();
-
-        return response()->json(
-            $rows->map(fn (Instructor $instructor) => $this->toResource($instructor, $loads, $availability))->values()->all()
-        );
+    /** `GET /admin/instructors/register`: the teachers' page in one answer, with what their profiles may hold. */
+    public function register(Request $request, TeachingProfiles $profiles): JsonResponse
+    {
+        return response()->json($this->directory->register($request->user()) + ['options' => $profiles->options()]);
     }
 
     public function store(Request $request): JsonResponse
@@ -52,6 +54,8 @@ class AdminInstructorController extends Controller
                 'department_id' => $data['department_id'] ?? null,
                 'full_name' => $data['full_name'],
                 'email' => $data['email'],
+                // Left out, the next number is issued as the account is made.
+                'employee_number' => $data['employee_number'] ?? null,
                 'password_hash' => Hash::make($data['password']),
                 'password_updated_at' => now(),
                 'is_active' => $data['is_active'] ?? true,
@@ -67,17 +71,17 @@ class AdminInstructorController extends Controller
 
             AuditLogger::log($request->user(), 'instructors.create', Instructor::class, $row->id, ['email' => $user->email], $request);
 
-            return $row->load(['user.role', 'specialization']);
+            return $row;
         });
 
-        return response()->json($this->toResource($instructor), 201);
+        return response()->json($this->directory->one($instructor->id), 201);
     }
 
-    public function show(string $id): JsonResponse
+    public function show(Request $request, string $id): JsonResponse
     {
-        $instructor = Instructor::query()->with(['user.role', 'specialization'])->findOrFail($id);
+        Reach::assertCovers($request->user(), 'instructors.view', Instructor::query()->with('user')->findOrFail($id)->user?->department_id);
 
-        return response()->json($this->toResource($instructor));
+        return response()->json($this->directory->one($id));
     }
 
     public function update(Request $request, string $id): JsonResponse
@@ -90,7 +94,7 @@ class AdminInstructorController extends Controller
 
         DB::transaction(function () use ($data, $user, $instructor, $request) {
             $userData = [];
-            foreach (['full_name', 'email'] as $field) {
+            foreach (['full_name', 'email', 'employee_number'] as $field) {
                 if (isset($data[$field])) {
                     $userData[$field] = $data[$field];
                 }
@@ -122,7 +126,7 @@ class AdminInstructorController extends Controller
             AuditLogger::log($request->user(), 'instructors.update', Instructor::class, $instructor->id, array_diff_key($data, ['password' => null]), $request);
         });
 
-        return response()->json($this->toResource($instructor->fresh()->load(['user.role', 'specialization'])));
+        return response()->json($this->directory->one($id));
     }
 
     public function destroy(Request $request, string $id): JsonResponse
@@ -157,8 +161,14 @@ class AdminInstructorController extends Controller
         $editing = $instructor !== null;
         $sometimes = $editing ? 'sometimes|' : 'required|';
 
+        if ($request->has('employee_number')) {
+            $request->merge(['employee_number' => EmployeeNumbers::normalize($request->input('employee_number'))]);
+        }
+
         $data = $request->validate([
             'full_name' => $sometimes.'string|max:150',
+            // What the teacher signs in with besides the e-mail; issued when left out.
+            'employee_number' => ['sometimes', ...EmployeeNumbers::rules($instructor?->user_id)],
             'email' => $sometimes.'email|max:190|unique:users,email'.($editing ? ','.$instructor->user_id : ''),
             // The one password rule (eight characters, a letter and a digit).
             'password' => array_merge([$editing ? 'sometimes' : 'required'], array_slice(PasswordPolicy::rules(false), 1)),
@@ -192,153 +202,5 @@ class AdminInstructorController extends Controller
         }
 
         return $data;
-    }
-
-    /**
-     * What each instructor is already booked to teach this semester, counted in
-     * the hours a week every section they hold carries. Hours, not lectures:
-     * a three-hour course is one three-hour lecture or three of an hour, and
-     * either way it costs them three hours of the week.
-     *
-     * @return array<string, array{sections:int, planned_sections:int, hours:int}>
-     */
-    private function teachingLoads(?string $instructorId = null): array
-    {
-        $semesterId = Semester::query()->where('is_active', true)->value('id');
-
-        $rows = DB::table('course_section_instructors as csi')
-            ->join('course_sections as cs', 'cs.id', '=', 'csi.section_id')
-            ->join('courses as c', 'c.id', '=', 'cs.course_id')
-            ->leftJoin('course_offerings as co', function ($join) use ($semesterId) {
-                $join->on('co.course_id', '=', 'c.id')
-                    ->where('co.semester_id', '=', $semesterId)
-                    ->where('co.is_active', '=', true);
-            })
-            ->when($instructorId !== null, fn ($query) => $query->where('csi.instructor_id', $instructorId))
-            ->select([
-                'csi.instructor_id',
-                'cs.section_type',
-                'c.required_hours',
-                'c.room_consumed_hours',
-                'c.lab_consumed_hours',
-                DB::raw('co.id as offering_id'),
-            ])
-            ->get();
-
-        $loads = [];
-        foreach ($rows as $row) {
-            $key = (string) $row->instructor_id;
-            $loads[$key] ??= ['sections' => 0, 'planned_sections' => 0, 'hours' => 0];
-            $loads[$key]['sections']++;
-
-            // Only courses actually offered this semester reach the timetable.
-            if ($row->offering_id === null) {
-                continue;
-            }
-            $raw = $row->section_type === 'lab'
-                ? ($row->lab_consumed_hours ?? $row->required_hours)
-                : ($row->room_consumed_hours ?? $row->required_hours);
-            $loads[$key]['planned_sections']++;
-            $loads[$key]['hours'] += max(1, (int) $raw);
-        }
-
-        return $loads;
-    }
-
-    /**
-     * The hours each instructor has marked on their availability grid. No grid
-     * at all means no restriction, which the page says in so many words.
-     *
-     * @return array<string, array{has_profile:bool, unavailable_minutes:int, preferred_minutes:int}>
-     */
-    private function availabilitySummaries(?string $instructorId = null): array
-    {
-        $profiles = DB::table('instructor_availability_profiles')
-            ->when($instructorId !== null, fn ($query) => $query->where('instructor_id', $instructorId))
-            ->pluck('id', 'instructor_id');
-
-        $summaries = [];
-        foreach ($profiles as $instructor => $profileId) {
-            $summaries[(string) $instructor] = ['has_profile' => true, 'unavailable_minutes' => 0, 'preferred_minutes' => 0];
-        }
-        if ($profiles->isEmpty()) {
-            return $summaries;
-        }
-
-        $cells = DB::table('instructor_availability_cells')
-            ->whereIn('availability_profile_id', $profiles->values())
-            ->select(['availability_profile_id', 'status', 'start_time', 'end_time'])
-            ->get();
-
-        $byProfile = $profiles->flip();
-        foreach ($cells as $cell) {
-            $instructor = (string) ($byProfile[$cell->availability_profile_id] ?? '');
-            if ($instructor === '') {
-                continue;
-            }
-            $minutes = $this->minutesBetween((string) $cell->start_time, (string) $cell->end_time);
-            $bucket = strtolower(trim((string) $cell->status)) === 'unavailable' ? 'unavailable_minutes' : 'preferred_minutes';
-            $summaries[$instructor][$bucket] += $minutes;
-        }
-
-        return $summaries;
-    }
-
-    private function minutesBetween(string $start, string $end): int
-    {
-        $toMinutes = static function (string $time): int {
-            [$hours, $minutes] = array_pad(array_map('intval', explode(':', substr($time, 0, 5))), 2, 0);
-
-            return $hours * 60 + $minutes;
-        };
-
-        return max(0, $toMinutes($end) - $toMinutes($start));
-    }
-
-    /**
-     * @param  array<string, mixed>|null  $loads
-     * @param  array<string, mixed>|null  $availability
-     * @return array<string, mixed>
-     */
-    private function toResource(Instructor $instructor, ?array $loads = null, ?array $availability = null): array
-    {
-        $user = $instructor->user;
-        $loads ??= $this->teachingLoads($instructor->id);
-        $availability ??= $this->availabilitySummaries($instructor->id);
-
-        $load = $loads[(string) $instructor->id] ?? ['sections' => 0, 'planned_sections' => 0, 'hours' => 0];
-        $grid = $availability[(string) $instructor->id] ?? ['has_profile' => false, 'unavailable_minutes' => 0, 'preferred_minutes' => 0];
-
-        return [
-            'id' => $instructor->id,
-            'user_id' => $user->id,
-            'name' => $user->full_name,
-            'email' => $user->email,
-            'avatar_url' => $user->avatar_url,
-            'department_id' => $user->department_id,
-            'specialization_id' => $instructor->specialization_id,
-            'specialization' => $instructor->specialization ? [
-                'id' => $instructor->specialization->id,
-                'code' => $instructor->specialization->code,
-                'name_ar' => $instructor->specialization->name_ar,
-                'name_en' => $instructor->specialization->name_en,
-            ] : null,
-            'min_work_hours_per_week' => $instructor->min_work_hours_per_week,
-            'max_work_hours_per_week' => $instructor->max_work_hours_per_week,
-            'is_active' => $user->is_active,
-            'last_login_at' => $user->last_login_at,
-            'created_at' => $instructor->created_at,
-            // What they already hold, and what it will cost in the timetable.
-            'sections_count' => $load['sections'],
-            'planned_sections_count' => $load['planned_sections'],
-            // Their week costs what the courses carry, not what a standard
-            // lecture used to last.
-            'planned_weekly_minutes' => $load['hours'] * 60,
-            'availability' => [
-                'has_profile' => (bool) ($grid['has_profile'] ?? false),
-                'unavailable_minutes' => (int) ($grid['unavailable_minutes'] ?? 0),
-                'preferred_minutes' => (int) ($grid['preferred_minutes'] ?? 0),
-            ],
-        ];
     }
 }
