@@ -2,8 +2,6 @@
 
 namespace App\Services;
 
-use App\Models\Course;
-use App\Models\CourseSection;
 use App\Scheduling\ScheduleSettings;
 use App\Scheduling\TimeGrid;
 
@@ -33,15 +31,21 @@ final class SectionMeetingPlanner
     public const MAX_MEETINGS_PER_WEEK = 12;
 
     /**
+     * A tutorial's week when its section says nothing (Phase 6, step 4): the
+     * course carries no tutorial hours of its own.
+     */
+    public const TUTORIAL_MINUTES = 60;
+
+    /**
      * The meetings of one section, as lengths in minutes.
      *
-     * @return list<int>
-     */
-    /**
+     * @param  object  $course  its model, or its row
+     * @param  object  $section  its model, or its row
      * @param  (callable(int): bool)|null  $fits  whether a meeting of this
      *                                            length can be placed at all
+     * @return list<int>
      */
-    public static function meetings(Course $course, CourseSection $section, ScheduleSettings $settings, ?TimeGrid $grid = null, ?callable $fits = null): array
+    public static function meetings(object $course, object $section, ScheduleSettings $settings, ?TimeGrid $grid = null, ?callable $fits = null): array
     {
         $grid ??= TimeGrid::for($settings);
         $longest = $grid->longestFit();
@@ -124,30 +128,21 @@ final class SectionMeetingPlanner
         return array_map(fn (int $minutes): int => $cap($minutes), $meetings);
     }
 
-    /** The contact minutes a week the course carries for this kind of section. */
-    public static function weeklyMinutes(Course $course, CourseSection $section): int
+    /**
+     * The contact minutes a week the course carries for this kind of section.
+     *
+     * @param  object  $course  its model, or its row
+     * @param  object  $section  its model, or its row
+     */
+    public static function weeklyMinutes(object $course, object $section): int
     {
+        if ($section->component === 'tutorial') {
+            return self::TUTORIAL_MINUTES;
+        }
         $hours = $section->section_type === 'lab'
             ? ($course->lab_consumed_hours ?? $course->required_hours)
             : ($course->room_consumed_hours ?? $course->required_hours);
 
         return max(1, (int) $hours) * 60;
-    }
-
-    /**
-     * The plan as the screens show it: how many meetings, how long, and
-     * whether the section said so itself or it was worked out.
-     *
-     * @return array{meetings: list<int>, total_minutes: int, stated: bool}
-     */
-    public static function describe(Course $course, CourseSection $section, ScheduleSettings $settings, ?TimeGrid $grid = null, ?callable $fits = null): array
-    {
-        $meetings = self::meetings($course, $section, $settings, $grid, $fits);
-
-        return [
-            'meetings' => $meetings,
-            'total_minutes' => array_sum($meetings),
-            'stated' => $section->meeting_minutes !== null || $section->meetings_per_week !== null,
-        ];
     }
 }

@@ -5,9 +5,11 @@ namespace App\Services\System\Imports;
 use App\Models\Instructor;
 use App\Models\Role;
 use App\Models\Specialization;
+use App\Models\Student;
 use App\Models\User;
 use App\Models\UserSetting;
 use App\Services\Identity\PasswordPolicy;
+use App\Support\Identity\EmployeeNumbers;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Validator;
@@ -37,6 +39,7 @@ final class InstructorImporter extends Importer
             'full_name' => ['required' => true, 'synonyms' => ['name', 'name ar', 'arabic name', 'الاسم', 'الاسم الكامل', 'اسم المدرس'], 'example' => 'د. خالد يوسف'],
             'name_en' => ['synonyms' => ['english name', 'name en', 'الاسم بالانجليزية'], 'example' => 'Dr. Khaled Yousef'],
             'email' => ['required' => true, 'synonyms' => ['e-mail', 'mail', 'البريد', 'البريد الالكتروني'], 'example' => 'khaled@example.edu'],
+            'employee_number' => ['synonyms' => ['employee number', 'employee id', 'staff number', 'staff id', 'الرقم الوظيفي', 'رقم الموظف'], 'example' => ''],
             'phone' => ['synonyms' => ['mobile', 'phone number', 'الهاتف', 'الجوال'], 'example' => ''],
             'department_code' => ['synonyms' => ['department', 'dept', 'القسم', 'رمز القسم'], 'example' => 'CS'],
             'specialization_code' => ['required' => true, 'synonyms' => ['specialization', 'speciality', 'specialty', 'التخصص', 'رمز التخصص'], 'example' => 'AI'],
@@ -63,6 +66,19 @@ final class InstructorImporter extends Importer
         $context->remember('emails', User::query()->pluck('id', 'email')->mapWithKeys(fn ($id, $email) => [mb_strtolower((string) $email) => $id])->all());
         $context->remember('instructors', Instructor::query()->pluck('id', 'user_id')->all());
         $context->remember('role', ['instructor' => Role::query()->where('code', 'instructor')->value('id')]);
+        // Everything typed into the sign-in box: numbers must not collide with any.
+        $signins = [];
+        foreach (User::query()->get(['id', 'username', 'employee_number']) as $row) {
+            foreach ([$row->username, $row->employee_number] as $name) {
+                if ($name) {
+                    $signins[mb_strtolower((string) $name)] = $row->id;
+                }
+            }
+        }
+        foreach (Student::query()->get(['user_id', 'university_number']) as $row) {
+            $signins[mb_strtolower((string) $row->university_number)] = $row->user_id;
+        }
+        $context->remember('signins', $signins);
     }
 
     public function check(array $values, ImportContext $context): array
@@ -90,6 +106,23 @@ final class InstructorImporter extends Importer
         }
 
         $existing = $this->existing($data, $context);
+        $existingForNumber = $existing?->user_id;
+
+        // Left empty, the next number is issued; given, it is kept in capitals
+        // and must not be what somebody else signs in with.
+        $number = EmployeeNumbers::normalize($values['employee_number'] ?? '');
+        $data['employee_number'] = $number === '' ? null : $number;
+        if ($number !== '') {
+            if (mb_strlen($number) < 3 || mb_strlen($number) > EmployeeNumbers::MAX || ! preg_match(EmployeeNumbers::PATTERN, $number)) {
+                $errors['employee_number'] = 'employee_number_format';
+            } else {
+                $holder = $context->lookup('signins', mb_strtolower($number));
+                $mine = $existingForNumber ?? null;
+                if ($holder && (! $mine || (string) $holder !== (string) $mine)) {
+                    $errors['employee_number'] = 'already_exists';
+                }
+            }
+        }
 
         $data['specialization_id'] = null;
         $specText = $values['specialization_code'] ?? '';
@@ -156,6 +189,7 @@ final class InstructorImporter extends Importer
             'full_name' => $data['full_name'],
             'name_en' => $data['name_en'],
             'email' => $data['email'],
+            'employee_number' => $data['employee_number'],
             'phone' => $data['phone'],
             'password_hash' => Hash::make($data['password'] ?? self::randomPassword()),
             'password_updated_at' => now(),
@@ -173,6 +207,9 @@ final class InstructorImporter extends Importer
 
         $context->remember('emails', $context->lookupAll('emails') + [mb_strtolower((string) $user->email) => $user->id]);
         $context->remember('instructors', $context->lookupAll('instructors') + [$user->id => $instructor->id]);
+        if ($user->employee_number) {
+            $context->remember('signins', $context->lookupAll('signins') + [mb_strtolower((string) $user->employee_number) => $user->id]);
+        }
 
         return $instructor;
     }
@@ -186,6 +223,7 @@ final class InstructorImporter extends Importer
             'name_en' => $data['name_en'],
             'phone' => $data['phone'],
             'department_id' => $data['department_id'],
+            'employee_number' => $data['employee_number'],
         ], fn ($v) => $v !== null));
         if ($data['is_active'] !== null) {
             $user->is_active = $data['is_active'];
