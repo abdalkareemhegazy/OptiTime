@@ -1,58 +1,39 @@
 import { defineStore } from 'pinia'
-import { computed, ref } from 'vue'
+import { shallowRef } from 'vue'
+import { useShelf } from '@/api/useShelf'
 import {
   instructorsService,
   mapApiInstructorToRow,
 } from '@/features/instructors/api/instructors.service'
 import { useOrganizationStore } from '@/features/organization/model/stores/organization.store'
 import { useSpecialitiesStore } from '@/features/specialities/model/stores/specialities.store'
+import { codeText } from '@/lib/names'
 
 export const useInstructorsStore = defineStore('instructors', () => {
-  const instructors = ref([])
-  const initialized = ref(false)
-  const loading = ref(false)
-  const loadError = ref(false)
-  let loadPromise = null
+  const instructors = shallowRef([])
 
-  const instructorsCount = computed(() => instructors.value.length)
-  const activeInstructorsCount = computed(
-    () => instructors.value.filter((row) => row.is_active !== false).length,
-  )
-  const inactiveInstructorsCount = computed(
-    () => instructorsCount.value - activeInstructorsCount.value,
-  )
-
-  async function refresh() {
-    loading.value = true
-    loadError.value = false
-    try {
+  const { initialized, loading, loadError, refresh, ensureInitialized } = useShelf(
+    async (get) => {
       // The structure and the specializations name what each row belongs to.
       const organization = useOrganizationStore()
       const specialities = useSpecialitiesStore()
       const [rows] = await Promise.all([
-        instructorsService.getInstructorsRaw(),
+        instructorsService.getInstructorsRaw(get),
         organization.ensureInitialized(),
         specialities.ensureInitialized(),
       ])
-      // Flattened here so every screen reads instructors the same way.
-      instructors.value = rows.map((row) =>
-        mapApiInstructorToRow(row, organization.faculties ?? []),
-      )
-      initialized.value = true
-      return true
-    } catch {
-      loadError.value = true
-      return false
-    } finally {
-      loading.value = false
-    }
-  }
-
-  function ensureInitialized() {
-    if (initialized.value) return Promise.resolve(true)
-    if (!loadPromise) loadPromise = refresh().finally(() => (loadPromise = null))
-    return loadPromise
-  }
+      const names = {
+        facultyOf: new Map(
+          organization.faculties.flatMap((faculty) =>
+            (faculty.departments ?? []).map((department) => [department.id, faculty.id]),
+          ),
+        ),
+        specialities: new Map(specialities.specialities.map((item) => [item.id, item])),
+      }
+      return rows.map((row) => mapApiInstructorToRow(row, names))
+    },
+    (rows) => (instructors.value = rows),
+  )
 
   function payloadFrom(draft, { includePassword }) {
     const payload = {
@@ -65,6 +46,9 @@ export const useInstructorsStore = defineStore('instructors', () => {
       is_active: Boolean(draft.is_active),
     }
     if (includePassword && draft.password) payload.password = draft.password
+    // Left blank, the server issues the next number (or keeps the one it has).
+    const number = codeText(draft.employee_number)
+    if (number) payload.employee_number = number
     return payload
   }
 
@@ -88,9 +72,6 @@ export const useInstructorsStore = defineStore('instructors', () => {
     initialized,
     loading,
     loadError,
-    instructorsCount,
-    activeInstructorsCount,
-    inactiveInstructorsCount,
     refresh,
     ensureInitialized,
     saveInstructor,
