@@ -10,9 +10,11 @@
 
     <div
       class="ag__grid"
+      :class="{ 'is-painting': painting, 'is-disabled': disabled }"
       :style="{ '--days': days.length }"
       role="group"
       :aria-label="t(`${KEY}.grid.label`)"
+      @pointerleave="painting && $emit('stroke-end')"
     >
       <!-- Corner, then a heading per day -->
       <span class="ag__corner" aria-hidden="true"></span>
@@ -23,17 +25,17 @@
         class="ag__day"
         :disabled="disabled"
         :title="t(`${KEY}.grid.dayAction`, { day: dayLabels[day] ?? day })"
-        @click="$emit('day', day, dayIsClear(day) ? 'unavailable' : 'free')"
+        @click="$emit('day', day)"
       >
         <span class="ag__day-name">{{ dayLabels[day] ?? day }}</span>
         <i
           class="ag__day-icon"
-          :class="dayIsClear(day) ? 'bi bi-slash-circle' : 'bi bi-arrow-counterclockwise'"
+          :class="dayClosed(day) ? 'bi bi-arrow-counterclockwise' : 'bi bi-slash-circle'"
           aria-hidden="true"
         ></i>
       </button>
 
-      <!-- One row per slot of the day -->
+      <!-- One row per step of the day -->
       <template v-for="slot in slots" :key="slot.start">
         <span class="ag__time">
           <b>{{ slot.start }}</b>
@@ -45,13 +47,24 @@
           :key="`${day}-${slot.start}`"
           type="button"
           class="ag__cell"
-          :class="`ag__cell--${slot.blocked ? 'break' : stateOf(day, slot.start)}`"
+          :class="[
+            `ag__cell--${slot.blocked ? 'break' : stateOf(day, slot.start)}`,
+            {
+              'is-refused': refused.has(`${day}|${slot.start}`),
+              'is-unexplained': unexplained(day, slot),
+            },
+          ]"
+          :data-day="day"
+          :data-start="slot.start"
           :disabled="disabled || slot.blocked"
           :aria-label="cellLabel(day, slot)"
-          @click="$emit('toggle', day, slot)"
+          :title="cellTitle(day, slot)"
+          @click="onClick($event, day, slot)"
+          @pointerdown="onPointerDown($event, day, slot)"
+          @pointerenter="onPointerEnter(day, slot)"
         >
-          <i v-if="!slot.blocked" :class="ICONS[stateOf(day, slot.start)]" aria-hidden="true"></i>
-          <i v-else class="bi bi-cup-hot" aria-hidden="true"></i>
+          <i v-if="slot.blocked" class="bi bi-cup-hot" aria-hidden="true"></i>
+          <i v-else :class="ICONS[stateOf(day, slot.start)]" aria-hidden="true"></i>
         </button>
       </template>
     </div>
@@ -61,14 +74,20 @@
 </template>
 
 <script setup>
+/**
+ * The week, step by step: open, preferred, closed, and the breaks nothing is
+ * placed in. With a mouse or a pen a stroke paints every step it passes
+ * over; a finger taps one step at a time (so the page still scrolls); the
+ * keyboard reaches every step and applies the brush with Enter or Space.
+ */
+import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { KEY } from '@/features/instructor-preferences/lib/availability'
 
-const KEY = 'pages.instructorSelfAvailability'
-
-const LEGEND = ['free', 'preferred', 'unavailable', 'break']
+const LEGEND = ['open', 'preferred', 'unavailable', 'break']
 
 const ICONS = {
-  free: 'bi bi-dot',
+  open: 'bi bi-dot',
   preferred: 'bi bi-star-fill',
   unavailable: 'bi bi-x-lg',
 }
@@ -78,20 +97,67 @@ const props = defineProps({
   days: { type: Array, default: () => [] },
   /** Short day value → the name to show. */
   dayLabels: { type: Object, default: () => ({}) },
-  /** The slots of one day, with breaks marked. */
+  /** The steps of one day, with breaks marked. */
   slots: { type: Array, default: () => [] },
-  /** (day, start) → 'free' | 'preferred' | 'unavailable' */
+  /** (day, start) → 'open' | 'preferred' | 'unavailable' */
   stateOf: { type: Function, required: true },
+  /** (day, start) → the closed cell, with its reason, or null */
+  reasonOf: { type: Function, default: () => null },
+  /** Reason code → its name. */
+  reasonLabels: { type: Object, default: () => ({}) },
+  /** Keys (day|start) the server refused. */
+  refused: { type: Set, default: () => new Set() },
   disabled: { type: Boolean, default: false },
 })
 
-defineEmits(['toggle', 'day'])
+const emit = defineEmits(['stroke-start', 'stroke-enter', 'stroke-end', 'press', 'day'])
 
 const { t } = useI18n()
+const painting = ref(false)
 
-/** A day nobody has spoken about yet, which the header button acts on. */
-function dayIsClear(day) {
-  return props.slots.every((slot) => slot.blocked || props.stateOf(day, slot.start) === 'free')
+function onPointerDown(event, day, slot) {
+  if (props.disabled || slot.blocked || event.button > 0) return
+  // A finger taps: one step, and the page goes on scrolling under it.
+  if (event.pointerType === 'touch') {
+    emit('press', day, slot)
+    return
+  }
+  event.preventDefault()
+  // A pen holds on to the step it pressed; let go, so the stroke reaches the next ones.
+  if (event.currentTarget?.hasPointerCapture?.(event.pointerId)) {
+    event.currentTarget.releasePointerCapture(event.pointerId)
+  }
+  painting.value = true
+  emit('stroke-start', day, slot)
+}
+
+function onPointerEnter(day, slot) {
+  if (painting.value && !slot.blocked) emit('stroke-enter', day, slot)
+}
+
+function stop() {
+  if (!painting.value) return
+  painting.value = false
+  emit('stroke-end')
+}
+
+/** A click from the keyboard (detail 0) applies the brush; a pointer's was already a stroke. */
+function onClick(event, day, slot) {
+  if (event.detail === 0) emit('press', day, slot)
+}
+
+onMounted(() => window.addEventListener('pointerup', stop))
+onBeforeUnmount(() => window.removeEventListener('pointerup', stop))
+
+function dayClosed(day) {
+  return props.slots.every(
+    (slot) => slot.blocked || props.stateOf(day, slot.start) === 'unavailable',
+  )
+}
+
+function unexplained(day, slot) {
+  const cell = props.reasonOf(day, slot.start)
+  return Boolean(cell) && !cell.reason_code && !String(cell.reason ?? '').trim()
 }
 
 function cellLabel(day, slot) {
@@ -102,6 +168,15 @@ function cellLabel(day, slot) {
     end: slot.end,
     state: t(`${KEY}.states.${state}`),
   })
+}
+
+function cellTitle(day, slot) {
+  const cell = slot.blocked ? null : props.reasonOf(day, slot.start)
+  if (!cell) return cellLabel(day, slot)
+  const why = [cell.reason_code ? props.reasonLabels[cell.reason_code] : '', cell.reason ?? '']
+    .filter(Boolean)
+    .join(' — ')
+  return why ? `${cellLabel(day, slot)} · ${why}` : cellLabel(day, slot)
 }
 </script>
 
@@ -119,7 +194,7 @@ function cellLabel(day, slot) {
   flex-wrap: wrap;
   gap: 7px 16px;
   margin: 0;
-  font-size: 0.66rem;
+  font-size: var(--ot-t-2xs);
   color: var(--ot-text-muted);
 }
 
@@ -136,7 +211,7 @@ function cellLabel(day, slot) {
   border: 1px solid transparent;
 }
 
-.ag__swatch--free {
+.ag__swatch--open {
   background: var(--ot-surface);
   border-color: var(--ot-border-strong);
 }
@@ -164,6 +239,11 @@ function cellLabel(day, slot) {
   grid-template-columns: auto repeat(var(--days), minmax(0, 1fr));
   gap: 5px;
   align-items: stretch;
+  user-select: none;
+}
+
+.ag__grid.is-painting .ag__cell {
+  cursor: crosshair;
 }
 
 .ag__corner {
@@ -182,7 +262,7 @@ function cellLabel(day, slot) {
   background: var(--ot-surface-2);
   font: inherit;
   font-size: var(--ot-t-xs);
-  font-weight: 800;
+  font-weight: 600;
   color: var(--ot-text);
   cursor: pointer;
   transition:
@@ -229,19 +309,20 @@ function cellLabel(day, slot) {
 }
 
 .ag__time b {
-  font-size: 0.68rem;
-  font-weight: 800;
+  font-size: var(--ot-t-xs);
+  font-weight: 600;
   color: var(--ot-text);
   font-variant-numeric: tabular-nums;
 }
 
 .ag__time small {
-  font-size: 0.56rem;
+  font-size: var(--ot-t-2xs);
   color: var(--ot-text-faint);
   font-variant-numeric: tabular-nums;
 }
 
 .ag__cell {
+  position: relative;
   display: grid;
   place-items: center;
   min-width: 0;
@@ -252,6 +333,8 @@ function cellLabel(day, slot) {
   font-size: 11px;
   color: var(--ot-text-faint);
   cursor: pointer;
+  /* A finger scrolls the page; a mouse paints. */
+  touch-action: pan-y;
   transition:
     background var(--ot-d-fast) var(--ot-ease),
     border-color var(--ot-d-fast) var(--ot-ease),
@@ -263,7 +346,7 @@ function cellLabel(day, slot) {
   border-color: var(--ot-border-strong);
 }
 
-.ag__cell--free i {
+.ag__cell--open i {
   opacity: 0.35;
 }
 
@@ -279,6 +362,22 @@ function cellLabel(day, slot) {
   color: #b91c1c;
 }
 
+/* A closed time with no reason yet: a dot asks for one. */
+.ag__cell.is-unexplained::after {
+  content: '';
+  position: absolute;
+  inset-block-start: 4px;
+  inset-inline-end: 4px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #f59e0b;
+}
+
+.ag__cell.is-refused {
+  box-shadow: 0 0 0 2px #e11d48;
+}
+
 .ag__cell--break {
   border-color: transparent;
   background: repeating-linear-gradient(135deg, #e2e8f0 0 5px, #f1f5f9 5px 10px);
@@ -286,11 +385,15 @@ function cellLabel(day, slot) {
   cursor: not-allowed;
 }
 
+.ag__grid.is-disabled .ag__cell:not(.ag__cell--break) {
+  cursor: default;
+}
+
 .ag__hint {
   margin: 0;
   font-size: var(--ot-t-xs);
   color: var(--ot-text-faint);
-  line-height: 1.55;
+  line-height: var(--ot-lh-snug);
 }
 
 @media (max-width: 700px) {
@@ -304,7 +407,7 @@ function cellLabel(day, slot) {
   }
 
   .ag__time b {
-    font-size: 0.6rem;
+    font-size: var(--ot-t-2xs);
   }
 
   .ag__time small {
@@ -313,7 +416,7 @@ function cellLabel(day, slot) {
 
   .ag__day {
     padding: 6px 2px;
-    font-size: 0.6rem;
+    font-size: var(--ot-t-2xs);
   }
 
   .ag__day-icon {

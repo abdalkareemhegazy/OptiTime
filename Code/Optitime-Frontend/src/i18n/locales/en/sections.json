@@ -1,0 +1,254 @@
+{
+  "pages": {
+    "sections": {
+      "title": "Sections",
+      "subtitle": "Each course's sections in the term: component, number and seats, a lab tied to its theory section, how and to whom it is taught, and its teachers with their roles and shares of the load.",
+      "term": "Term",
+      "pending": "The database has not been updated for sections yet; sections by term appear once the updates run.",
+      "closedNote": "This term is closed: its sections are shown for reference only.",
+      "search": "Search by course, section or teacher…",
+      "actions": {
+        "copy": "Copy last term's sections ({count})",
+        "plan": "Create planned sections ({count})",
+        "retry": "Try again",
+        "clearFilters": "Clear filters"
+      },
+      "stats": {
+        "sections": "Sections",
+        "split": "Theory {theory} · Lab {lab} · Tutorial {tutorial}",
+        "seats": "Seats",
+        "noTeacher": "Without a teacher",
+        "missing": "Courses missing sections",
+        "short": "Fewer seats than students"
+      },
+      "empty": {
+        "errorTitle": "The sections could not be loaded",
+        "noTermTitle": "No term to plan",
+        "noTermText": "Create the term on the academic calendar; then prepare its offerings and sections.",
+        "noCoursesTitle": "Nothing is offered in {term} yet",
+        "noCoursesText": "Sections are made for the courses offered: prepare the term's offerings first.",
+        "toOfferings": "To course offerings",
+        "filtered": "No sections match these filters."
+      },
+      "filters": {
+        "label": "Filter the sections",
+        "all": "All",
+        "attention": "Worth a look",
+        "no_teacher": "Without a teacher",
+        "cancelled": "Cancelled",
+        "component": "Component",
+        "allComponents": "All components",
+        "department": "Department",
+        "allDepartments": "All departments"
+      },
+      "components": {
+        "theory": "Theory",
+        "lab": "Lab",
+        "tutorial": "Tutorial"
+      },
+      "roles": {
+        "primary": "Primary",
+        "co_instructor": "Co-instructor",
+        "assistant": "Assistant"
+      },
+      "statuses": {
+        "planned": "Planned",
+        "open": "Open",
+        "closed": "Closed",
+        "cancelled": "Cancelled"
+      },
+      "delivery": {
+        "in_person": "In person",
+        "online": "Online",
+        "blended": "Blended"
+      },
+      "languages": {
+        "ar": "Arabic",
+        "en": "English"
+      },
+      "genders": {
+        "any": "Anyone",
+        "male": "Men",
+        "female": "Women"
+      },
+      "flags": {
+        "no_teacher": "No teacher",
+        "not_qualified": "Not in the teaching profile",
+        "overloaded": "Overloaded",
+        "untied": "Not tied"
+      },
+      "course": {
+        "offeringDraft": "Offering in draft",
+        "expected": "Students expected",
+        "planned": "planned {count}",
+        "seats": "Seats: {count}",
+        "plan": "Create planned ({count})",
+        "copy": "Copy from last term",
+        "addLabel": "Add a section",
+        "add": "Add a {kind} section",
+        "short": "The sections seat fewer than the students expected ({expected}).",
+        "allFiltered": "None of this course's sections match the filters.",
+        "none": "This course has no section in this term yet."
+      },
+      "row": {
+        "tiedTo": "Tied to {number}",
+        "seats": "seats",
+        "noTeacher": "No teacher",
+        "restricted": "Kept to certain students",
+        "restrictedShort": "Restricted"
+      },
+      "panel": {
+        "close": "Close",
+        "eyebrow": "{course} — {term}",
+        "tabsLabel": "The section's parts",
+        "tabs": {
+          "details": "Details",
+          "teachers": "Teachers",
+          "status": "Status"
+        },
+        "loading": "Loading the section…",
+        "fields": {
+          "name": "Name",
+          "number": "Number",
+          "component": "Component",
+          "capacity": "Seats",
+          "parent": "Tied theory section",
+          "delivery": "Delivery",
+          "language": "Language",
+          "levels": "Years",
+          "gender": "Students",
+          "programs": "Programmes",
+          "meetings": "Meetings a week",
+          "minutes": "Minutes a meeting",
+          "notes": "Note",
+          "status": "Section status"
+        },
+        "invalid": {
+          "required": "This is required.",
+          "taken": "Already used by another of the course's sections this term.",
+          "format": "Latin letters and digits only, up to five.",
+          "range": "Outside the allowed range.",
+          "invalid": "Not valid.",
+          "theory_has_no_parent": "A theory section is not tied to another."
+        },
+        "componentChange": "Changing the component removes the section's lectures from draft timetables: they sat in the other kind of room.",
+        "noParent": "Not tied",
+        "parentHint": "A section tied to a theory section takes its students from it.",
+        "deliveryHint": "The delivery mode is recorded and shown; for now the generator still books a room for the section.",
+        "restrictions": "Who may take it",
+        "restrictionsHint": "Empty: anyone taking the course. Only students who match are seated in it.",
+        "year": "Year {year}",
+        "week": "Its week",
+        "weekHint": "Empty: one meeting as long as its teaching ({minutes} minutes a week), split when the day cannot hold it.",
+        "auto": "Automatic",
+        "save": "Save details",
+        "teachers": {
+          "intro": "The primary teacher carries the section's lectures; co-instructors and assistants attend them too, so all must be free then. The load share is how much of the section's hours counts towards each one's load.",
+          "qualified": "In the teaching profile",
+          "notQualified": "Not in the teaching profile",
+          "load": "Load: {hours} of {max} h",
+          "remove": "Remove {name}",
+          "role": "Role",
+          "share": "Load share",
+          "none": "No teacher is on this section yet.",
+          "search": "Find a teacher by name or employee number…",
+          "ownDepartment": "Same department",
+          "add": "Add {name}",
+          "save": "Save teachers",
+          "needPrimary": "One primary teacher is needed."
+        },
+        "statusHints": {
+          "planned": "Being prepared for the term; registration has not opened.",
+          "open": "Open for registration.",
+          "closed": "Closed for registration; taught as usual.",
+          "cancelled": "Not taught this term, and left out of the timetable."
+        },
+        "reason": "Why it was cancelled",
+        "lectures": {
+          "draft": "In draft timetables",
+          "published": "In published timetables",
+          "graded": "With marks"
+        },
+        "actions": {
+          "cancel": "Cancel section",
+          "restore": "Restore section",
+          "delete": "Delete section"
+        }
+      },
+      "cancelDialog": {
+        "title": "Cancel {name}",
+        "text": "A cancelled section is not taught and stays out of the timetable; its lectures leave draft timetables, and any section tied to it is untied. It can be restored later.",
+        "reason": "Why",
+        "confirm": "Cancel section",
+        "needReason": "Give a reason.",
+        "keep": "Keep the section"
+      },
+      "deleteDialog": {
+        "title": "Delete {name}",
+        "message": "The section, its teachers and its lectures in draft timetables are deleted, and any section tied to it is untied. This cannot be undone.",
+        "confirm": "Delete"
+      },
+      "toasts": {
+        "planNothing": "No planned section is missing.",
+        "copyNothing": "No earlier term has sections to copy for these courses.",
+        "added": "{name} added.",
+        "saved": "{name} saved.",
+        "teachersSaved": "Teachers saved.",
+        "cancelled": "{name} cancelled.",
+        "restored": "{name} restored.",
+        "deleted": "{name} deleted.",
+        "madeOne": "1 section created.",
+        "madeTwo": "2 sections created.",
+        "made": "{count} sections created.",
+        "madeMany": "{count} sections created.",
+        "savedRemovedOne": "Section saved; 1 lecture left draft timetables.",
+        "savedRemovedTwo": "Section saved; 2 lectures left draft timetables.",
+        "savedRemoved": "Section saved; {count} lectures left draft timetables.",
+        "savedRemovedMany": "Section saved; {count} lectures left draft timetables.",
+        "movedOne": "1 lecture passed to the primary teacher.",
+        "movedTwo": "2 lectures passed to the primary teacher.",
+        "moved": "{count} lectures passed to the primary teacher.",
+        "movedMany": "{count} lectures passed to the primary teacher.",
+        "removedOne": "1 lecture left draft timetables.",
+        "removedTwo": "2 lectures left draft timetables.",
+        "removed": "{count} lectures left draft timetables.",
+        "removedMany": "{count} lectures left draft timetables.",
+        "cancelledRemovedOne": "Section cancelled; 1 lecture left draft timetables.",
+        "cancelledRemovedTwo": "Section cancelled; 2 lectures left draft timetables.",
+        "cancelledRemoved": "Section cancelled; {count} lectures left draft timetables.",
+        "cancelledRemovedMany": "Section cancelled; {count} lectures left draft timetables.",
+        "deletedRemovedOne": "Section deleted, with 1 lecture from draft timetables.",
+        "deletedRemovedTwo": "Section deleted, with 2 lectures from draft timetables.",
+        "deletedRemoved": "Section deleted, with {count} lectures from draft timetables.",
+        "deletedRemovedMany": "Section deleted, with {count} lectures from draft timetables.",
+        "status": {
+          "planned": "{name} is back to planned.",
+          "open": "{name} is open for registration.",
+          "closed": "{name} is closed for registration."
+        }
+      },
+      "errors": {
+        "network": "The server could not be reached.",
+        "forbidden": "This page is outside your permissions.",
+        "outOfReach": "This section is outside your reach.",
+        "missing": "This section was not found.",
+        "load": "The sections could not be loaded. Try again.",
+        "plan": "The planned sections could not be created.",
+        "copy": "Last term's sections could not be copied.",
+        "add": "The section could not be added.",
+        "save": "The section could not be saved.",
+        "status": "The section's status could not be changed.",
+        "teachers": "The teachers could not be saved.",
+        "cancel": "The section could not be cancelled.",
+        "restore": "The section could not be restored.",
+        "delete": "The section could not be deleted.",
+        "protected": {
+          "save": "This section has lectures in a published timetable or lectures with marks, so its component cannot change.",
+          "teachers": "This section has lectures in a published timetable or lectures with marks, so it keeps at least one teacher.",
+          "cancel": "This section has lectures in a published timetable or lectures with marks, so it cannot be cancelled.",
+          "delete": "This section has lectures in a published timetable or lectures with marks, so it cannot be deleted."
+        }
+      }
+    }
+  }
+}

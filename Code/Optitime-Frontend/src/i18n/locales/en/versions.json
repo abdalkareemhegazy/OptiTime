@@ -1,0 +1,479 @@
+{
+  "pages": {
+    "timetableVersions": {
+      "title": "Timetable versions",
+      "subtitle": "Every version of a term's timetable and where it stands: drafted, submitted for approval after a checklist, returned with comments pinned to its lectures or approved, then published and archived. A term has one published timetable per faculty, or a single one for the whole institution.",
+      "term": "Term",
+      "pending": "The database has not been updated for timetable versions yet; the versions and their approval appear once the updates are run.",
+      "closedNote": "This term is closed: its timetable versions are read-only.",
+      "versionNo": "Version {n}",
+      "versionNamed": "“{name}”",
+      "wholeInstitution": "Whole institution",
+      "inForce": "In force",
+      "readOnly": "Read-only",
+      "statuses": {
+        "draft": "Draft",
+        "submitted": "Awaiting approval",
+        "returned": "Returned with comments",
+        "approved": "Approved",
+        "published": "Published",
+        "archived": "Archived"
+      },
+      "statusHints": {
+        "draft": "Changed freely, and submitted for approval once it passes its checklist.",
+        "submitted": "Waiting for academic affairs to review it; it does not change until it is returned or withdrawn.",
+        "returned": "Returned with comments: deal with them, then submit it again.",
+        "approved": "Approved, and waiting to be published.",
+        "published": "Published: teachers and students read it.",
+        "archived": "A newer version took its place; it is kept for reference."
+      },
+      "sources": {
+        "generated": "Generated",
+        "manual": "Built by hand",
+        "cloned": "Copied"
+      },
+      "stats": {
+        "versions": "Versions",
+        "drafts": "Being drafted",
+        "waiting": "Awaiting approval",
+        "inForce": "Published now",
+        "comments": "Open comments"
+      },
+      "actions": {
+        "new": "New version",
+        "compare": "Compare the two",
+        "compareStart": "Compare two versions",
+        "compareCancel": "Cancel comparison",
+        "retry": "Try again",
+        "openBoard": "Open on the board",
+        "review": "Review it",
+        "details": "Details",
+        "clone": "Copy into a draft",
+        "rename": "Name and note",
+        "delete": "Delete the draft",
+        "submit": "Submit for approval",
+        "withdraw": "Withdraw it",
+        "check": "Run the checklist",
+        "recheck": "Check again",
+        "close": "Close",
+        "save": "Save",
+        "cancel": "Cancel",
+        "approve": "Approve",
+        "return": "Return with comments",
+        "publish": "Publish",
+        "compareInForce": "Compare with the one in force",
+        "allVersions": "All of the term's versions"
+      },
+      "card": {
+        "lectures": "{count} lectures",
+        "lecturesOne": "1 lecture",
+        "lecturesTwo": "2 lectures",
+        "lecturesMany": "{count} lectures",
+        "lecturesZero": "No lectures",
+        "comments": "{count} open comments",
+        "commentsOne": "1 open comment",
+        "commentsTwo": "2 open comments",
+        "commentsMany": "{count} open comments",
+        "conflicts": "{count} problems at the last check",
+        "conflictsOne": "1 problem at the last check",
+        "conflictsTwo": "2 problems at the last check",
+        "conflictsMany": "{count} problems at the last check",
+        "checkOk": "Passed its last check",
+        "clonedFrom": "Copied from {name}",
+        "pick": "Pick it to compare",
+        "picked": "Picked to compare"
+      },
+      "people": {
+        "created": "Drafted",
+        "submitted": "Submitted for approval",
+        "reviewed": "Reviewed",
+        "returned": "Returned",
+        "approved": "Approved",
+        "published": "Published",
+        "archived": "Archived"
+      },
+      "scopes": {
+        "inForce": "In force: {name}",
+        "notPublished": "Nothing published yet",
+        "label": "Scope"
+      },
+      "filters": {
+        "label": "Filter the versions",
+        "all": "All",
+        "working": "Being drafted",
+        "waiting": "Awaiting a decision",
+        "published": "Published",
+        "archived": "Archived"
+      },
+      "tabs": {
+        "label": "The version's parts",
+        "overview": "Version",
+        "checklist": "Checklist",
+        "quality": "Quality",
+        "comments": "Comments",
+        "history": "History"
+      },
+      "panel": {
+        "eyebrow": "A version of the {term} timetable",
+        "notes": "Drafting note",
+        "noNotes": "No note on this version.",
+        "replaces": "Published, it would take the place of: {names}.",
+        "replacesNothing": "Published, it would be the first timetable published for its scope.",
+        "scopeClash": "This term's timetable is published for the whole institution, so a version for one faculty is not published over it; publish a version for the whole institution instead.",
+        "facts": "About the version",
+        "lectures": "Lectures",
+        "source": "Made",
+        "algorithm": "Algorithm",
+        "algorithms": {
+          "hybrid": "Smart hybrid",
+          "genetic": "Genetic algorithm",
+          "backtracking": "Backtracking"
+        }
+      },
+      "check": {
+        "title": "Checklist",
+        "hint": "A version is checked before it is submitted, approved and published: no hard conflict, every section with its lectures, no teacher over their limit, and the students seated without a clash.",
+        "never": "This version has not been checked yet.",
+        "stale": "The version changed after its last check; check it again to see where it stands now.",
+        "checkedAt": "Last checked {when}",
+        "passed": "The version passes its checklist.",
+        "failed": "Items that stop the version going further:",
+        "informative": "For information",
+        "running": "Checking the version…",
+        "more": "and {count} more",
+        "items": {
+          "lectures": {
+            "title": "It has lectures",
+            "ok": "{count} lectures in the version.",
+            "okOne": "1 lecture in the version.",
+            "okTwo": "2 lectures in the version.",
+            "okMany": "{count} lectures in the version.",
+            "bad": "No lectures in the version yet.",
+            "badOne": "No lectures in the version yet.",
+            "badTwo": "No lectures in the version yet.",
+            "badMany": "No lectures in the version yet."
+          },
+          "hard_rules": {
+            "title": "No hard rule broken",
+            "ok": "No room or teacher clash, and no lecture outside the teaching day or in the wrong kind of room.",
+            "okOne": "No room or teacher clash, and no lecture outside the teaching day or in the wrong kind of room.",
+            "okTwo": "No room or teacher clash, and no lecture outside the teaching day or in the wrong kind of room.",
+            "okMany": "No room or teacher clash, and no lecture outside the teaching day or in the wrong kind of room.",
+            "bad": "{count} hard rules broken:",
+            "badOne": "1 hard rule broken:",
+            "badTwo": "2 hard rules broken:",
+            "badMany": "{count} hard rules broken:"
+          },
+          "complete": {
+            "title": "Every section has its lectures",
+            "ok": "Every section in scope has its lectures.",
+            "okOne": "Every section in scope has its lectures.",
+            "okTwo": "Every section in scope has its lectures.",
+            "okMany": "Every section in scope has its lectures.",
+            "bad": "{count} sections are missing lectures.",
+            "badOne": "1 section is missing lectures.",
+            "badTwo": "2 sections are missing lectures.",
+            "badMany": "{count} sections are missing lectures."
+          },
+          "in_scope": {
+            "title": "All its lectures belong to its scope",
+            "ok": "Every lecture is for a course in the version's scope.",
+            "okOne": "Every lecture is for a course in the version's scope.",
+            "okTwo": "Every lecture is for a course in the version's scope.",
+            "okMany": "Every lecture is for a course in the version's scope.",
+            "bad": "{count} lectures are for courses outside the version's faculty:",
+            "badOne": "1 lecture is for a course outside the version's faculty:",
+            "badTwo": "2 lectures are for courses outside the version's faculty:",
+            "badMany": "{count} lectures are for courses outside the version's faculty:"
+          },
+          "other_versions": {
+            "title": "No clash with the other faculties' timetables",
+            "ok": "No room or teacher is in two places against the other faculties' published timetables.",
+            "okOne": "No room or teacher is in two places against the other faculties' published timetables.",
+            "okTwo": "No room or teacher is in two places against the other faculties' published timetables.",
+            "okMany": "No room or teacher is in two places against the other faculties' published timetables.",
+            "bad": "{count} clashes with the other faculties' published timetables:",
+            "badOne": "1 clash with the other faculties' published timetables:",
+            "badTwo": "2 clashes with the other faculties' published timetables:",
+            "badMany": "{count} clashes with the other faculties' published timetables:"
+          },
+          "loads": {
+            "title": "No teacher over their weekly limit",
+            "ok": "Every teacher's hours are within their maximum.",
+            "okOne": "Every teacher's hours are within their maximum.",
+            "okTwo": "Every teacher's hours are within their maximum.",
+            "okMany": "Every teacher's hours are within their maximum.",
+            "bad": "{count} teachers are over their weekly limit.",
+            "badOne": "1 teacher is over their weekly limit.",
+            "badTwo": "2 teachers are over their weekly limit.",
+            "badMany": "{count} teachers are over their weekly limit."
+          },
+          "seating": {
+            "title": "The students are seated without problems",
+            "ok": "No student in two lectures at once, and no room over its seats.",
+            "okOne": "No student in two lectures at once, and no room over its seats.",
+            "okTwo": "No student in two lectures at once, and no room over its seats.",
+            "okMany": "No student in two lectures at once, and no room over its seats.",
+            "bad": "{count} problems seating the students:",
+            "badOne": "1 problem seating the students:",
+            "badTwo": "2 problems seating the students:",
+            "badMany": "{count} problems seating the students:"
+          },
+          "comments": {
+            "title": "Every comment dealt with",
+            "ok": "No open comment on the version.",
+            "okOne": "No open comment on the version.",
+            "okTwo": "No open comment on the version.",
+            "okMany": "No open comment on the version.",
+            "bad": "{count} open comments; deal with them and mark them done before submitting.",
+            "badOne": "1 open comment; deal with it and mark it done before submitting.",
+            "badTwo": "2 open comments; deal with them and mark them done before submitting.",
+            "badMany": "{count} open comments; deal with them and mark them done before submitting."
+          },
+          "quality": {
+            "title": "Timetable quality",
+            "info": "How well the soft rules are met: shown for information, it stops nothing.",
+            "above": "The quality is above the minimum needed to submit.",
+            "below": "The quality is below the minimum needed to submit."
+          }
+        },
+        "reasons": {
+          "room_taken_elsewhere": "Lectures in a room another faculty uses at the same time: {count}."
+        },
+        "score": "Quality score: {value} out of 100",
+        "kinds": {
+          "room": "Same room",
+          "teacher": "Same teacher"
+        },
+        "against": "as {lecture} in {version}",
+        "scoreNone": "No lectures to measure yet.",
+        "minimum": "Minimum to submit: {value}",
+        "softOpen": "Open soft conflicts: {count}"
+      },
+      "comments": {
+        "title": "Comments",
+        "hint": "Written on the whole version or on one of its lectures, then dealt with and marked done before the version is submitted again.",
+        "empty": "No comments on this version.",
+        "emptyOpen": "No open comment.",
+        "emptyLecture": "No comments on this lecture.",
+        "write": "New comment",
+        "placeholder": "What needs to change?",
+        "on": "On",
+        "wholeVersion": "The whole version",
+        "selectedLecture": "The chosen lecture: {lecture}",
+        "send": "Add the comment",
+        "resolve": "Mark done",
+        "reopen": "Reopen",
+        "remove": "Delete",
+        "resolved": "Done",
+        "resolvedBy": "Done: {name} · {when}",
+        "open": "Open",
+        "you": "You",
+        "showAll": "All",
+        "showOpen": "Open",
+        "showLecture": "This lecture",
+        "goToLecture": "Show the lecture in the timetable",
+        "unpinned": "On the whole version",
+        "readOnly": "Comments are not added to an archived version.",
+        "counter": "{count} / {max}"
+      },
+      "history": {
+        "title": "The version's history",
+        "empty": "Nothing recorded yet.",
+        "actions": {
+          "created": "Created",
+          "cloned": "Copied from another version",
+          "submitted": "Submitted for approval",
+          "withdrawn": "Withdrawn from approval",
+          "returned": "Returned with comments",
+          "approved": "Approved",
+          "published": "Published",
+          "archived": "Archived"
+        },
+        "from": "Copied from {name}",
+        "replacedBy": "Replaced by {name}",
+        "replaced": "It replaced an earlier version.",
+        "carried": "Requests and reports carried over from the earlier version: {records}.",
+        "system": "The system"
+      },
+      "compare": {
+        "title": "Comparing two versions",
+        "pickHint": "Pick two versions on their cards to compare them.",
+        "pickedOne": "{name} is picked; pick a second one.",
+        "ready": "{a} → {b}",
+        "swap": "Swap the two",
+        "loading": "Comparing the two versions…",
+        "same": "The two versions are identical, lecture by lecture.",
+        "summary": {
+          "unchanged": "Unchanged",
+          "changed": "Changed",
+          "added": "Added",
+          "removed": "Removed",
+          "time": "Time",
+          "room": "Room",
+          "teacher": "Teacher"
+        },
+        "changes": {
+          "changed": "Changed",
+          "added": "Only in the second",
+          "removed": "Only in the first"
+        },
+        "fields": {
+          "time": "Time",
+          "room": "Room",
+          "teacher": "Teacher"
+        },
+        "section": "Section {name}",
+        "before": "In {name}",
+        "after": "In {name}",
+        "nothing": "—",
+        "filtered": "No changes match this search.",
+        "search": "Search by course code…"
+      },
+      "newDialog": {
+        "title": "A new timetable version",
+        "scope": "Its scope",
+        "scopeHint": "A faculty's version is published in place of that faculty's timetable alone; one for the whole institution in place of every timetable of the term.",
+        "from": "It starts from",
+        "empty": "An empty timetable",
+        "copyOf": "A copy of {name}",
+        "name": "Its name",
+        "namePlaceholder": "e.g. Second proposal",
+        "nameHint": "Optional; an unnamed version goes by its number.",
+        "create": "Create the version"
+      },
+      "renameDialog": {
+        "title": "The version's name and note",
+        "name": "Name",
+        "notes": "Drafting note",
+        "notesHint": "What whoever reviews it should know."
+      },
+      "deleteDialog": {
+        "title": "Delete {name}?",
+        "message": "The draft goes with its lectures and comments; this cannot be undone.",
+        "confirm": "Delete the draft"
+      },
+      "decisions": {
+        "note": "Note",
+        "noteOptional": "Note (optional)",
+        "submit": {
+          "title": "Submit {name} for approval?",
+          "text": "The version is checked first, then reaches academic affairs for review. It does not change until it is returned or withdrawn.",
+          "placeholder": "What whoever reviews it should know",
+          "confirm": "Submit for approval"
+        },
+        "withdraw": {
+          "title": "Withdraw {name} from approval?",
+          "text": "It becomes a draft that can be changed again, and no longer waits for academic affairs.",
+          "confirm": "Withdraw it"
+        },
+        "return": {
+          "title": "Return {name} with comments?",
+          "text": "It goes back to be changed; its comments are dealt with, then it is submitted again. This note is kept on the whole version, and the comments on its lectures stay as they are.",
+          "placeholder": "Why is it returned? What must change?",
+          "required": "Say why it is returned.",
+          "confirm": "Return it"
+        },
+        "approve": {
+          "title": "Approve {name}?",
+          "text": "The version is checked again, and nothing with a hard conflict is approved. Once approved, it waits to be published.",
+          "placeholder": "A note with the approval",
+          "confirm": "Approve it"
+        },
+        "publish": {
+          "title": "Publish {name}?",
+          "text": "Teachers and students read it straight away and are told so, and the students are seated in its lectures.",
+          "carries": "The marks, closed mark sheets, requests and reports recorded on the version it replaces move into it.",
+          "placeholder": "A note with the publication",
+          "confirm": "Publish it now"
+        }
+      },
+      "toasts": {
+        "created": "{name} was created.",
+        "cloned": "Copied into a new draft: {name}.",
+        "renamed": "The name and note were saved.",
+        "deleted": "The draft was deleted.",
+        "checkedOk": "The version passes its checklist.",
+        "checkedBad": "Some items stop the version going further; see the checklist.",
+        "submitted": "{name} was submitted for approval.",
+        "withdrawn": "{name} was withdrawn and is a draft again.",
+        "returned": "{name} was returned to be changed.",
+        "approved": "{name} was approved and waits to be published.",
+        "published": "{name} was published.",
+        "commented": "The comment was added.",
+        "resolved": "The comment was marked done.",
+        "reopened": "The comment was reopened.",
+        "commentDeleted": "The comment was deleted."
+      },
+      "errors": {
+        "load": "The timetable versions could not be loaded.",
+        "network": "The server could not be reached. Check the connection and try again.",
+        "forbidden": "You do not have access to these versions.",
+        "missing": "This version no longer exists.",
+        "create": "The version could not be created.",
+        "rename": "The name and note could not be saved.",
+        "delete": "The draft could not be deleted.",
+        "check": "The version could not be checked.",
+        "submit": "The version could not be submitted.",
+        "withdraw": "The version could not be withdrawn.",
+        "return": "The version could not be returned.",
+        "approve": "The version could not be approved.",
+        "publish": "The version could not be published.",
+        "comment": "The comment could not be saved.",
+        "compare": "The two versions could not be compared.",
+        "lectures": "The version's lectures could not be loaded.",
+        "comments": "The comments could not be loaded.",
+        "history": "The version's history could not be loaded.",
+        "seating": "The students could not be seated in the version without problems, so nothing was published:",
+        "quality": "The version's quality and conflicts could not be loaded."
+      },
+      "empty": {
+        "errorTitle": "The versions could not be loaded",
+        "noTermTitle": "No open term",
+        "noTermText": "A term is made on the academic calendar page; its timetable versions are prepared after that.",
+        "noVersionsTitle": "This term's timetable has no versions yet",
+        "noVersionsText": "The first version starts on the timetable board, or with “New version”.",
+        "noVersionsViewer": "No timetable has been published for this term yet.",
+        "filtered": "No versions match this filter."
+      },
+      "approvals": {
+        "title": "Timetable approvals",
+        "subtitle": "The versions submitted for approval: their lectures and checklist reviewed, comments pinned to their lectures, then returned, or approved and published.",
+        "pending": "The database has not been updated for timetable approvals yet; they appear here once the updates are run.",
+        "groups": {
+          "submitted": "Awaiting review",
+          "approved": "Approved, awaiting publication",
+          "recent": "Decided in the last thirty days"
+        },
+        "stats": {
+          "submitted": "Awaiting review",
+          "approved": "Awaiting publication",
+          "recent": "Recent decisions"
+        },
+        "emptyTitle": "Nothing is waiting for you",
+        "emptyText": "Versions appear here when they are submitted for approval.",
+        "pickTitle": "Pick a version from the list",
+        "pickText": "Its lectures, checklist and comments show here.",
+        "grid": "The version's lectures",
+        "gridHint": "Pick a lecture to comment on it; lectures with open comments are marked.",
+        "gridEmpty": "This version has no lectures.",
+        "unplaced": "Lectures outside the present study days or hours, so not on the table: {count}.",
+        "back": "Back to the list",
+        "submittedAt": "Submitted {when}",
+        "decidedAt": "Last decided {when}",
+        "inbox": "Inbox",
+        "lectureTitle": "Lecture",
+        "quickOn": "A comment on the lecture: {lecture}"
+      },
+      "quality": {
+        "title": "The version's quality",
+        "hint": "A score out of 100 for how well the soft rules are met, and every conflict in the version by its type: hard ones first, then soft. A soft one can be set aside with a reason the team sees.",
+        "checkedAt": "Last checked {when}",
+        "again": "Check now",
+        "checked": "The version has been checked again.",
+        "empty": "This version has no lectures yet; its quality is measured once they are placed.",
+        "flag": "Something here needs attention"
+      }
+    }
+  }
+}
