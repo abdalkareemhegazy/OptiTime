@@ -1,131 +1,47 @@
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { nameSessionsFor } from '@/features/coordinator-schedule/lib/sessionNames'
-import { instructorWeeklyScheduleService } from '@/features/coordinator-schedule/api/instructorWeeklySchedule.service'
-import {
-  deriveWeeklyBoardGrid,
-  mapWeeklyApiItemToBoardSession,
-} from '@/features/coordinator-schedule/api/weeklyScheduleMappers'
-import {
-  buildLoad,
-  buildWeek,
-  splitByStudyDays,
-} from '@/features/coordinator-schedule/lib/selfWeek'
-import { buildTerm } from '@/features/dashboard/api/coordinatorDashboard.service'
+import { useReading } from '@/api/useFresh'
+import { buildLoad } from '@/features/coordinator-schedule/lib/selfWeek'
+import { useOwnTimetable } from '@/features/coordinator-schedule/model/composables/useOwnTimetable'
+import { roomReportsService } from '@/features/coordinator-schedule/api/roomReports.service'
+import { decorateRequest } from '@/features/resource-requests/lib/resourceRequests'
+import { useMyResourceRequestsStore } from '@/features/resource-requests/model/stores/myResourceRequests.store'
 import { useLectureRequestsStore } from '@/features/lecture-requests/model/stores/lectureRequests.store'
+import { useNotificationsStore } from '@/features/notifications/model/stores/notifications.store'
 import { useAuthStore } from '@/store/auth.store'
+import { toYmd } from '@/lib/clock'
 
 const KEY = 'pages.instructorWeeklySchedule'
 
-/** Kept in step with the clock so "now" and "next" stay true while the page is open. */
-const TICK_MS = 60000
-
 /**
- * A teacher's own week.
- *
- * The page this replaces asked for the week, threw away every failure, and drew
- * whatever came back on a fixed grid. That left three different silences — no
- * term is running, no timetable has been published, none of it is mine — all
- * looking like an empty table, and a load that failed looking like all three.
- * Each of those is now a state with its own name.
+ * A teacher's own week, and what they can do about a lecture of it: ask to
+ * miss or repeat it, report its room, ask for equipment; with what they have
+ * already asked about it.
  */
 export function useInstructorWeeklySchedulePage() {
   const { t, locale } = useI18n()
   const authStore = useAuthStore()
   const lectureRequestsStore = useLectureRequestsStore()
 
-  const loading = ref(true)
-  const loadError = ref(false)
-  const exporting = ref(false)
   const submitting = ref(false)
-  const now = ref(new Date())
-  let clock = null
-
-  /** 'no_semester' | 'not_published' | 'published' */
-  const state = ref('')
-  const semester = ref(null)
-  const rawSessions = ref([])
-  // Named where they are rendered, so switching language re-reads them.
-  const sessions = computed(() => nameSessionsFor(rawSessions.value, locale.value))
-  const board = ref(null)
 
   const can = {
     view: computed(() => authStore.hasPermission('instructor.schedule.view')),
     export: computed(() => authStore.hasPermission('instructor.schedule.export')),
     request: computed(() => authStore.hasPermission('instructor.requests.create')),
+    reportRoom: computed(() => authStore.hasPermission('instructor.room_reports.create')),
+    requestResource: computed(() => authStore.hasPermission('instructor.resource_requests.create')),
+    seeResourceRequests: computed(() =>
+      authStore.hasPermission('instructor.resource_requests.view'),
+    ),
+    seeRoomReports: computed(() => authStore.hasPermission('instructor.room_reports.view')),
   }
 
-  const grid = computed(() => deriveWeeklyBoardGrid(board.value))
+  const own = useOwnTimetable('/instructor/weekly-schedule', can.view)
 
-  /** Day names come from the shared block, so every screen spells them alike. */
-  const days = computed(() =>
-    grid.value.enabledStudyDayValues.map((value) => ({
-      value,
-      label: t(`common.days.${value}`),
-    })),
-  )
-
-  const slots = computed(() => grid.value.timeSlots)
-  /** When each day is open, for proposing a make-up at a time the day allows. */
-  const dayWindows = computed(() => grid.value.dayWindows ?? {})
-  const term = computed(() => buildTerm(semester.value))
-  const week = computed(() => buildWeek(sessions.value, { now: now.value }))
-  const load = computed(() => buildLoad(sessions.value, authStore.user?.instructor))
-  // Every lecture on a study day has a row of its own time on the table.
-  const placement = computed(() => splitByStudyDays(sessions.value, days.value))
-
-  /** What the page should be showing, decided once rather than at each branch. */
-  const view = computed(() => {
-    if (!can.view.value) return 'forbidden'
-    if (loading.value) return 'loading'
-    if (loadError.value) return 'error'
-    if (state.value === 'no_semester') return 'no-semester'
-    if (state.value === 'not_published') return 'not-published'
-    if (!sessions.value.length) return 'no-lectures'
-    if (!days.value.length || !slots.value.length) return 'no-week'
-    return 'week'
-  })
-
-  async function load_() {
-    loading.value = true
-    loadError.value = false
-    try {
-      const data = await instructorWeeklyScheduleService.getWeeklySchedule()
-      const sem = data?.semester && typeof data.semester === 'object' ? data.semester : null
-      semester.value = sem?.id ? { ...sem, id: `${sem.id}` } : null
-      rawSessions.value = (Array.isArray(data?.items) ? data.items : []).map(
-        mapWeeklyApiItemToBoardSession,
-      )
-      board.value = data?.board && typeof data.board === 'object' ? { ...data.board } : null
-      // Older servers say nothing about which silence this is; the payload still
-      // tells us enough to work it out.
-      state.value =
-        `${data?.state || ''}`.trim() ||
-        (!sem?.id ? 'no_semester' : data?.schedule ? 'published' : 'not_published')
-      return true
-    } catch {
-      // A week that could not be fetched is not an empty week, and the page
-      // must not invite anyone to conclude their timetable is blank.
-      loadError.value = true
-      rawSessions.value = []
-      board.value = null
-      semester.value = null
-      state.value = ''
-      return false
-    } finally {
-      loading.value = false
-    }
-  }
-
-  /**
-   * The teacher's own requests, so a lecture's details can say what has
-   * already been asked about it before offering to ask again. A list that
-   * fails to load only means the details show nothing there.
-   */
-  function loadRequests() {
-    if (!can.request.value) return
-    lectureRequestsStore.loadInstructorRequests().catch(() => false)
-  }
+  // Their own requests, so a lecture's details say what has already been asked
+  // about it before offering to ask again; a list that fails shows nothing.
+  if (can.request.value) lectureRequestsStore.loadInstructorRequests()
 
   /** What has been asked about one lecture, the newest first. */
   function requestsFor(sessionId) {
@@ -135,43 +51,106 @@ export function useInstructorWeeklySchedulePage() {
       .sort((a, b) => `${b.requested_date}`.localeCompare(`${a.requested_date}`))
   }
 
-  onMounted(() => {
-    if (can.view.value) load_()
-    loadRequests()
-    clock = setInterval(() => {
-      now.value = new Date()
-    }, TICK_MS)
+  /* ---- Problems with a lecture's room --------------------------------------- */
+
+  const { data: reports, reload: readReports } = useReading((get) => roomReportsService.list(get), {
+    of: () => can.seeRoomReports.value || null,
   })
 
-  onBeforeUnmount(() => {
-    if (clock) clearInterval(clock)
-    clock = null
-  })
+  /** One lecture's reports, the coming and newest first. */
+  function roomReportsFor(sessionId) {
+    if (!sessionId) return []
+    return (reports.value ?? [])
+      .filter((row) => row.schedule_session_id === `${sessionId}`)
+      .sort(
+        (a, b) =>
+          b.session_date.localeCompare(a.session_date) ||
+          `${b.created_at}`.localeCompare(`${a.created_at}`),
+      )
+  }
 
-  /* ---- The sheet ---------------------------------------------------------- */
+  /** The server's refusal, in the page's words. */
+  function roomRefusal(error) {
+    const data = error?.data && typeof error.data === 'object' ? error.data : {}
+    if (!error?.status) return t(`${KEY}.roomProblem.errors.network`)
+    if (data.code === 'RES_ROOM_REPORT_EXISTS') {
+      return t(`${KEY}.roomProblem.errors.duplicate`, { reference: data.details?.reference || '' })
+    }
+    const reason = data.errors?.session_date?.[0] || data.errors?.schedule_session_id?.[0] || ''
+    const known = [
+      'past',
+      'day_mismatch',
+      'ended',
+      'outside_teaching',
+      'on_holiday',
+      'during_exams',
+      'called_off',
+      'not_published',
+      'no_room',
+      // A week the lecture is not held in (Phase 6, step 6).
+      'off_week',
+    ]
+    if (known.includes(reason)) return t(`${KEY}.roomProblem.errors.${reason}`)
+    return t(`${KEY}.roomProblem.errors.failed`)
+  }
 
-  async function exportPdf() {
-    if (!can.export.value || exporting.value || state.value !== 'published') return false
-    exporting.value = true
+  /**
+   * @param {{ session_date: string, category: string, title: string, description: string|null, cannot_teach: boolean }} form
+   * @param {Record<string, unknown>|null} lecture
+   * @returns {Promise<{ ok: boolean, message: string, urgent?: boolean }>}
+   */
+  async function submitRoomReport(form, lecture) {
+    if (!can.reportRoom.value || !lecture?.id) {
+      return { ok: false, message: t(`${KEY}.roomProblem.errors.failed`) }
+    }
+    submitting.value = true
     try {
-      const blob = await instructorWeeklyScheduleService.downloadWeeklyPdf(semester.value?.id)
-      const url = URL.createObjectURL(blob)
-      const anchor = document.createElement('a')
-      anchor.href = url
-      anchor.download = `weekly-schedule-${semester.value?.id ?? 'current'}.pdf`
-      // The anchor has to be in the document for Firefox to act on the click,
-      // and the object URL has to outlive the click or the download is dropped.
-      document.body.appendChild(anchor)
-      anchor.click()
-      anchor.remove()
-      setTimeout(() => URL.revokeObjectURL(url), 30000)
-      return true
-    } catch {
-      return false
+      const created = await roomReportsService.create({
+        schedule_session_id: lecture.id,
+        ...form,
+      })
+      readReports()
+      return {
+        ok: true,
+        urgent: form.cannot_teach,
+        message: t(`${KEY}.roomProblem.toasts.${form.cannot_teach ? 'urgent' : 'sent'}`, {
+          reference: created.reference,
+        }),
+      }
+    } catch (error) {
+      return { ok: false, message: roomRefusal(error) }
     } finally {
-      exporting.value = false
+      submitting.value = false
     }
   }
+
+  // The coordinator's answer arrives as a notification: read the reports
+  // again so the lecture says what was decided.
+  const notificationsStore = useNotificationsStore()
+  const newestAnswer = computed(
+    () =>
+      notificationsStore.notifications.find((item) => item.type === 'room_problem_answered')?.id ??
+      '',
+  )
+  watch(newestAnswer, (id, before) => {
+    if (id && id !== before) readReports()
+  })
+
+  /* ---- Resources asked for a lecture ------------------------------------------ */
+
+  const resourceRequestsStore = useMyResourceRequestsStore()
+
+  /** One lecture's resource requests, the coming first; a list that fails shows none. */
+  function resourceRequestsFor(sessionId) {
+    if (!sessionId) return []
+    const today = toYmd()
+    return resourceRequestsStore.rows
+      .filter((row) => `${row.lecture?.session_id || ''}` === `${sessionId}`)
+      .map((row) => decorateRequest(row, { t, locale: locale.value, today }))
+      .sort((a, b) => (b.next || b.lastDate).localeCompare(a.next || a.lastDate))
+  }
+
+  if (can.seeResourceRequests.value) resourceRequestsStore.ensureInitialized()
 
   /* ---- Asking to miss or repeat a lecture --------------------------------- */
 
@@ -191,6 +170,25 @@ export function useInstructorWeeklySchedulePage() {
       return t(`${KEY}.requests.errors.outsideSemester`, {
         start: `${data.start_date || ''}`,
         end: `${data.end_date || ''}`,
+      })
+    }
+    if (code === 'outside_teaching') {
+      return t(`${KEY}.requests.errors.outsideTeaching`, {
+        start: `${data.start_date || ''}`,
+        end: `${data.end_date || ''}`,
+      })
+    }
+    if (code === 'on_holiday') {
+      const holiday = data.holiday && typeof data.holiday === 'object' ? data.holiday : {}
+      return t(`${KEY}.requests.errors.onHoliday`, {
+        name: `${(locale.value === 'ar' ? holiday.name_ar : holiday.name_en) || ''}`,
+      })
+    }
+    if (code === 'during_exams') {
+      const period =
+        data.exam_period && typeof data.exam_period === 'object' ? data.exam_period : {}
+      return t(`${KEY}.requests.errors.duringExams`, {
+        name: `${(locale.value === 'ar' ? period.name_ar : period.name_en) || ''}`,
       })
     }
     if (code === 'makeup_not_teachable') {
@@ -213,6 +211,10 @@ export function useInstructorWeeklySchedulePage() {
       })
     }
     if (code === 'makeup_room_unavailable') return t(`${KEY}.requests.errors.makeupRoomUnavailable`)
+    // A week the lecture is not held in (Phase 6, step 6).
+    if (code === 'off_week') return t(`${KEY}.requests.errors.offWeek`)
+    // Called off or moved by the coordinator already (Phase 6, step 9).
+    if (code === 'called_off') return t(`${KEY}.requests.errors.calledOff`)
     if (code === 'day_mismatch') {
       const day = `${data.day || ''}`.trim()
       return t(`${KEY}.requests.errors.requestedDateDayMismatch`, {
@@ -264,27 +266,15 @@ export function useInstructorWeeklySchedulePage() {
   }
 
   return {
-    loading,
-    loadError,
-    exporting,
+    ...own,
+    load: computed(() => buildLoad(own.sessions.value, authStore.user?.instructor)),
     submitting,
-    now,
-    state,
-    view,
-    semester,
-    term,
-    days,
-    slots,
-    dayWindows,
-    sessions,
-    week,
-    load,
-    placement,
     can,
-    exportPdf,
     submitRequest,
     getLectureStudents,
     requestsFor,
-    retry: load_,
+    roomReportsFor,
+    submitRoomReport,
+    resourceRequestsFor,
   }
 }

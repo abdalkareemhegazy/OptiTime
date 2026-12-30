@@ -16,7 +16,7 @@ function pick(ar, en, locale) {
 }
 
 /** The same session with its course and room named for this locale. */
-export function nameSessionFor(session, locale) {
+function nameSessionFor(session, locale) {
   if (!session) return session
   return {
     ...session,

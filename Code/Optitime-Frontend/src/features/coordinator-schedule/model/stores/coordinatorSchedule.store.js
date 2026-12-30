@@ -1,42 +1,33 @@
 import { defineStore } from 'pinia'
-import { computed, ref, watch } from 'vue'
+import { computed, ref, shallowRef, watch } from 'vue'
 import { coordinatorScheduleService } from '@/features/coordinator-schedule/api/coordinatorSchedule.service'
+import { lecturesOf } from '@/features/coordinator-schedule/api/weekAnswers'
 import { scheduleBoardService } from '@/features/coordinator-schedule/api/scheduleBoard.service'
 import {
+  boardSessionsToKeptPayload,
+  boardSessionsToLockedPayload,
   deriveWeeklyBoardGrid,
-  mapCoordinatorPlanToDraftShape,
 } from '@/features/coordinator-schedule/api/weeklyScheduleMappers'
-import {
-  planRepair,
-  summarizeSeatShortfalls,
-} from '@/features/coordinator-schedule/lib/scheduleRepair'
+import { normalizeWeeks } from '@/features/coordinator-schedule/lib/weekPattern'
+import { coursesService } from '@/features/courses/api/courses.service'
+import { planRepair } from '@/features/coordinator-schedule/lib/scheduleRepair'
 import { useCoursesStore } from '@/features/courses/model/stores/courses.store'
 import { useInstructorsStore } from '@/features/instructors/model/stores/instructors.store'
 import { useOrganizationStore } from '@/features/organization/model/stores/organization.store'
 import i18n from '@/i18n'
+import { isLabRoom } from '@/features/rooms/lib/roomDirectory'
 import { useRoomsStore } from '@/features/rooms/model/stores/rooms.store'
 import { useSemestersStore } from '@/features/semesters/model/stores/semesters.store'
-import { useStudentsStore } from '@/features/students/model/stores/students.store'
+import { scheduleVersionsService } from '@/features/schedule-versions/api/scheduleVersions.service'
+import { apiErrorCode } from '@/lib/apiErrors'
 import { dayIsOpen } from '@/features/coordinator-schedule/lib/scheduleBoard'
 import { useAuthStore } from '@/store/auth.store'
-import { useLoadingStore } from '@/store/loading.store'
-
-const PRIORITY_STUDENT_IDS = new Set(['student-4', 'student-6', 'student-8'])
+import { useGenerationStore } from '@/store/generation.store'
+import { localName } from '@/lib/names'
+import { toMinutes, toTime } from '@/lib/clock'
 
 function ensureArray(value) {
   return Array.isArray(value) ? value : []
-}
-
-function toMinutes(time) {
-  if (typeof time !== 'string' || !/^\d{2}:\d{2}$/.test(time)) return NaN
-  const [h, m] = time.split(':').map(Number)
-  if (!Number.isFinite(h) || !Number.isFinite(m)) return NaN
-  return h * 60 + m
-}
-
-function toTime(minutes) {
-  const safe = Math.max(0, Math.round(Number(minutes) || 0))
-  return `${String(Math.floor(safe / 60)).padStart(2, '0')}:${String(safe % 60).padStart(2, '0')}`
 }
 
 /** How long a lecture lasts, in minutes; zero when it does not say. */
@@ -59,102 +50,8 @@ function sleep(ms) {
   })
 }
 
-function buildCourseEnrollmentPlan({ course, students }) {
-  const prioritizedStudents = [...students].sort((a, b) => {
-    const aPriority = PRIORITY_STUDENT_IDS.has(a.id) ? 1 : 0
-    const bPriority = PRIORITY_STUDENT_IDS.has(b.id) ? 1 : 0
-    return bPriority - aPriority
-  })
-
-  const sections = Array.isArray(course.sections)
-    ? course.sections.map((item) => ({
-        section_id: item.id,
-        capacity: Number(item.capacity) || 0,
-        assigned_student_ids: [],
-      }))
-    : []
-  if (sections.length === 0) {
-    return {
-      course_id: course.id,
-      total_eligible: students.length,
-      total_assigned: 0,
-      overflow_count: students.length,
-      sections: [],
-    }
-  }
-
-  const primarySection = sections[0]
-  for (const student of prioritizedStudents) {
-    if (
-      PRIORITY_STUDENT_IDS.has(student.id) &&
-      primarySection &&
-      primarySection.assigned_student_ids.length < primarySection.capacity
-    ) {
-      primarySection.assigned_student_ids.push(student.id)
-      continue
-    }
-
-    let assigned = false
-    for (let attempts = 0; attempts < sections.length; attempts += 1) {
-      const index = attempts % sections.length
-      const section = sections[index]
-      if (section.assigned_student_ids.length < section.capacity) {
-        section.assigned_student_ids.push(student.id)
-        assigned = true
-        break
-      }
-    }
-    if (!assigned) {
-      // no free capacity left in any section
-      continue
-    }
-  }
-
-  const totalAssigned = sections.reduce(
-    (sum, section) => sum + section.assigned_student_ids.length,
-    0,
-  )
-  return {
-    course_id: course.id,
-    total_eligible: students.length,
-    total_assigned: totalAssigned,
-    overflow_count: Math.max(0, students.length - totalAssigned),
-    sections,
-  }
-}
-
 function normalizeText(value) {
   return `${value || ''}`.trim().toLowerCase()
-}
-
-function resolveInstructorIdForUser(instructors, user) {
-  const userId = `${user?.id || ''}`.trim()
-  const userEmail = normalizeText(user?.email)
-  const userName = normalizeText(user?.name)
-  const match = instructors.find((item) => {
-    return (
-      item.id === userId ||
-      item.user_id === userId ||
-      normalizeText(item.email) === userEmail ||
-      normalizeText(item.name) === userName
-    )
-  })
-  return match?.id ?? ''
-}
-
-function resolveStudentIdForUser(students, user) {
-  const userId = `${user?.id || ''}`.trim()
-  const userEmail = normalizeText(user?.email)
-  const userName = normalizeText(user?.name)
-  const match = students.find((item) => {
-    return (
-      item.id === userId ||
-      item.user_id === userId ||
-      normalizeText(item.email) === userEmail ||
-      normalizeText(item.name) === userName
-    )
-  })
-  return match?.id ?? ''
 }
 
 export const useCoordinatorScheduleStore = defineStore('coordinatorSchedule', () => {
@@ -162,10 +59,12 @@ export const useCoordinatorScheduleStore = defineStore('coordinatorSchedule', ()
   const loading = ref(false)
   const saving = ref(false)
   const generating = ref(false)
-  const editableDraft = ref({ semester_id: '', sessions: [] })
-  const generatedDraft = ref(null)
-  const validationErrors = ref([])
-  const conflictSessionIds = ref([])
+  // A change to the week makes a new one; nothing of it is changed in place. So the thousands
+  // of lectures in it need not be watched one by one.
+  const editableDraft = shallowRef({ semester_id: '', sessions: [] })
+  const generatedDraft = shallowRef(null)
+  const validationErrors = shallowRef([])
+  const conflictSessionIds = shallowRef([])
 
   /**
    * What the next generation covers: a college, or one department inside it,
@@ -188,40 +87,239 @@ export const useCoordinatorScheduleStore = defineStore('coordinatorSchedule', ()
    * Reference lists the board needs but could not load, so the page can say
    * which checks it could not run instead of quietly passing or failing them.
    */
-  const referenceGaps = ref([])
+  const referenceGaps = shallowRef([])
 
-  /** Whether this role may read the student lists at all. */
-  const mayReadStudents = computed(() => useAuthStore().hasPermission('users.view'))
   const activePlanId = ref('')
   const planStatus = ref('draft')
   const lastSaveError = ref('')
-  const publishing = ref(false)
+  /** The last refusal of a save, as the server sent it, for the page to put in words. */
+  const lastSaveFailure = shallowRef(null)
+
+  /* ---- Versions (Phase 6, step 5) ------------------------------------------------------
+     A term's timetable is kept as numbered versions with a workflow, and the
+     board works on one at a time: changed while it is a draft or returned,
+     submitted for approval from here, and read only once submitted, approved
+     or published. */
+
+  /** The version on the board, as the server presents it; null before the term has one. */
+  const version = shallowRef(null)
+  /** The term's versions the person can see, for moving between them. */
+  const termVersions = shallowRef([])
+  /** What the person may do with the term's versions: { create, review }. */
+  const versionsCan = shallowRef({ create: false, review: false })
+  /** The faculties a version may be made for. */
+  const versionFaculties = shallowRef([])
+
+  /**
+   * Whether the week on the board can be changed: a draft or a returned
+   * version the person reaches, or — before the term has any version — by
+   * whoever may make one, its first save making it.
+   */
+  const versionEditable = computed(() => {
+    if (!version.value) return Boolean(versionsCan.value.create)
+    return Boolean(version.value.can?.update)
+  })
   // Positions as last loaded or saved; anything else is an unsaved change.
   const savedSignature = ref('')
   /** @type {import('vue').Ref<{ algorithm: string, durationMs: number, finishedAt: string }|null>} */
-  const lastGenerationStats = ref(null)
+  const lastGenerationStats = shallowRef(null)
   /** @type {import('vue').Ref<{ code: string, reason?: string, hardViolations?: number }|null>} */
-  const lastGenerationFailure = ref(null)
+  const lastGenerationFailure = shallowRef(null)
   /** @type {import('vue').Ref<{ jobId: string, algorithm: string, startedAt: number, userId: string, semesterId: string }|null>} */
-  const activeJob = ref(null)
+  const activeJob = shallowRef(null)
+  /** A stop has been asked for and the server has not answered yet. */
+  const stoppingGeneration = ref(false)
   /** A generated result is waiting to be reviewed (survives leaving the page). */
   const reviewPending = ref(false)
   /** @type {import('vue').Ref<Record<string, unknown>|null>} */
-  const lastGenerationRequest = ref(null)
+  const lastGenerationRequest = shallowRef(null)
+  /**
+   * What the next run builds (Phase 6, step 7): every lecture not locked
+   * ('all'), only those still missing from the week ('missing'), or those
+   * and the ones caught in a clash ('conflicts') — the rest kept as it is.
+   */
+  const generationMode = ref('all')
+  /** A hard rule the next run may let bend, as a heavy wish; '' for none. */
+  const relaxRule = ref('')
+  /**
+   * What a run would start from, asked before running it.
+   * @type {import('vue').ShallowRef<{ state: 'idle'|'checking'|'ready'|'failed', data: Record<string, any>|null, key: string }>}
+   */
+  const preRunCheck = shallowRef({ state: 'idle', data: null, key: '' })
+  /**
+   * The reader's latest runs for the term, without their weeks.
+   * @type {import('vue').ShallowRef<{ state: 'idle'|'loading'|'ready'|'failed', items: Array<Record<string, any>> }>}
+   */
+  const runHistory = shallowRef({ state: 'idle', items: [] })
+  /**
+   * Lectures an accepted run placed only by bending the rule it let bend:
+   * not saved, but offered where the run put them, once that is settled.
+   * @type {import('vue').Ref<Array<Record<string, any>>>}
+   */
+  const relaxedProposals = shallowRef([])
   /** @type {import('vue').Ref<Record<string, unknown>|null>} */
-  const scheduleBoardContext = ref(null)
+  const scheduleBoardContext = shallowRef(null)
 
   const coursesStore = useCoursesStore()
   const instructorsStore = useInstructorsStore()
   const roomsStore = useRoomsStore()
   const organizationStore = useOrganizationStore()
   const semestersStore = useSemestersStore()
-  const studentsStore = useStudentsStore()
-  const loadingStore = useLoadingStore()
+  const generationStore = useGenerationStore()
 
-  const activeSemester = computed(
-    () => semestersStore.semesters.find((item) => item.is_active) ?? null,
+  /* ---- The term the board builds (Phase 6, step 6) ------------------------------------
+     The board used to work on the running term only, while a timetable is
+     prepared for the next one. It now works on the term chosen: the one an
+     opened version belongs to, the one asked for, the one last worked on, else
+     the term whose timetable is being built. Its courses, sections and
+     offerings are that term's own. */
+
+  const boardTermId = ref('')
+  /** The terms a timetable is built for: those not closed, from the versions overview. */
+  const boardTerms = shallowRef([])
+  /** The board term's courses (with that term's sections) and offerings, when it is not the running one. */
+  const termCatalog = shallowRef({ semesterId: '', courses: null, offerings: null })
+
+  /** The term on the board; the running one until the board knows better. */
+  const activeSemester = computed(() => {
+    const id = boardTermId.value
+    if (id) {
+      return (
+        semestersStore.semesters.find((item) => item.id === id) ??
+        boardTerms.value.find((item) => item.id === id) ??
+        null
+      )
+    }
+    return semestersStore.semesters.find((item) => item.is_active) ?? null
+  })
+
+  const usesOwnCatalog = computed(
+    () =>
+      Boolean(termCatalog.value.courses) &&
+      termCatalog.value.semesterId === `${activeSemester.value?.id ?? ''}`,
   )
+  /** The courses a lecture of the board term is built from, with that term's sections. */
+  const catalogCourses = computed(() =>
+    usesOwnCatalog.value ? termCatalog.value.courses : coursesStore.courses,
+  )
+  /** The board term's offerings. */
+  const catalogOfferings = computed(() =>
+    usesOwnCatalog.value ? (termCatalog.value.offerings ?? []) : coursesStore.semesterOfferings,
+  )
+
+  /** Reads a term's own courses and offerings, unless it is the term the courses store holds. */
+  async function loadCatalog(semesterId) {
+    if (!semesterId || semesterId === `${coursesStore.currentSemesterId || ''}`) {
+      termCatalog.value = { semesterId: '', courses: null, offerings: null }
+      return
+    }
+    try {
+      const faculties = useAuthStore().hasPermission('faculties.view')
+        ? (organizationStore.faculties ?? [])
+        : []
+      const [courses, offerings] = await Promise.all([
+        coursesService.getCourses(faculties, semesterId),
+        coursesService.getCourseOfferingsBySemester(semesterId),
+      ])
+      termCatalog.value = { semesterId, courses, offerings }
+    } catch {
+      // The checks that need them say they could not be run.
+      termCatalog.value = { semesterId, courses: [], offerings: [] }
+    }
+  }
+
+  function termMemoryKey() {
+    return `optitime.boardTerm.${currentUserId()}`
+  }
+
+  function rememberTerm(id) {
+    try {
+      if (id) window.localStorage.setItem(termMemoryKey(), id)
+    } catch {
+      // Storage unavailable (private mode): the board picks the term itself.
+    }
+  }
+
+  function rememberedTerm() {
+    try {
+      return window.localStorage.getItem(termMemoryKey()) || ''
+    } catch {
+      return ''
+    }
+  }
+
+  /**
+   * Which term the board opens on: the one an asked-for version belongs to,
+   * the one asked for by address, the one last worked on while it is still
+   * open, else the term whose timetable is being built — the versions' own
+   * default; the running term when the versions cannot be read.
+   *
+   * @param {Record<string, unknown>|null} general the versions' own overview, null when it cannot be read
+   * @returns {Promise<{ id: string, overview: Record<string, unknown>|null }>}
+   */
+  async function chooseBoardTerm(general, { versionId = '', termId = '' } = {}) {
+    const running = `${semestersStore.semesters.find((item) => item.is_active)?.id ?? ''}`
+    if (!general) return { id: running, overview: null }
+    boardTerms.value = Array.isArray(general.terms) ? general.terms : []
+    const open = new Set(boardTerms.value.map((item) => `${item.id}`))
+    const known = (id) => open.has(id) || semestersStore.semesters.some((item) => item.id === id)
+    const pick = (id) => ({ id, overview: id === `${general.term?.id ?? ''}` ? general : null })
+
+    if (versionId) {
+      try {
+        const asked = await scheduleVersionsService.show(versionId)
+        if (asked?.semester_id) return pick(`${asked.semester_id}`)
+      } catch {
+        // A version that cannot be read opens nothing; the term is chosen as usual.
+      }
+    }
+    if (termId && known(termId)) return pick(termId)
+    const remembered = rememberedTerm()
+    if (remembered && open.has(remembered)) return pick(remembered)
+    return pick(`${general.term?.id ?? running}`)
+  }
+
+  /* ---- What the board weighs a move against (Phase 6, step 6) --------------------------- */
+
+  /** The faculty whose version the board context was read for, to read it again when it changes. */
+  let contextFacultyId = ''
+
+  /**
+   * The grid, and for the board term the closed hours and other faculties'
+   * timetables. Read again for another faculty's version, a failure keeps the
+   * grid the board already has: the week must not be cut to a default one.
+   */
+  async function loadBoardContext(semesterId = '', facultyId = '') {
+    contextFacultyId = facultyId
+    try {
+      scheduleBoardContext.value = await scheduleBoardService.getCoordinatorScheduleBoardContext({
+        semesterId,
+        facultyId,
+      })
+    } catch {
+      // Nothing read before: the board says what it could not check, as it did.
+    }
+  }
+
+  /**
+   * The times each teacher closed for the term, and what the other faculties'
+   * versions in force hold: a teacher busy elsewhere, a room taken elsewhere.
+   */
+  const boardAvailability = computed(() => {
+    const raw = scheduleBoardContext.value?.availability
+    const byId = (source) =>
+      new Map(
+        Object.entries(source && typeof source === 'object' ? source : {}).map(([id, list]) => [
+          id,
+          Array.isArray(list) ? list : [],
+        ]),
+      )
+    return {
+      closed: byId(raw?.teachers),
+      teachersElsewhere: byId(raw?.elsewhere?.teachers),
+      roomsElsewhere: byId(raw?.elsewhere?.rooms),
+    }
+  })
 
   /** Departments by id, for deciding which week a lecture belongs to. */
   const departmentById = computed(
@@ -237,7 +335,7 @@ export const useCoordinatorScheduleStore = defineStore('coordinatorSchedule', ()
    */
   const scopeOfCourse = computed(() => {
     const index = new Map()
-    for (const course of coursesStore.courses) {
+    for (const course of catalogCourses.value) {
       const departmentId = `${course.department_id || ''}`
       const department = departmentById.value.get(departmentId)
       index.set(course.id, {
@@ -316,52 +414,10 @@ export const useCoordinatorScheduleStore = defineStore('coordinatorSchedule', ()
   const activeCourseIds = computed(
     () =>
       new Set(
-        coursesStore.semesterOfferings
+        catalogOfferings.value
           .filter((item) => item.semester_id === activeSemester.value?.id && item.is_active)
           .map((item) => item.course_id),
       ),
-  )
-
-  const enrollmentPlan = computed(() => {
-    const activeCourses = coursesStore.courses.filter((item) => activeCourseIds.value.has(item.id))
-    const activeStudents = studentsStore.students.filter(
-      (item) => item.is_active && item.study_status === 'regular',
-    )
-
-    return activeCourses.map((course) => {
-      const minLevel = Number(course.min_student_year_level)
-      const maxLevel = Number(course.max_student_year_level)
-      // An unset bound arrives as null or '', and Number() turns both into 0. Read
-      // as a real bound, an unset maximum used to exclude every single student.
-      const hasMin =
-        course.min_student_year_level !== null &&
-        course.min_student_year_level !== '' &&
-        Number.isFinite(minLevel)
-      const hasMax =
-        course.max_student_year_level !== null &&
-        course.max_student_year_level !== '' &&
-        Number.isFinite(maxLevel)
-      const eligible = activeStudents.filter((student) => {
-        if (student.faculty_id !== course.faculty_id) return false
-        if (student.department_id !== course.department_id) return false
-        if (hasMin && student.year_level < minLevel) return false
-        if (hasMax && student.year_level > maxLevel) return false
-        return true
-      })
-      return buildCourseEnrollmentPlan({ course, students: eligible })
-    })
-  })
-
-  /**
-   * Courses whose sections cannot seat everyone who could take them. It holds
-   * before a single lecture exists, so it is a note on the page rather than a
-   * conflict, and it never blocks saving or publishing.
-   */
-  const seatShortfalls = computed(() =>
-    summarizeSeatShortfalls(
-      enrollmentPlan.value,
-      new Map(coursesStore.courses.map((item) => [item.id, item])),
-    ),
   )
 
   /**
@@ -402,7 +458,7 @@ export const useCoordinatorScheduleStore = defineStore('coordinatorSchedule', ()
 
     const roomById = new Map(roomsStore.rooms.map((item) => [item.id, item]))
     const instructorById = new Map(instructorsStore.instructors.map((item) => [item.id, item]))
-    const courseById = new Map(coursesStore.courses.map((item) => [item.id, item]))
+    const courseById = new Map(catalogCourses.value.map((item) => [item.id, item]))
 
     // A list that never arrived cannot prove a session wrong. Each of these
     // checks asks "is this room / teacher / course one I know of", and answers
@@ -410,23 +466,31 @@ export const useCoordinatorScheduleStore = defineStore('coordinatorSchedule', ()
     // request used to mark every lecture in a generated week as a conflict,
     // which read as though the generator had produced nothing but clashes.
     // Absence of data is not evidence of a clash: the check is skipped and the
-    // gap reported instead, while the room, instructor and student overlap
-    // checks below carry on, since those read the draft itself.
+    // gap reported instead, while the room and instructor overlap checks below
+    // carry on, since those read the draft itself. (Students' clashes are the
+    // server's to find: it knows who sits in each section.)
     const known = {
       rooms: roomById.size > 0,
       instructors: instructorById.size > 0,
       courses: courseById.size > 0,
       offerings: activeCourseIds.value.size > 0,
-      // A list this role may not read is not a list that failed to arrive.
-      // Reporting it as a gap told every coordinator, on every visit, that
-      // their week had not been fully checked — and read as though the
-      // students' timetables had gone missing.
-      students: !mayReadStudents.value || studentsStore.students.length > 0,
     }
-    const gaps = Object.entries(known)
-      .filter(([, loaded]) => !loaded)
-      .map(([name]) => name)
-    for (const session of ensureArray(draft?.sessions)) {
+    const sessions = ensureArray(draft?.sessions)
+    // A list matters only when there is a lecture to check against it: an
+    // empty week on a catalogue with no courses yet was told, on every visit,
+    // that the courses had not arrived. Nor is a list this role may not read
+    // one that failed to arrive.
+    const auth = useAuthStore()
+    const mayRead = {
+      rooms: auth.hasPermission('rooms.view'),
+      instructors: auth.hasPermission('instructors.view'),
+    }
+    const gaps = sessions.length
+      ? Object.entries(known)
+          .filter(([name, loaded]) => !loaded && mayRead[name] !== false)
+          .map(([name]) => name)
+      : []
+    for (const session of sessions) {
       const sessionId = `${session?.id || ''}`.trim()
       const day = `${session?.day || ''}`.trim()
       const start = `${session?.start || ''}`.trim()
@@ -464,7 +528,11 @@ export const useCoordinatorScheduleStore = defineStore('coordinatorSchedule', ()
       }
 
       const roomEntity = roomById.get(roomId)
-      if (known.rooms && (!roomEntity || roomEntity.status !== 'available')) {
+      // Out of service itself, or in a building that is closed.
+      if (
+        known.rooms &&
+        (!roomEntity || roomEntity.status !== 'available' || roomEntity.in_service === false)
+      ) {
         errors.push('room-unavailable')
         if (sessionId) conflicted.add(sessionId)
         continue
@@ -507,7 +575,9 @@ export const useCoordinatorScheduleStore = defineStore('coordinatorSchedule', ()
       const requiresLab = section
         ? section.section_type === 'lab'
         : Boolean(session?.is_lab ?? session?.requires_lab)
-      if (requiresLab && roomEntity && roomEntity.type !== 'lab') {
+      // A lab of any kind — computer, engineering — takes a practical section,
+      // as the server's own rule has it; only the old single type was looked for.
+      if (requiresLab && roomEntity && !isLabRoom(roomEntity)) {
         errors.push('room-type-mismatch')
         if (sessionId) conflicted.add(sessionId)
         continue
@@ -540,51 +610,6 @@ export const useCoordinatorScheduleStore = defineStore('coordinatorSchedule', ()
       }
     }
 
-    // Sections that cannot seat every eligible student used to be counted here,
-    // which reported conflicts on an empty board and blocked saving a draft that
-    // had nothing wrong with it. It is a fact about the courses, not about this
-    // week, so it lives in seatShortfalls and blocks nothing.
-
-    const studentScheduleMap = new Map()
-    const sessions = ensureArray(draft?.sessions)
-    for (const session of sessions) {
-      const courseId = `${session?.course_id || ''}`.trim()
-      const sectionId = `${session?.section_id || ''}`.trim()
-      const day = `${session?.day || ''}`.trim()
-      const startMinutes = toMinutes(`${session?.start || ''}`.trim())
-      const endMinutes = toMinutes(`${session?.end || ''}`.trim())
-      const sessionId = `${session?.id || ''}`.trim()
-      if (
-        !courseId ||
-        !sectionId ||
-        !day ||
-        !Number.isFinite(startMinutes) ||
-        !Number.isFinite(endMinutes)
-      ) {
-        continue
-      }
-
-      const coursePlan = enrollmentPlan.value.find((item) => item.course_id === courseId)
-      const sectionPlan = coursePlan?.sections?.find((item) => item.section_id === sectionId)
-      const studentIds = Array.isArray(sectionPlan?.assigned_student_ids)
-        ? sectionPlan.assigned_student_ids
-        : []
-
-      for (const studentId of studentIds) {
-        const key = `${studentId}|${day}`
-        if (!studentScheduleMap.has(key)) studentScheduleMap.set(key, [])
-        studentScheduleMap.get(key).push({ start: startMinutes, end: endMinutes, id: sessionId })
-      }
-    }
-
-    for (const intervals of studentScheduleMap.values()) {
-      const caught = overlappingIds(intervals)
-      if (caught.size) {
-        errors.push('student-overlap')
-        for (const id of caught) conflicted.add(id)
-      }
-    }
-
     return {
       errors,
       conflictIds: [...conflicted],
@@ -592,42 +617,14 @@ export const useCoordinatorScheduleStore = defineStore('coordinatorSchedule', ()
     }
   }
 
+  const editableAnalysis = computed(() => analyzeDraft(editableDraft.value))
+
   function validateDraft(draft) {
-    const analysis = analyzeDraft(draft)
+    const analysis = draft === editableDraft.value ? editableAnalysis.value : analyzeDraft(draft)
     validationErrors.value = analysis.errors
     conflictSessionIds.value = analysis.conflictIds
     referenceGaps.value = analysis.gaps
     return analysis.errors.length === 0
-  }
-
-  function getLectureStudents(session) {
-    return Array.isArray(session?.students) ? session.students : []
-  }
-
-  function getInstructorSessionsForUser(user) {
-    const instructorId = resolveInstructorIdForUser(instructorsStore.instructors, user)
-    if (!instructorId) return []
-    return ensureArray(editableDraft.value?.sessions)
-      .filter((session) => `${session?.instructor_id || ''}`.trim() === instructorId)
-      .map((session) => ({ ...session }))
-  }
-
-  function getStudentSessionsForUser(user) {
-    const studentId = resolveStudentIdForUser(studentsStore.students, user)
-    if (!studentId) return []
-
-    return ensureArray(editableDraft.value?.sessions)
-      .filter((session) => {
-        const courseId = `${session?.course_id || ''}`.trim()
-        const sectionId = `${session?.section_id || ''}`.trim()
-        if (!courseId || !sectionId) return false
-        const plan = enrollmentPlan.value.find((item) => item.course_id === courseId)
-        const sectionPlan = plan?.sections?.find((item) => item.section_id === sectionId)
-        return Array.isArray(sectionPlan?.assigned_student_ids)
-          ? sectionPlan.assigned_student_ids.includes(studentId)
-          : false
-      })
-      .map((session) => ({ ...session }))
   }
 
   /**
@@ -636,17 +633,11 @@ export const useCoordinatorScheduleStore = defineStore('coordinatorSchedule', ()
    * The board used to take `name_en` for both the course and the room whatever
    * language the page was in, so an Arabic reader got an English timetable.
    */
-  function localName(entity) {
-    if (!entity) return ''
-    const ar = `${entity.name_ar || ''}`.trim()
-    const en = `${entity.name_en || ''}`.trim()
-    return i18n.global.locale.value === 'ar' ? ar || en : en || ar
-  }
 
   function enrichDraftRelations(draft) {
-    const courseById = new Map(coursesStore.courses.map((item) => [item.id, item]))
+    const courseById = new Map(catalogCourses.value.map((item) => [item.id, item]))
     const courseByCode = new Map(
-      coursesStore.courses.map((item) => [normalizeText(item.code), item]),
+      catalogCourses.value.map((item) => [normalizeText(item.code), item]),
     )
     const instructorById = new Map(instructorsStore.instructors.map((item) => [item.id, item]))
     const instructorByName = new Map(
@@ -656,7 +647,7 @@ export const useCoordinatorScheduleStore = defineStore('coordinatorSchedule', ()
     const roomByName = new Map(roomsStore.rooms.map((item) => [normalizeText(item.name_en), item]))
 
     return {
-      ...cloneDraft(draft),
+      semester_id: draft?.semester_id ?? '',
       sessions: ensureArray(draft?.sessions).map((session) => {
         const next = { ...session }
         if (!next.course_id) {
@@ -695,6 +686,17 @@ export const useCoordinatorScheduleStore = defineStore('coordinatorSchedule', ()
         next.section_name = section?.section_name || next.section_name || ''
         next.is_lab = section ? section.section_type === 'lab' : Boolean(next.is_lab)
         next.instructor_name = next.instructor_name || instructor?.name || ''
+        // What a lecture's card says beside its course: the part of the course
+        // it is (lectures, a lab group, a tutorial), how many it seats and how
+        // many are seated, and the room's own code.
+        next.section_component =
+          section?.component || (next.is_lab ? 'lab' : `${next.section_component || 'theory'}`)
+        next.section_capacity = Number(section?.capacity) || Number(next.section_capacity) || 0
+        next.students_count = Number(next.students_count) || 0
+        next.room_code = room?.code || next.room_code || ''
+        next.room_capacity = Number(room?.capacity) || Number(next.room_capacity) || 0
+        next.course_level = Number(course?.level) || Number(next.course_level) || 0
+        next.department_id = course?.department_id || next.department_id || ''
         return next
       }),
     }
@@ -726,7 +728,7 @@ export const useCoordinatorScheduleStore = defineStore('coordinatorSchedule', ()
 
     strandedSessions.value = all.length - kept.length
 
-    return { ...cloneDraft(draft), sessions: kept }
+    return { semester_id: draft?.semester_id ?? '', sessions: kept }
   }
 
   function signatureOf(sessions) {
@@ -770,30 +772,35 @@ export const useCoordinatorScheduleStore = defineStore('coordinatorSchedule', ()
     () => initialized.value && signatureOf(editableDraft.value?.sessions) !== savedSignature.value,
   )
 
-  async function ensureInitialized() {
+  /**
+   * @param {{ versionId?: string }} [options] the version to open on, when the
+   *   board was asked for one (from the versions page, a notice, a link)
+   */
+  async function ensureInitialized({ versionId = '', termId = '' } = {}) {
     if (initialized.value) return
     loading.value = true
+    // Asked for side by side: the lists the week is read with, and the versions,
+    // of which the board needs only the terms to choose. The structure is loaded
+    // here in its own right, not as a side effect of the roster: the board needs
+    // the colleges to offer a generation scope, and a dependency that only holds
+    // by accident stops holding.
+    const lists = Promise.all([
+      semestersStore.ensureInitialized(),
+      roomsStore.ensureInitialized(),
+      instructorsStore.ensureInitialized(),
+      coursesStore.ensureInitialized(),
+      organizationStore.ensureInitialized(),
+    ])
+    const general = scheduleVersionsService.overview().catch(() => null)
     try {
-      try {
-        scheduleBoardContext.value = await scheduleBoardService.getCoordinatorScheduleBoardContext()
-      } catch {
-        scheduleBoardContext.value = null
-      }
-      // The structure is loaded here in its own right, not as a side effect of
-      // the roster: the board needs the colleges to offer a generation scope,
-      // and a dependency that only holds by accident stops holding.
-      await Promise.all([
-        semestersStore.ensureInitialized(),
-        roomsStore.ensureInitialized(),
-        instructorsStore.ensureInitialized(),
-        // Student records belong to whoever administers accounts, not to
-        // whoever builds the timetable. Asking anyway fired a request that
-        // could only ever be refused; the clash check that needs them reports
-        // itself as unavailable instead.
-        mayReadStudents.value ? studentsStore.ensureInitialized() : Promise.resolve(false),
-        coursesStore.ensureInitialized(),
-        organizationStore.ensureInitialized(),
-      ])
+      await semestersStore.ensureInitialized()
+      const chosen = await chooseBoardTerm(await general, { versionId, termId })
+      boardTermId.value = chosen.id
+      if (chosen.id && chosen.overview) rememberTerm(chosen.id)
+      // The week of the version it will open on is on its way meanwhile.
+      const week = chosen.overview ? weekAhead(chosen.id, versionId, chosen.overview) : null
+      await Promise.all([lists, loadBoardContext(chosen.id)])
+      await loadCatalog(chosen.id)
       const semesterId = activeSemester.value?.id ?? ''
       if (!semesterId) {
         editableDraft.value = cloneDraft({ semester_id: '', sessions: [] })
@@ -804,28 +811,298 @@ export const useCoordinatorScheduleStore = defineStore('coordinatorSchedule', ()
         return
       }
 
-      try {
-        const resolved = await coordinatorScheduleService.resolveOrCreateDraftPlan(semesterId)
-        activePlanId.value = resolved.planId
-        planStatus.value = resolved.status || 'draft'
-        const normalizedFetched = sanitizeDraft(
-          enrichDraftRelations({
-            semester_id: resolved.semester_id || semesterId,
-            sessions: resolved.sessions,
-          }),
-        )
-        editableDraft.value = cloneDraft(normalizedFetched)
-        validateDraft(editableDraft.value)
-      } catch {
-        activePlanId.value = ''
-        planStatus.value = 'draft'
-        editableDraft.value = cloneDraft({ semester_id: semesterId, sessions: [] })
-        validateDraft(editableDraft.value)
-      }
+      await openVersioned(semesterId, versionId, chosen.overview, week)
     } finally {
       loading.value = false
       markSaved()
       initialized.value = true
+      // The week as it opens is checked too, not only after its first change.
+      scheduleServerCheck()
+    }
+  }
+
+  /* ---- The version on the board ---------------------------------------------------------- */
+
+  function versionMemoryKey(semesterId) {
+    return `optitime.boardVersion.${currentUserId()}.${semesterId}`
+  }
+
+  /** The version last worked on in this term, so a reload opens on it again. */
+  function rememberVersion(id) {
+    const semesterId = activeSemester.value?.id
+    if (!semesterId) return
+    try {
+      if (id) window.localStorage.setItem(versionMemoryKey(semesterId), id)
+      else window.localStorage.removeItem(versionMemoryKey(semesterId))
+    } catch {
+      // Storage unavailable (private mode): the board picks a version itself.
+    }
+  }
+
+  function rememberedVersion(semesterId) {
+    try {
+      return window.localStorage.getItem(versionMemoryKey(semesterId)) || ''
+    } catch {
+      return ''
+    }
+  }
+
+  function applyOverview(overview) {
+    termVersions.value = Array.isArray(overview?.versions) ? overview.versions : []
+    if (Array.isArray(overview?.terms) && overview.terms.length) boardTerms.value = overview.terms
+    versionsCan.value = {
+      create: Boolean(overview?.can?.create),
+      review: Boolean(overview?.can?.review),
+    }
+    versionFaculties.value = Array.isArray(overview?.faculties) ? overview.faculties : []
+  }
+
+  /**
+   * Which version the board opens on: the one asked for, the one last worked
+   * on, the newest still being drafted, the newest awaiting a decision, the
+   * one in force — in that order.
+   */
+  function chooseVersion(semesterId, askedId) {
+    const list = termVersions.value
+    const byId = (id) => (id ? list.find((item) => item.id === id) : undefined)
+    if (byId(askedId)) return byId(askedId)
+    const remembered = byId(rememberedVersion(semesterId))
+    if (remembered && remembered.status !== 'archived') return remembered
+    const newest = (keep) =>
+      list
+        .filter(keep)
+        .sort((a, b) => String(b.updated_at ?? '').localeCompare(String(a.updated_at ?? '')))[0]
+    return (
+      newest((item) => ['returned', 'draft'].includes(item.status) && item.can?.update) ??
+      newest((item) => ['submitted', 'approved'].includes(item.status)) ??
+      list.find((item) => item.in_force) ??
+      null
+    )
+  }
+
+  /**
+   * Opens the board on a version of the term. Versions that cannot be read
+   * leave the board empty, with nothing on it to change.
+   */
+  async function openVersioned(semesterId, askedId = '', preloaded = null, ahead = null) {
+    let overview = preloaded
+    try {
+      overview ??= await scheduleVersionsService.overview(semesterId)
+    } catch {
+      overview = null
+    }
+    applyOverview(overview)
+    const chosen = chooseVersion(semesterId, askedId)
+    if (!chosen) {
+      clearVersion(semesterId)
+      return
+    }
+    try {
+      await loadVersion(chosen.id, ahead?.id === chosen.id ? ahead.answer : readVersion(chosen.id))
+    } catch {
+      clearVersion(semesterId)
+    }
+  }
+
+  const readVersion = (id) =>
+    Promise.all([scheduleVersionsService.show(id), scheduleVersionsService.lectures(id)])
+
+  /** The version the board will open on, asked for before what it is read with has come. */
+  function weekAhead(semesterId, askedId, overview) {
+    applyOverview(overview)
+    const chosen = chooseVersion(semesterId, askedId)
+    if (!chosen) return null
+    const answer = readVersion(chosen.id)
+    // Said where it is put on the board (openVersioned).
+    answer.catch(() => {})
+    return { id: chosen.id, answer }
+  }
+
+  /** No version yet: an empty week, its first save making the term's first version. */
+  function clearVersion(semesterId) {
+    version.value = null
+    resetServerCheck()
+    activePlanId.value = ''
+    planStatus.value = 'draft'
+    editableDraft.value = cloneDraft({ semester_id: semesterId, sessions: [] })
+    validateDraft(editableDraft.value)
+    markSaved()
+  }
+
+  function patchTermVersion(presented) {
+    if (!presented?.id) return
+    const at = termVersions.value.findIndex((item) => item.id === presented.id)
+    termVersions.value =
+      at < 0
+        ? [presented, ...termVersions.value]
+        : termVersions.value.map((item) =>
+            item.id === presented.id ? { ...item, ...presented } : item,
+          )
+  }
+
+  /** Puts a version on the board: what it is, and its lectures. */
+  async function loadVersion(id, answer = readVersion(id)) {
+    const [presented, week] = await answer
+    const hadFaculty = Boolean(version.value?.faculty)
+    // What another faculty's timetable holds is read for this version's faculty.
+    const facultyId = `${presented.faculty?.id ?? ''}`
+    if (facultyId !== contextFacultyId) {
+      await loadBoardContext(`${activeSemester.value?.id ?? ''}`, facultyId)
+    }
+    if (presented.id !== version.value?.id) resetServerCheck()
+    version.value = presented
+    activePlanId.value = id
+    planStatus.value = presented.status || 'draft'
+    editableDraft.value = sanitizeDraft(
+      enrichDraftRelations({
+        semester_id: activeSemester.value?.id || '',
+        sessions: lecturesOf(week),
+      }),
+    )
+    validateDraft(editableDraft.value)
+    markSaved()
+    // A faculty's version is that faculty's week: the board shows it and generates for it.
+    if (presented.faculty?.id) scopeFacultyId.value = presented.faculty.id
+    else if (hadFaculty) scopeFacultyId.value = ''
+    patchTermVersion(presented)
+    rememberVersion(id)
+    return presented
+  }
+
+  /** The version on the board again, after a step was taken on it. */
+  async function refreshVersion() {
+    if (!version.value?.id) return
+    try {
+      const presented = await scheduleVersionsService.show(version.value.id)
+      version.value = presented
+      planStatus.value = presented.status || planStatus.value
+      patchTermVersion(presented)
+    } catch {
+      // The board keeps what it has; the next step reads the version again.
+    }
+  }
+
+  /** The term's versions again, for the switcher. */
+  async function refreshVersions() {
+    const semesterId = activeSemester.value?.id
+    if (!semesterId) return
+    try {
+      applyOverview(await scheduleVersionsService.overview(semesterId))
+    } catch {
+      // The switcher keeps the list it has.
+    }
+  }
+
+  /**
+   * A new draft of the term's timetable to work on: empty, or a copy of
+   * another version (which keeps that version's scope). Its scope is the
+   * board's — the faculty chosen, else the whole institution, or the one
+   * faculty the person reaches. It becomes the version on the board; nothing
+   * on the board is saved into it here.
+   */
+  async function createWorkingVersion({ fromId = null } = {}) {
+    const semesterId = activeSemester.value?.id
+    if (!semesterId) return null
+    const facultyId =
+      scopeFacultyId.value ||
+      (useAuthStore().holdsEverywhere('schedules.create')
+        ? null
+        : (versionFaculties.value[0]?.id ?? null))
+    const created = await scheduleVersionsService.create({
+      semester_id: semesterId,
+      faculty_id: fromId ? null : facultyId,
+      clone_from_id: fromId,
+    })
+    if (!created?.id) return null
+    version.value = created
+    activePlanId.value = created.id
+    planStatus.value = created.status || 'draft'
+    patchTermVersion(created)
+    rememberVersion(created.id)
+    return created
+  }
+
+  /**
+   * Puts another term on the board (Phase 6, step 6): its courses, its
+   * teachers' closed hours, and its versions — the one last worked on there,
+   * else the one the board would choose. A generated week waiting for review
+   * belongs to the term it was made for, and goes.
+   */
+  async function switchTerm(id, { versionId = '' } = {}) {
+    if (!id || id === activeSemester.value?.id || generating.value) return false
+    loading.value = true
+    try {
+      boardTermId.value = id
+      rememberTerm(id)
+      generatedDraft.value = null
+      lastGenerationRequest.value = null
+      reviewPending.value = false
+      requirements.value = []
+      requirementsState.value = 'idle'
+      resetServerCheck()
+      await Promise.all([loadBoardContext(id), loadCatalog(id)])
+      await openVersioned(id, versionId)
+      return true
+    } finally {
+      loading.value = false
+    }
+  }
+
+  /** Puts another of the term's versions on the board. */
+  async function switchVersion(id) {
+    if (!id || id === version.value?.id) return false
+    loading.value = true
+    try {
+      await loadVersion(id)
+      return true
+    } finally {
+      loading.value = false
+    }
+  }
+
+  /** The version on the board, read again: what changed elsewhere replaces what the board held. */
+  async function reloadVersion() {
+    if (!version.value?.id) return
+    loading.value = true
+    try {
+      await loadVersion(version.value.id)
+    } finally {
+      loading.value = false
+    }
+  }
+
+  /** A new draft on the board: empty, or a copy of the version shown. */
+  async function startVersion({ copy = false } = {}) {
+    const created = await createWorkingVersion({
+      fromId: copy ? (version.value?.id ?? null) : null,
+    })
+    if (!created) return null
+    loading.value = true
+    try {
+      await loadVersion(created.id)
+    } finally {
+      loading.value = false
+    }
+    return created
+  }
+
+  /** What a save brought back: the lectures with their ids, and the version's new lock. */
+  function applySynced(synced) {
+    const sessions = lecturesOf(synced)
+    planStatus.value = synced?.version?.status || planStatus.value
+    const normalized = sanitizeDraft(
+      enrichDraftRelations({ semester_id: activeSemester.value?.id || '', sessions }),
+    )
+    editableDraft.value = cloneDraft(normalized)
+    validateDraft(editableDraft.value)
+    markSaved()
+    if (version.value && synced?.version) {
+      version.value = {
+        ...version.value,
+        lock_version: Number(synced.version.lock_version) || 0,
+        lectures_count: sessions.length,
+      }
+      patchTermVersion(version.value)
     }
   }
 
@@ -839,7 +1116,8 @@ export const useCoordinatorScheduleStore = defineStore('coordinatorSchedule', ()
    */
   function draftWithMove(draft, sessionId, nextDay, nextStart, nextRoomId = null) {
     const session = ensureArray(draft?.sessions).find((item) => item.id === sessionId)
-    if (!session) return null
+    // A locked lecture is kept where it is (Phase 6, step 6): unlocked first, it moves.
+    if (!session || session.is_locked) return null
     const slot = timeSlots.value.find((item) => item.start === nextStart && !item.blocked)
     if (!slot) return null
     if (!enabledStudyDayValues.value.includes(nextDay)) return null
@@ -868,7 +1146,7 @@ export const useCoordinatorScheduleStore = defineStore('coordinatorSchedule', ()
 
   /** @param {string|null} nextRoomId  null keeps the room the lecture already has */
   function moveSession(sessionId, nextDay, nextStart, nextRoomId = null) {
-    if (`${planStatus.value}` === 'published') return false
+    if (!versionEditable.value) return false
     const next = draftWithMove(editableDraft.value, sessionId, nextDay, nextStart, nextRoomId)
     if (!next) return false
     editableDraft.value = next
@@ -882,9 +1160,9 @@ export const useCoordinatorScheduleStore = defineStore('coordinatorSchedule', ()
    * proposal is adjust it: this lets a lecture be dragged somewhere better
    * before the week is accepted, instead of only after it has been saved.
    */
-  function moveGeneratedSession(sessionId, nextDay, nextStart) {
+  function moveGeneratedSession(sessionId, nextDay, nextStart, nextRoomId = null) {
     if (!generatedDraft.value) return false
-    const next = draftWithMove(generatedDraft.value, sessionId, nextDay, nextStart)
+    const next = draftWithMove(generatedDraft.value, sessionId, nextDay, nextStart, nextRoomId)
     if (!next) return false
     generatedDraft.value = { ...next, meta: generatedDraft.value.meta }
     validateDraft(generatedDraft.value)
@@ -913,8 +1191,9 @@ export const useCoordinatorScheduleStore = defineStore('coordinatorSchedule', ()
     start,
     minutes,
     end,
+    weeks = 'every',
   }) {
-    if (`${planStatus.value}` === 'published') return ''
+    if (!versionEditable.value) return ''
 
     const slot = timeSlots.value.find((item) => item.start === start && !item.blocked)
     if (!slot) return ''
@@ -931,7 +1210,7 @@ export const useCoordinatorScheduleStore = defineStore('coordinatorSchedule', ()
     // Which offering of this course the term is running; a session belongs to
     // that, not to the course directly.
     const semesterId = activeSemester.value?.id ?? ''
-    const offering = coursesStore.semesterOfferings.find(
+    const offering = catalogOfferings.value.find(
       (item) => item.course_id === courseId && `${item.semester_id}` === `${semesterId}`,
     )
     if (!offering?.id) return ''
@@ -954,6 +1233,8 @@ export const useCoordinatorScheduleStore = defineStore('coordinatorSchedule', ()
           day,
           start: slot.start,
           end: finish,
+          week_pattern: normalizeWeeks(weeks),
+          is_locked: false,
         },
       ],
     })
@@ -962,9 +1243,67 @@ export const useCoordinatorScheduleStore = defineStore('coordinatorSchedule', ()
     return id
   }
 
+  /**
+   * Sets what was given of a lecture: where and when (keeping its length
+   * unless its end is given), its room, its weeks, its lock. Undo and redo put
+   * a lecture back through here, and the inspector changes it (Phase 6, step 6).
+   *
+   * @param {{ day?: string, start?: string, end?: string, room_id?: string, week_pattern?: string, is_locked?: boolean }} fields
+   */
+  function restoreSession(sessionId, fields) {
+    if (!versionEditable.value || !fields) return false
+    const sessions = ensureArray(editableDraft.value?.sessions)
+    const session = sessions.find((item) => item.id === sessionId)
+    if (!session) return false
+    const next = { ...session }
+    if (fields.day !== undefined) next.day = `${fields.day}`
+    if (fields.start !== undefined) next.start = `${fields.start}`
+    if (fields.end !== undefined) next.end = `${fields.end}`
+    else if (fields.start !== undefined) {
+      next.end = toTime(
+        toMinutes(next.start) + (sessionMinutes(session) || defaultMeetingMinutes.value),
+      )
+    }
+    if (fields.day !== undefined || fields.start !== undefined || fields.end !== undefined) {
+      if (!enabledStudyDayValues.value.includes(next.day)) return false
+      if (!slotFits(next.start, next.end, next.day)) return false
+    }
+    if (fields.room_id) {
+      const room = roomsStore.rooms.find((item) => item.id === fields.room_id)
+      if (!room) return false
+      next.room_id = room.id
+      next.room_name = localName(room) || next.room_name
+    }
+    if (fields.week_pattern !== undefined) next.week_pattern = normalizeWeeks(fields.week_pattern)
+    if (fields.is_locked !== undefined) next.is_locked = Boolean(fields.is_locked)
+    editableDraft.value = {
+      ...editableDraft.value,
+      sessions: sessions.map((item) => (item.id === sessionId ? next : item)),
+    }
+    return true
+  }
+
+  /** Which weeks a lecture is held in: every week, the odd ones, the even ones. */
+  function setSessionWeeks(sessionId, weeks) {
+    return restoreSession(sessionId, { week_pattern: normalizeWeeks(weeks) })
+  }
+
+  /** Locks a lecture where it is, so a new generation keeps it; or lets it go again. */
+  function setSessionLock(sessionId, locked) {
+    return restoreSession(sessionId, { is_locked: Boolean(locked) })
+  }
+
+  /** Makes a lecture longer or shorter, from the same start: each meeting its own length. */
+  function resizeSession(sessionId, minutes) {
+    const session = ensureArray(editableDraft.value?.sessions).find((item) => item.id === sessionId)
+    const length = Math.round(Number(minutes) || 0)
+    if (!session || length < 5) return false
+    return restoreSession(sessionId, { end: toTime(toMinutes(session.start) + length) })
+  }
+
   /** Takes a lecture off the board. */
   function removeSession(sessionId) {
-    if (`${planStatus.value}` === 'published') return false
+    if (!versionEditable.value) return false
     const sessions = ensureArray(editableDraft.value?.sessions)
     const next = sessions.filter((item) => item.id !== sessionId)
     if (next.length === sessions.length) return false
@@ -974,14 +1313,260 @@ export const useCoordinatorScheduleStore = defineStore('coordinatorSchedule', ()
     return true
   }
 
-  /** Empties the board, so a week can be built from nothing. */
+  /** Empties the board, so a week can be built from nothing; a locked lecture stays. */
   function clearSessions() {
-    if (`${planStatus.value}` === 'published') return false
-    if (ensureArray(editableDraft.value?.sessions).length === 0) return false
+    if (!versionEditable.value) return false
+    const sessions = ensureArray(editableDraft.value?.sessions)
+    const kept = sessions.filter((item) => item.is_locked)
+    if (kept.length === sessions.length) return false
 
-    editableDraft.value = { ...editableDraft.value, sessions: [] }
+    editableDraft.value = { ...editableDraft.value, sessions: kept }
 
     return true
+  }
+
+  /* ---- What is still to be placed (Phase 6, step 6) -------------------------------------
+     The term's sections in the board's scope, each with the meetings its week
+     asks for — the same plan the generator works from — less what the board
+     already holds of each. Listed beside the week, to be dragged onto it. */
+
+  const requirements = shallowRef([])
+  /** 'idle' | 'loading' | 'ready' | 'failed' */
+  const requirementsState = ref('idle')
+  let requirementsKey = ''
+
+  async function loadRequirements({ force = false } = {}) {
+    const semesterId = `${activeSemester.value?.id ?? ''}`
+    if (!semesterId || !useAuthStore().hasPermission('schedules.update')) {
+      requirements.value = []
+      requirementsState.value = 'idle'
+      return
+    }
+    // Someone who builds one faculty's timetables lists that faculty's sections
+    // while the board has no scope yet (the term's first version is theirs).
+    const facultyId =
+      scopeFacultyId.value ||
+      (useAuthStore().holdsEverywhere('schedules.update')
+        ? ''
+        : `${versionFaculties.value[0]?.id ?? ''}`)
+    const key = [semesterId, facultyId, scopeDepartmentId.value].join('|')
+    if (!force && key === requirementsKey && requirementsState.value === 'ready') return
+    requirementsKey = key
+    requirementsState.value = 'loading'
+    try {
+      const rows = await coordinatorScheduleService.getRequirements({
+        semesterId,
+        facultyId,
+        departmentId: scopeDepartmentId.value,
+        settingsId: `${scheduleBoardContext.value?.settings_id ?? ''}`,
+      })
+      if (requirementsKey !== key) return
+      requirements.value = rows
+      requirementsState.value = 'ready'
+    } catch {
+      if (requirementsKey !== key) return
+      requirements.value = []
+      requirementsState.value = 'failed'
+    }
+  }
+
+  /**
+   * The meetings the week still lacks, section by section: what each asks
+   * for, less what the board holds of it — a lecture of the same length
+   * first, then any (a meeting made longer on the board still stands for it).
+   */
+  const unplaced = computed(() => {
+    const held = new Map()
+    for (const session of ensureArray(editableDraft.value?.sessions)) {
+      const key = `${session.section_instructor_id || ''}`
+      if (!key) continue
+      held.set(key, [...(held.get(key) ?? []), sessionMinutes(session)])
+    }
+    const out = []
+    for (const row of requirements.value) {
+      const left = [...(held.get(`${row.section_instructor_id}`) ?? [])]
+      const wanted = ensureArray(row.meetings)
+        .map((minutes) => Math.round(Number(minutes) || 0))
+        .filter((minutes) => minutes > 0)
+      const unmatched = []
+      for (const minutes of wanted) {
+        const at = left.indexOf(minutes)
+        if (at >= 0) left.splice(at, 1)
+        else unmatched.push(minutes)
+      }
+      const missing = []
+      for (const minutes of unmatched) {
+        if (left.length) left.shift()
+        else missing.push(minutes)
+      }
+      if (missing.length) out.push({ ...row, missing })
+    }
+    return out
+  })
+
+  /* ---- The server's word on every move (Phase 6, step 6) ---------------------------------
+     A moment after each change the week on the board, unsaved, is checked
+     against every rule the server holds — the teachers' closed hours, a team
+     teaching together, the other faculties' timetables, a room's turnaround —
+     and each lecture is told which it breaks. How far the wishes are met is
+     compared with the check before. */
+
+  const EMPTY_CHECK = {
+    state: 'idle',
+    lectures: {},
+    breakdown: {},
+    hardCount: 0,
+    softPenalty: null,
+    softDelta: null,
+    signature: '',
+    // Phase 6, step 8: the week's conflicts one by one and its quality out of
+    // 100; `source` says whether they are the unsaved week's ('live') or, on
+    // a version the board cannot change, the saved one's ('saved').
+    conflicts: [],
+    quality: null,
+    source: '',
+  }
+  const serverCheck = shallowRef({ ...EMPTY_CHECK })
+  let checkTimer = null
+  let checkAbort = null
+
+  function resetServerCheck() {
+    clearTimeout(checkTimer)
+    checkAbort?.abort()
+    checkAbort = null
+    serverCheck.value = { ...EMPTY_CHECK }
+  }
+
+  function checkSignature(sessions) {
+    return ensureArray(sessions)
+      .map(
+        (item) =>
+          `${item.id}|${item.day}|${item.start}|${item.end}|${item.room_id}|${normalizeWeeks(item.week_pattern)}`,
+      )
+      .sort()
+      .join(';')
+  }
+
+  async function runServerCheck() {
+    const planId = activePlanId.value
+    if (!planId) return
+    if (!versionEditable.value || !useAuthStore().hasPermission('schedules.update')) {
+      // Read only: the version's own list and quality, as its last check kept them.
+      if (useAuthStore().hasPermission('schedules.view')) await loadSavedConflicts(planId)
+      return
+    }
+    const sessions = ensureArray(editableDraft.value?.sessions)
+    const signature = checkSignature(sessions)
+    if (signature === serverCheck.value.signature && serverCheck.value.state === 'ready') return
+    checkAbort?.abort()
+    const controller = new AbortController()
+    checkAbort = controller
+    serverCheck.value = { ...serverCheck.value, state: 'checking' }
+    try {
+      const result = await coordinatorScheduleService.checkPlanSessions(planId, sessions, {
+        signal: controller.signal,
+      })
+      if (checkAbort !== controller) return
+      const before = serverCheck.value
+      serverCheck.value = {
+        state: 'ready',
+        lectures: result.lectures,
+        breakdown: result.breakdown,
+        hardCount: result.hard_count,
+        softPenalty: result.soft_penalty,
+        softDelta:
+          before.softPenalty !== null && result.soft_penalty !== null && before.signature
+            ? Math.round((result.soft_penalty - before.softPenalty) * 100) / 100
+            : null,
+        signature,
+        conflicts: result.conflicts,
+        quality: result.quality,
+        source: 'live',
+      }
+    } catch {
+      if (controller.signal.aborted || checkAbort !== controller) return
+      serverCheck.value = { ...serverCheck.value, state: 'failed', signature: '' }
+    }
+  }
+
+  /** A version the board does not change: its conflicts and quality as kept (Phase 6, step 8). */
+  async function loadSavedConflicts(planId) {
+    const signature = `saved:${planId}:${version.value?.lock_version ?? ''}`
+    if (serverCheck.value.signature === signature && serverCheck.value.state !== 'failed') return
+    checkAbort?.abort()
+    const controller = new AbortController()
+    checkAbort = controller
+    serverCheck.value = { ...EMPTY_CHECK, state: 'checking', signature }
+    try {
+      const saved = await scheduleVersionsService.conflicts(planId)
+      if (checkAbort !== controller) return
+      serverCheck.value = {
+        ...EMPTY_CHECK,
+        state: 'ready',
+        hardCount: saved.counts.hard,
+        conflicts: saved.conflicts,
+        quality: saved.quality,
+        source: 'saved',
+        signature,
+      }
+    } catch {
+      if (checkAbort === controller) serverCheck.value = { ...EMPTY_CHECK, state: 'failed' }
+    }
+  }
+
+  /** What became of one conflict, said on the board at once. */
+  function markConflict(key, fields) {
+    serverCheck.value = {
+      ...serverCheck.value,
+      conflicts: serverCheck.value.conflicts.map((item) =>
+        item.key === key ? { ...item, ...fields } : item,
+      ),
+    }
+  }
+
+  /** Sets a soft conflict aside with the reason; it stays aside while it lasts (step 8). */
+  async function ignoreConflict(conflict, reason) {
+    const planId = activePlanId.value
+    if (!planId || !conflict?.key) return false
+    const ignored = await scheduleVersionsService.ignoreConflict(planId, conflict, reason)
+    const me = useAuthStore().user
+    markConflict(conflict.key, {
+      status: 'ignored',
+      note: ignored.note ?? reason,
+      ignored_at: ignored.ignored_at ?? new Date().toISOString(),
+      ignored_by: me
+        ? { id: `${me.id}`, name: me.full_name ?? me.name ?? '', name_en: me.name_en ?? '' }
+        : null,
+    })
+    return true
+  }
+
+  async function restoreConflict(conflict) {
+    const planId = activePlanId.value
+    if (!planId || !conflict?.key) return false
+    await scheduleVersionsService.restoreConflict(planId, conflict.key)
+    markConflict(conflict.key, { status: 'open', note: null, ignored_at: null, ignored_by: null })
+    return true
+  }
+
+  /**
+   * The ways to mend one conflict of the week on the board, found on the
+   * server against the week as it stands, unsaved; a locked lecture is not
+   * moved (step 8).
+   */
+  async function suggestFixes(conflict, { signal } = {}) {
+    const planId = activePlanId.value
+    if (!planId || !conflict?.key) return { conflict: null, suggestions: [] }
+    const sessions = ensureArray(editableDraft.value?.sessions)
+    const locked = sessions.filter((item) => item.is_locked).map((item) => `${item.id}`)
+    return coordinatorScheduleService.suggestFixes(planId, sessions, conflict.key, locked, {
+      signal,
+    })
+  }
+
+  function scheduleServerCheck() {
+    clearTimeout(checkTimer)
+    checkTimer = setTimeout(runServerCheck, 650)
   }
 
   /**
@@ -991,14 +1576,8 @@ export const useCoordinatorScheduleStore = defineStore('coordinatorSchedule', ()
    */
   function planDraftRepair() {
     const sectionById = new Map()
-    for (const course of coursesStore.courses) {
+    for (const course of catalogCourses.value) {
       for (const section of course.sections ?? []) sectionById.set(section.id, section)
-    }
-    const studentsBySection = new Map()
-    for (const plan of enrollmentPlan.value) {
-      for (const section of plan.sections ?? []) {
-        studentsBySection.set(section.section_id, section.assigned_student_ids ?? [])
-      }
     }
 
     return planRepair({
@@ -1009,38 +1588,31 @@ export const useCoordinatorScheduleStore = defineStore('coordinatorSchedule', ()
       sectionById,
       instructorById: new Map(instructorsStore.instructors.map((item) => [item.id, item])),
       activeCourseIds: activeCourseIds.value,
-      studentsBySection,
     })
   }
 
   async function saveEditableDraft() {
-    if (`${planStatus.value}` === 'published') return false
-    if (!activePlanId.value) return false
+    if (!versionEditable.value) return false
     editableDraft.value = enrichDraftRelations(editableDraft.value)
     editableDraft.value = sanitizeDraft(editableDraft.value)
     if (!validateDraft(editableDraft.value)) return false
     if (!activeSemester.value?.id) return false
     saving.value = true
+    lastSaveError.value = ''
+    lastSaveFailure.value = null
     try {
+      // The term's first version is made by the board's first save.
+      if (!version.value && !(await createWorkingVersion())) return false
       const synced = await coordinatorScheduleService.syncPlanSessions(
         activePlanId.value,
         editableDraft.value.sessions,
+        { lockVersion: version.value?.lock_version ?? null },
       )
-      const mapped = mapCoordinatorPlanToDraftShape(synced)
-      planStatus.value = mapped.status || planStatus.value
-      const normalized = sanitizeDraft(
-        enrichDraftRelations({
-          semester_id: mapped.semester_id || activeSemester.value.id,
-          sessions: mapped.sessions,
-        }),
-      )
-      editableDraft.value = cloneDraft(normalized)
-      validateDraft(editableDraft.value)
-      markSaved()
-      lastSyncError = null
+      applySynced(synced)
       return true
     } catch (error) {
-      lastSyncError = error
+      lastSaveFailure.value = error
+      if (apiErrorCode(error) === 'SCH_VERSION_STALE') lastSaveError.value = 'stale'
       return false
     } finally {
       saving.value = false
@@ -1052,83 +1624,112 @@ export const useCoordinatorScheduleStore = defineStore('coordinatorSchedule', ()
      users can navigate away, reload or come back later. The active job is
      remembered per user and polling resumes; the result waits for review. */
 
-  const GENERATION_STORAGE_KEY = 'optitime.generationJob'
   let pollPromise = null
 
   function currentUserId() {
     return `${useAuthStore().user?.id || ''}`
   }
 
-  function persistJob(job) {
-    try {
-      if (job) window.localStorage.setItem(GENERATION_STORAGE_KEY, JSON.stringify(job))
-      else window.localStorage.removeItem(GENERATION_STORAGE_KEY)
-    } catch {
-      // Storage unavailable (private mode): polling still works for this visit.
-    }
-  }
-
-  function readPersistedJob() {
-    try {
-      const job = JSON.parse(window.localStorage.getItem(GENERATION_STORAGE_KEY) || 'null')
-      if (!job?.jobId || job.userId !== currentUserId()) return null
-      // After a day the server has long finished or failed it.
-      if (Date.now() - Number(job.startedAt || 0) > 24 * 3600 * 1000) return null
-      return job
-    } catch {
-      return null
-    }
-  }
-
   function failureFromResult(result) {
-    return result && typeof result === 'object'
-      ? {
-          code: 'infeasible',
-          reason: `${result.reason || ''}`,
-          hardViolations: Number(result.meta?.hard_violations ?? 0) || 0,
-        }
-      : { code: 'timeout' }
+    if (!result || typeof result !== 'object') return { code: 'timeout' }
+    // The locked lectures break a rule among themselves: nothing was placed around them.
+    // What the week asks for against what it has, said before the search ran.
+    const preflight = Array.isArray(result.meta?.preflight) ? result.meta.preflight : []
+    if (result.meta?.locked_conflict) {
+      return {
+        code: result.meta.kept_only ? 'kept' : 'locked',
+        lockedIds: Object.keys(result.meta.locked_lectures ?? {}),
+        hardViolations: Number(result.meta?.hard_violations ?? 0) || 0,
+        preflight,
+      }
+    }
+    return {
+      code: 'infeasible',
+      reason: `${result.reason || ''}`,
+      hardViolations: Number(result.meta?.hard_violations ?? 0) || 0,
+      preflight,
+    }
   }
 
   function finishJob() {
     activeJob.value = null
-    persistJob(null)
+    generationStore.remember(null)
     generating.value = false
-    loadingStore.finishGenerationTracking()
+    generationStore.finish()
+    // However it ended, the run is in the history now (Phase 6, step 7).
+    void loadRunHistory()
   }
 
-  async function generateSchedule(algorithm) {
-    if (!activeSemester.value?.id || generating.value) return false
-    const algo = algorithm === 'backtracking' ? 'backtracking' : 'genetic'
-    generating.value = true
-    lastGenerationFailure.value = null
-    loadingStore.startGenerationTracking(algo, { inline: true })
-
+  /**
+   * The week a run is asked to build, as the run and the check before it
+   * both send it: the term, its settings, the college or department, the
+   * lectures locked on the board — and, for a run that builds only part of
+   * the week (Phase 6, step 7), the rest kept where it is for that run
+   * alone, and a hard rule it may let bend.
+   *
+   * @param {{ mode?: string, relax?: string, conflictIds?: Set<string>|null }} [options]
+   * @returns {Record<string, unknown>}
+   */
+  function runBody({
+    mode = generationMode.value,
+    relax = relaxRule.value,
+    conflictIds = null,
+  } = {}) {
     // A full regeneration from the semester's courses, sections and rooms.
     // Sending the current draft as baseDraft locked every existing session in
     // place (and flattened lab/enrollment data), so nothing could change.
     /** @type {Record<string, unknown>} */
-    const body = {
-      algorithm: algo,
-      semester_id: activeSemester.value.id,
-      seed: Math.floor(Math.random() * 2147483647),
-    }
+    const body = { semester_id: activeSemester.value?.id || '' }
     const settingsId = scheduleBoardContext.value?.settings_id
     if (settingsId) body.settings_id = settingsId
     // A department is the narrower of the two, and the server reads it first.
     if (scopeFacultyId.value) body.faculty_id = scopeFacultyId.value
     if (scopeDepartmentId.value) body.department_id = scopeDepartmentId.value
+    // The lectures locked on the board stay where they are (Phase 6, step 6).
+    const sessions = ensureArray(editableDraft.value?.sessions)
+    const locked = boardSessionsToLockedPayload(sessions)
+    if (locked.length) body.locked_sessions = locked
+    // Only part of the week built again: the rest of the college's week kept
+    // for this run, not locked (Phase 6, step 7).
+    const what = ['missing', 'conflicts'].includes(mode) ? mode : 'all'
+    body.mode = what
+    if (what !== 'all') {
+      const wrong = conflictIds instanceof Set ? conflictIds : new Set()
+      const kept = sessions.filter(
+        (session) => inScope(session) && (what === 'missing' || !wrong.has(`${session.id || ''}`)),
+      )
+      const payload = boardSessionsToKeptPayload(kept)
+      if (payload.length) body.kept_sessions = payload
+    }
+    if (relax) body.relax_rule = relax
 
-    const { ok, data } = await coordinatorScheduleService
+    return body
+  }
+
+  async function generateSchedule(algorithm, options = {}) {
+    if (!activeSemester.value?.id || generating.value) return false
+    const algo = ['backtracking', 'hybrid'].includes(algorithm) ? algorithm : 'genetic'
+    generating.value = true
+    lastGenerationFailure.value = null
+    generationStore.start(algo)
+
+    const body = {
+      algorithm: algo,
+      ...runBody(options),
+      seed: Math.floor(Math.random() * 2147483647),
+    }
+
+    const { ok, status, data } = await coordinatorScheduleService
       .generateSchedule(body)
-      .catch(() => ({ ok: false, data: null }))
+      .catch(() => ({ ok: false, status: 0, data: null }))
     const jobId = `${data?.job_id || ''}`.trim()
     if (!ok || !jobId) {
       finishJob()
-      lastGenerationFailure.value = {
-        code: 'request',
-        reason: `${data?.reason || data?.message || ''}`,
-      }
+      // Refused because the term's timetabling window is shut: said with its name.
+      lastGenerationFailure.value =
+        data?.code === 'GEN_WINDOW_CLOSED'
+          ? { code: 'window', error: { status, data } }
+          : { code: 'request', reason: `${data?.reason || data?.message || ''}` }
       return false
     }
 
@@ -1140,9 +1741,9 @@ export const useCoordinatorScheduleStore = defineStore('coordinatorSchedule', ()
       semesterId: activeSemester.value.id,
     }
     activeJob.value = job
-    persistJob(job)
+    generationStore.remember(job)
     lastGenerationRequest.value = { ...body }
-    loadingStore.updateGenerationTracking({
+    generationStore.update({
       jobId,
       status: `${data?.status || 'queued'}`.toLowerCase(),
       progress: Number(data?.progress ?? 0),
@@ -1150,17 +1751,124 @@ export const useCoordinatorScheduleStore = defineStore('coordinatorSchedule', ()
     return pollActiveJob()
   }
 
+  let checkController = null
+
+  /**
+   * What a run would start from, asked before running it (Phase 6, step 7):
+   * the run's own preparation, without the search. A check asked for the
+   * same week again while one is on its way is the one answered.
+   *
+   * @param {{ mode?: string, relax?: string, conflictIds?: Set<string>|null }} [options]
+   */
+  async function checkBeforeRun(options = {}) {
+    if (!activeSemester.value?.id) return null
+    const body = runBody(options)
+    const key = JSON.stringify([
+      body.semester_id,
+      body.faculty_id,
+      body.department_id,
+      body.mode,
+      body.relax_rule,
+      ensureArray(body.locked_sessions).length,
+      ensureArray(body.kept_sessions).length,
+    ])
+    checkController?.abort()
+    const controller = new AbortController()
+    checkController = controller
+    preRunCheck.value = { state: 'checking', data: preRunCheck.value.data, key }
+    try {
+      const data = await coordinatorScheduleService.checkGeneration(body, {
+        signal: controller.signal,
+      })
+      if (checkController !== controller) return null
+      preRunCheck.value = { state: data ? 'ready' : 'failed', data, key }
+      return data
+    } catch {
+      if (checkController !== controller) return null
+      preRunCheck.value = { state: 'failed', data: null, key }
+      return null
+    } finally {
+      if (checkController === controller) checkController = null
+    }
+  }
+
+  /** The reader's latest runs for the term (Phase 6, step 7). */
+  async function loadRunHistory() {
+    const semesterId = activeSemester.value?.id
+    if (!semesterId) return []
+    runHistory.value = { state: 'loading', items: runHistory.value.items }
+    try {
+      const items = await coordinatorScheduleService.listGenerationRuns(semesterId)
+      if (activeSemester.value?.id !== semesterId) return []
+      runHistory.value = { state: 'ready', items }
+      return items
+    } catch {
+      runHistory.value = { state: 'failed', items: runHistory.value.items }
+      return []
+    }
+  }
+
+  /**
+   * A finished run of the reader's, opened again for review: its week comes
+   * back as the proposal it was, to be accepted or let go.
+   *
+   * @param {Record<string, any>} run a row of the history
+   */
+  async function openRun(run) {
+    if (!run?.job_id || generating.value || !activeSemester.value?.id) return false
+    const polled = await coordinatorScheduleService
+      .getScheduleGenerationJob(run.job_id)
+      .catch(() => ({ ok: false, data: null }))
+    if (!polled.ok || polled.data?.status !== 'completed') return false
+    return receiveResult(
+      {
+        jobId: run.job_id,
+        algorithm: `${run.algorithm || polled.data.algorithm || ''}`,
+        startedAt: Date.parse(run.started_at || '') || Date.now(),
+        semesterId: activeSemester.value.id,
+      },
+      polled.data.result,
+      { durationMs: Number(run.duration_ms) || 0, finishedAt: run.finished_at || '' },
+    )
+  }
+
+  /**
+   * Stops the generation that is running (or waiting): the server marks it
+   * stopped at once and the run ends within a second or so, keeping nothing.
+   * When it had finished a moment before (409), the next poll brings its
+   * outcome as usual.
+   */
+  async function cancelGeneration() {
+    const job = activeJob.value
+    if (!job || stoppingGeneration.value) return false
+    stoppingGeneration.value = true
+    try {
+      const { ok, status } = await coordinatorScheduleService
+        .cancelScheduleGeneration(job.jobId)
+        .catch(() => ({ ok: false, status: 0 }))
+      if (activeJob.value?.jobId !== job.jobId) return false
+      if (ok || status === 404) {
+        lastGenerationFailure.value = { code: 'stopped' }
+        finishJob()
+        return true
+      }
+      return false
+    } finally {
+      stoppingGeneration.value = false
+    }
+  }
+
   /** Picks up a job this user started earlier in this browser. */
   function resumeGeneration() {
     if (pollPromise) return pollPromise
     if (activeJob.value) return pollActiveJob()
-    const job = readPersistedJob()
+    const job = generationStore.remembered(currentUserId())
     if (!job) return null
     activeJob.value = job
     lastGenerationRequest.value = { algorithm: job.algorithm, semester_id: job.semesterId }
     generating.value = true
-    loadingStore.startGenerationTracking(job.algorithm, { inline: true })
-    loadingStore.updateGenerationTracking({ jobId: job.jobId, status: 'queued', progress: 0 })
+    generationStore.start(job.algorithm)
+    generationStore.update({ jobId: job.jobId, status: 'queued', progress: 0 })
     return pollActiveJob()
   }
 
@@ -1193,13 +1901,24 @@ export const useCoordinatorScheduleStore = defineStore('coordinatorSchedule', ()
         if (!polled.ok || !polled.data) continue
 
         const status = `${polled.data.status || ''}`.toLowerCase()
-        loadingStore.updateGenerationTracking({
+        generationStore.update({
           jobId: job.jobId,
           status,
           progress: Number(polled.data.progress ?? 0),
           queuePosition: Number(polled.data.queue_position ?? 0),
+          // What the engine is doing (Phase 6, step 7), once the server keeps it.
+          phase: polled.data.phase ?? undefined,
+          best: polled.data.best_objective ?? undefined,
+          live: Array.isArray(polled.data.live) ? polled.data.live : undefined,
+          engine: polled.data.state ?? undefined,
         })
         if (status === 'completed') return receiveResult(job, polled.data.result)
+        // Stopped, here or from another tab: nothing of it is kept.
+        if (status === 'cancelled') {
+          lastGenerationFailure.value = { code: 'stopped' }
+          finishJob()
+          return false
+        }
         if (status === 'failed') {
           lastGenerationFailure.value = polled.data.result
             ? failureFromResult(polled.data.result)
@@ -1218,7 +1937,7 @@ export const useCoordinatorScheduleStore = defineStore('coordinatorSchedule', ()
     }
   }
 
-  async function receiveResult(job, result) {
+  async function receiveResult(job, result, opened = null) {
     if (!result || result.success !== true || !Array.isArray(result.sessions)) {
       lastGenerationFailure.value = failureFromResult(result)
       finishJob()
@@ -1239,11 +1958,12 @@ export const useCoordinatorScheduleStore = defineStore('coordinatorSchedule', ()
     }
     lastGenerationStats.value = {
       algorithm: job.algorithm,
-      durationMs: Date.now() - Number(job.startedAt || Date.now()),
-      finishedAt: new Date().toISOString(),
+      durationMs: opened ? opened.durationMs : Date.now() - Number(job.startedAt || Date.now()),
+      finishedAt: opened?.finishedAt || new Date().toISOString(),
+      jobId: job.jobId,
     }
     reviewPending.value = true
-    finishJob()
+    if (!opened) finishJob()
     return validateDraft(generatedDraft.value)
   }
 
@@ -1279,71 +1999,56 @@ export const useCoordinatorScheduleStore = defineStore('coordinatorSchedule', ()
    * run was never asked about.
    */
   function weekAfterAccepting(generated) {
-    const fresh = ensureArray(generated?.sessions)
-    if (!scopeDepartmentId.value && !scopeFacultyId.value) return fresh
+    // A lecture placed only by bending the rule the run let bend is not
+    // saved (Phase 6, step 7): it is offered where the run put it instead.
+    const fresh = ensureArray(generated?.sessions).filter((session) => !session.bends)
+    // A locked lecture the run could not take (its section left the plan)
+    // still stays: only its coordinator takes it off the week.
+    const back = new Set(fresh.map((session) => session.id))
+    const lockedLeft = ensureArray(editableDraft.value?.sessions).filter(
+      (session) => session.is_locked && inScope(session) && !back.has(session.id),
+    )
+    if (!scopeDepartmentId.value && !scopeFacultyId.value) return [...lockedLeft, ...fresh]
 
     const untouched = ensureArray(editableDraft.value?.sessions).filter(
       (session) => !inScope(session),
     )
 
-    return [...untouched, ...fresh]
+    return [...untouched, ...lockedLeft, ...fresh]
   }
 
-  async function confirmAndSaveGeneratedSchedule() {
-    if (!generatedDraft.value || !lastGenerationRequest.value) return false
-    if (!activeSemester.value?.id) return false
+  /**
+   * A generated week, accepted into the version on the board — or, when that
+   * one can no longer change, into a new draft — with the algorithm that made
+   * it. Nothing is published: the version is submitted for approval after.
+   */
+  async function acceptGenerated() {
+    if (!generatedDraft.value || !activeSemester.value?.id) return false
     generating.value = true
     lastSaveError.value = ''
-    lastPublishProblem.value = null
+    lastSaveFailure.value = null
     try {
-      // Persist exactly the previewed generated sessions as published,
-      // instead of triggering a second generation on publish.
-      const publishedPlan = await coordinatorScheduleService.createPlan({
-        semester_id: activeSemester.value.id,
-        status: 'draft',
-      })
-      const publishedId = publishedPlan?.id
-      if (!publishedId) return false
       const wholeWeek = weekAfterAccepting(generatedDraft.value)
-      await coordinatorScheduleService.syncPlanSessions(publishedId, wholeWeek)
-      await coordinatorScheduleService.updatePlanMetadata(publishedId, {
-        status: 'published',
-      })
-
-      // Best-effort UX continuity: if this follow-up fails, keep publish success.
-      try {
-        const editablePlan = await coordinatorScheduleService.createPlan({
-          semester_id: activeSemester.value.id,
-          status: 'draft',
-        })
-        const editableId = editablePlan?.id
-        if (editableId) {
-          const synced = await coordinatorScheduleService.syncPlanSessions(editableId, wholeWeek)
-          const mapped = mapCoordinatorPlanToDraftShape(synced)
-          activePlanId.value = mapped.planId
-          planStatus.value = mapped.status || 'draft'
-          editableDraft.value = cloneDraft(
-            sanitizeDraft(
-              enrichDraftRelations({
-                semester_id: mapped.semester_id || activeSemester.value.id,
-                sessions: mapped.sessions,
-              }),
-            ),
-          )
-          validateDraft(editableDraft.value)
-          markSaved()
-        }
-      } catch {
-        lastSaveError.value = 'published_but_draft_copy_failed'
-      }
-
+      if (!version.value?.can?.update && !(await createWorkingVersion())) return false
+      const algorithm =
+        lastGenerationStats.value?.algorithm || lastGenerationRequest.value?.algorithm || ''
+      const synced = await coordinatorScheduleService.syncPlanSessions(
+        activePlanId.value,
+        wholeWeek,
+        { lockVersion: version.value?.lock_version ?? null, algorithm: `${algorithm}` },
+      )
+      applySynced(synced)
+      relaxedProposals.value = proposalsOf(generatedDraft.value)
+      // A rule let bend is for one run: the next one keeps every rule unless asked again.
+      if (generatedDraft.value?.meta?.relaxed) relaxRule.value = ''
       generatedDraft.value = null
       lastGenerationRequest.value = null
       reviewPending.value = false
+      await refreshVersion()
       return true
     } catch (error) {
-      lastSaveError.value = 'publish_failed'
-      lastPublishProblem.value = publishProblemFrom(error)
+      lastSaveFailure.value = error
+      if (apiErrorCode(error) === 'SCH_VERSION_STALE') lastSaveError.value = 'stale'
       return false
     } finally {
       generating.value = false
@@ -1351,79 +2056,15 @@ export const useCoordinatorScheduleStore = defineStore('coordinatorSchedule', ()
   }
 
   /**
-   * Saves the editable draft, then publishes a copy of it. Instructors and
-   * students read the newest published plan, so this supersedes the old one.
-   * The editable plan stays a draft for further changes.
-   */
-  /**
-   * Why the last publish was refused, in terms the page can translate.
+   * The lectures a generated week placed only by bending its rule, with
+   * where it put them and what they bent.
    *
-   * The server says which checks refused a week — before students are placed
-   * (hard_breakdown: a room or teacher double-booked, a section missing, a
-   * teacher over their maximum…) and after (problems: a student in two
-   * places, a room over capacity…). Each is kept with its count, so the
-   * screen can name every one of them. An earlier version guessed a single
-   * reason from whether any error text came back at all, and told a
-   * coordinator their students clashed when a teacher's contract was the
-   * issue. The server's own English sentences are never shown.
-   *
-   * @type {import('vue').Ref<null | { kind: string, reasons: Array<{ key: string, count: number }> }>}
+   * @param {Record<string, any>|null} generated
    */
-  const lastPublishProblem = ref(null)
-
-  /** The last refusal of a save, kept so a publish that saved first can explain it. */
-  let lastSyncError = null
-
-  function publishProblemFrom(error) {
-    if (!error) return { kind: 'server', reasons: [] }
-    if (!error.status) return { kind: 'network', reasons: [] }
-    const meta = error.data?.meta ?? {}
-    const counts = new Map()
-    for (const source of [meta.hard_breakdown, meta.problems]) {
-      for (const [key, value] of Object.entries(source ?? {})) {
-        const count = Number(value) || 0
-        if (count > 0) counts.set(key, (counts.get(key) ?? 0) + count)
-      }
-    }
-    if (counts.size) {
-      return {
-        kind: 'reasons',
-        reasons: [...counts.entries()].map(([key, count]) => ({ key, count })),
-      }
-    }
-    return { kind: 'server', reasons: [] }
-  }
-
-  async function publishEditableDraft() {
-    if (!activeSemester.value?.id) return false
-    lastPublishProblem.value = null
-    lastSyncError = null
-    if (!(await saveEditableDraft())) {
-      // Refused by the server while saving, or stopped here because the board
-      // itself still shows problems — the two are told apart.
-      lastPublishProblem.value = lastSyncError
-        ? publishProblemFrom(lastSyncError)
-        : { kind: 'board', reasons: [] }
-      return false
-    }
-    publishing.value = true
-    lastSaveError.value = ''
-    try {
-      const plan = await coordinatorScheduleService.createPlan({
-        semester_id: activeSemester.value.id,
-        status: 'draft',
-      })
-      if (!plan?.id) return false
-      await coordinatorScheduleService.syncPlanSessions(plan.id, editableDraft.value.sessions)
-      await coordinatorScheduleService.updatePlanMetadata(plan.id, { status: 'published' })
-      return true
-    } catch (error) {
-      lastSaveError.value = 'publish_failed'
-      lastPublishProblem.value = publishProblemFrom(error)
-      return false
-    } finally {
-      publishing.value = false
-    }
+  function proposalsOf(generated) {
+    const relaxed = generated?.meta?.relaxed
+    if (!relaxed || !Array.isArray(relaxed.lectures)) return []
+    return relaxed.lectures.map((lecture) => ({ ...lecture, rule: relaxed.rule }))
   }
 
   const kpis = computed(() => {
@@ -1461,27 +2102,45 @@ export const useCoordinatorScheduleStore = defineStore('coordinatorSchedule', ()
     }
   })
 
-  watch(
-    editableDraft,
-    (nextValue) => {
-      if (!nextValue) return
-      const analysis = analyzeDraft(nextValue)
-      validationErrors.value = analysis.errors
-      conflictSessionIds.value = analysis.conflictIds
-      referenceGaps.value = analysis.gaps
-    },
-    { deep: true },
-  )
+  watch(editableDraft, (draft) => {
+    if (!draft) return
+    validateDraft(draft)
+    if (initialized.value) scheduleServerCheck()
+  })
+
+  // A version opened, saved or reloaded is checked as it now stands.
+  watch(activePlanId, () => {
+    if (initialized.value) scheduleServerCheck()
+  })
 
   return {
     loading,
     saving,
     generating,
     editableDraft,
+    editableAnalysis,
     generatedDraft,
     activePlanId,
     planStatus,
     activeSemester,
+    boardTerms,
+    switchTerm,
+    catalogCourses,
+    activeCourseIds,
+    boardAvailability,
+    requirements,
+    requirementsState,
+    loadRequirements,
+    unplaced,
+    serverCheck,
+    ignoreConflict,
+    restoreConflict,
+    suggestFixes,
+    runServerCheck,
+    restoreSession,
+    setSessionWeeks,
+    setSessionLock,
+    resizeSession,
     enabledStudyDayValues,
     timeSlots,
     blockedSlotStarts,
@@ -1496,34 +2155,47 @@ export const useCoordinatorScheduleStore = defineStore('coordinatorSchedule', ()
     scopeDepartmentId,
     inScope,
     lastSaveError,
-    publishing,
+    lastSaveFailure,
     hasUnsavedChanges,
+    version,
+    termVersions,
+    versionsCan,
+    versionFaculties,
+    versionEditable,
+    switchVersion,
+    startVersion,
+    reloadVersion,
+    refreshVersion,
+    refreshVersions,
+    acceptGenerated,
     lastGenerationStats,
     lastGenerationFailure,
     initialized,
     kpis,
-    enrollmentPlan,
-    seatShortfalls,
     ensureInitialized,
     moveSession,
     moveGeneratedSession,
-    lastPublishProblem,
     addSession,
     removeSession,
     clearSessions,
     planDraftRepair,
     saveEditableDraft,
     generateSchedule,
+    generationMode,
+    relaxRule,
+    preRunCheck,
+    checkBeforeRun,
+    runHistory,
+    loadRunHistory,
+    openRun,
+    relaxedProposals,
+    cancelGeneration,
+    stoppingGeneration,
     resumeGeneration,
     activeJob,
     reviewPending,
     clearGeneratedDraft,
-    confirmAndSaveGeneratedSchedule,
-    publishEditableDraft,
     validateDraft,
     analyzeDraft,
-    getLectureStudents,
-    getInstructorSessionsForUser,
-    getStudentSessionsForUser,
   }
 })

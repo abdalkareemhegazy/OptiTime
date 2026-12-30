@@ -11,15 +11,10 @@
  * the lectures that fit nowhere instead of dropping them.
  */
 import { todayValue } from '@/features/coordinator-schedule/lib/scheduleBoard'
+import { weeklyShare } from '@/features/coordinator-schedule/lib/weekPattern'
+import { toMinutes } from '@/lib/clock'
 
-export const DAYS = Object.freeze(['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'])
-
-export { todayValue }
-
-export function toMinutes(time) {
-  const match = /^(\d{1,2}):(\d{2})$/.exec(String(time ?? '').trim())
-  return match ? Number(match[1]) * 60 + Number(match[2]) : NaN
-}
+const DAYS = Object.freeze(['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'])
 
 /**
  * The lectures of one week, grouped the way a teacher reads them: today first,
@@ -73,11 +68,17 @@ export function buildWeek(sessions, { now = new Date() } = {}) {
   }
 }
 
-/** What the week adds up to, and how it sits against what was agreed. */
+/**
+ * What the week adds up to, and how it sits against what was agreed: each of
+ * the person's own lectures as long as it runs, one held every other week
+ * counting half a week (never a course's credit hours).
+ */
 export function buildLoad(sessions, instructor) {
   const minutes = sessions.reduce((total, session) => {
     const span = toMinutes(session.end) - toMinutes(session.start)
-    return total + (Number.isFinite(span) && span > 0 ? span : 0)
+    return (
+      total + (Number.isFinite(span) && span > 0 ? span * weeklyShare(session.week_pattern) : 0)
+    )
   }, 0)
 
   const hours = Math.round((minutes / 60) * 10) / 10

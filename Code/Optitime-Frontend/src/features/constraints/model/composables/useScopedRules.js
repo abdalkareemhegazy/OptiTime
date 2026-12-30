@@ -1,5 +1,6 @@
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useShelf } from '@/api/useShelf'
 import { constraintsService } from '@/features/constraints/api/constraints.service'
 import {
   blankRule,
@@ -25,8 +26,6 @@ export function useScopedRules() {
   /** What the server last gave us, to tell a change from a reload. */
   const saved = ref('[]')
   const catalogue = ref({})
-  const loading = ref(false)
-  const loadError = ref('')
   const fieldErrors = ref({})
 
   const dirty = computed(() => JSON.stringify(rules.value.map(toPayload)) !== saved.value)
@@ -50,20 +49,15 @@ export function useScopedRules() {
     fieldErrors.value = {}
   }
 
-  async function load() {
-    if (loading.value) return
-    loading.value = true
-    loadError.value = ''
-    try {
-      adopt(await constraintsService.getScopedRules())
-    } catch (error) {
-      // The reason belongs in the console; the panel says one plain line.
-      console.warn('[scoped rules] could not be loaded', error)
-      loadError.value = t(`${KEY}.loadFailed`)
-    } finally {
-      loading.value = false
-    }
-  }
+  const shelf = useShelf(
+    constraintsService.getScopedRules,
+    (answer) => {
+      // What is already being changed is not taken away.
+      if (!dirty.value) adopt(answer)
+    },
+    {},
+  )
+  const loadError = computed(() => (shelf.loadError.value ? t(`${KEY}.loadFailed`) : ''))
 
   function add(ruleKey) {
     rules.value = [...rules.value, blankRule(ruleKey)]
@@ -134,13 +128,13 @@ export function useScopedRules() {
   return {
     rules,
     catalogue,
-    loading,
+    loading: shelf.loading,
     loadError,
     dirty,
     valid,
     issues,
     fieldErrors,
-    load,
+    load: shelf.refresh,
     add,
     remove,
     update,
