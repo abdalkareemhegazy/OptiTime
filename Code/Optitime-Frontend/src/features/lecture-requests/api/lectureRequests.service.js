@@ -1,24 +1,25 @@
 import { apiJson } from '@/api/client'
-import { authService } from '@/features/auth/api/auth.service'
+import { read } from '@/api/fresh'
 
-/** @param {unknown} val */
-function toYmd(val) {
-  if (val == null || val === '') return ''
-  if (val instanceof Date && !Number.isNaN(val.getTime())) {
-    return val.toISOString().slice(0, 10)
-  }
-  const s = typeof val === 'string' ? val : String(val)
-  return s.length >= 10 ? s.slice(0, 10) : s
-}
-
-function cloneRow(row) {
-  return { ...row }
-}
+/** A date as the server keeps it, `YYYY-MM-DD`. */
+const toYmd = (value) => `${value ?? ''}`.slice(0, 10)
 
 /**
- * Laravel lecture_request JSON → flat row for tables.
- * @param {Record<string, unknown>} raw
+ * Who teaches a covered apology's lecture now (Phase 6, step 9): the
+ * substitution's state (confirmed, proposed, needed when the substitute fell
+ * through, released when there is none), the substitute, and whether the
+ * lecture is still held.
  */
+function normalizeCover(raw) {
+  if (!raw || typeof raw !== 'object') return null
+  const sub = raw.substitute && typeof raw.substitute === 'object' ? raw.substitute : null
+  return {
+    state: `${raw.state || 'released'}`,
+    substitute: sub ? { name: `${sub.name || ''}`, name_en: `${sub.name_en || ''}` } : null,
+    sitting_status: raw.sitting_status ? `${raw.sitting_status}` : '',
+  }
+}
+
 export function normalizeLectureRequestRow(raw) {
   if (!raw || typeof raw !== 'object') return null
   const sess = raw.schedule_session ?? raw.scheduleSession ?? {}
@@ -70,6 +71,9 @@ export function normalizeLectureRequestRow(raw) {
     requested_room_name:
       `${requestedRoom.name_ar || requestedRoom.name_en || requestedRoom.name || ''}`.trim(),
     reason_code: `${raw.reason_code || ''}`.trim(),
+    // The dated sitting it is about, and who teaches it when covered (step 9).
+    class_session_id: `${raw.class_session_id || ''}`.trim(),
+    cover: normalizeCover(raw.cover),
     note: raw.note != null ? String(raw.note) : '',
     status: `${raw.status || 'pending'}`.trim(),
     review_note: raw.review_note != null ? String(raw.review_note) : '',
@@ -83,223 +87,83 @@ export function normalizeLectureRequestRow(raw) {
   }
 }
 
-let demoRequests = []
+const rowsOf = (data) =>
+  (Array.isArray(data) ? data : []).map(normalizeLectureRequestRow).filter(Boolean)
 
-function seedDemoIfEmpty() {
-  if (demoRequests.length > 0) return
-  demoRequests = [
-    {
-      id: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa1',
-      schedule_session_id: 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbb1',
-      instructor_id: 'cccccccc-cccc-cccc-cccc-ccccccccccc1',
-      instructor_name: 'Dr. Demo',
-      request_type: 'apology',
-      requested_date: '2026-05-15',
-      note: 'Illness — demo request',
-      status: 'pending',
-      review_note: '',
-      reviewed_at: null,
-      course_label: 'CS101 — Introduction',
-      section_label: 'A',
-    },
-  ]
-}
-
-async function deleteDemoPendingById(id) {
-  if (!authService.isDemoMode()) return false
-  seedDemoIfEmpty()
-  const rid = `${id || ''}`.trim()
-  const row = demoRequests.find((r) => r.id === rid)
-  if (!row || row.status !== 'pending') return false
-  demoRequests = demoRequests.filter((r) => r.id !== rid)
-  return true
-}
-
-async function demoInstructorUpdatePending(id, partial) {
-  if (!authService.isDemoMode()) return null
-  seedDemoIfEmpty()
-  const rid = `${id || ''}`.trim()
-  const idx = demoRequests.findIndex((r) => r.id === rid)
-  if (idx < 0 || demoRequests[idx].status !== 'pending') return null
-  const next = {
-    ...demoRequests[idx],
-    requested_date: toYmd(partial?.requested_date ?? demoRequests[idx].requested_date),
-    note: partial?.note != null ? String(partial.note) : demoRequests[idx].note,
-  }
-  demoRequests = demoRequests.map((r, i) => (i === idx ? next : r))
-  return cloneRow(next)
-}
-
-function normalizeDemoCreatePayload(payload) {
-  const requestType = payload?.request_type === 'makeup' ? 'makeup' : 'apology'
-  return {
-    schedule_session_id: `${payload?.schedule_session_id || ''}`.trim(),
-    instructor_id: `${payload?.instructor_id || ''}`.trim(),
-    instructor_name: '',
-    request_type: requestType,
-    requested_date: toYmd(payload?.requested_date),
-    note: `${payload?.note || ''}`.trim(),
-    status: 'pending',
-    review_note: '',
-    reviewed_at: null,
-    course_label: payload?.schedule_session_id
-      ? `Session ${String(payload.schedule_session_id).slice(0, 8)}…`
-      : '—',
-    section_label: '',
-  }
-}
-
+/**
+ * Requests to miss a lecture or to repeat one: a teacher's own, and for the
+ * coordinator everyone's, decided or covered with a substitute.
+ */
 export const lectureRequestsService = {
-  async instructorList() {
-    if (authService.isDemoMode()) {
-      seedDemoIfEmpty()
-      return demoRequests.map(cloneRow)
-    }
-    const { data } = await apiJson('/instructor/lecture-requests', { method: 'GET' })
-    const list = Array.isArray(data) ? data : []
-    return list.map(normalizeLectureRequestRow).filter(Boolean)
+  async instructorList(get = read) {
+    return rowsOf(await get('/instructor/lecture-requests'))
   },
 
-  async coordinatorList() {
-    if (authService.isDemoMode()) {
-      seedDemoIfEmpty()
-      return demoRequests.map(cloneRow)
-    }
-    const { data } = await apiJson('/coordinator/lecture-requests', { method: 'GET' })
-    const list = Array.isArray(data) ? data : []
-    return list.map(normalizeLectureRequestRow).filter(Boolean)
+  async coordinatorList(get = read) {
+    return rowsOf(await get('/coordinator/lecture-requests'))
   },
 
   /**
-   * @param {{ schedule_session_id: string, request_type: string, requested_date: string, note?: string, instructor_id?: string }} payload
+   * @param {{ schedule_session_id: string, request_type: string, requested_date: string, note?: string, reason_code?: string, requested_start?: string, requested_end?: string, requested_room_id?: string }} asked
    */
-  async instructorCreate(payload) {
-    const scheduleSessionId = `${payload?.schedule_session_id || ''}`.trim()
-    const requestedDate = toYmd(payload?.requested_date)
-    const requestType = payload?.request_type === 'makeup' ? 'makeup' : 'apology'
-    if (!scheduleSessionId || !requestedDate) return null
-
-    if (authService.isDemoMode()) {
-      seedDemoIfEmpty()
-      const base = normalizeDemoCreatePayload(payload)
-      const row = {
-        ...base,
-        id: crypto.randomUUID(),
-        instructor_name: base.instructor_id ? 'Demo instructor' : '',
-      }
-      demoRequests = [row, ...demoRequests]
-      return cloneRow(row)
-    }
-
+  async instructorCreate(asked) {
     const { data } = await apiJson('/instructor/lecture-requests', {
       method: 'POST',
       json: {
-        schedule_session_id: scheduleSessionId,
-        request_type: requestType,
-        requested_date: requestedDate,
-        ...(requestType === 'makeup'
-          ? {
-              requested_start: payload?.requested_start || null,
-              requested_end: payload?.requested_end || null,
-              requested_room_id: payload?.requested_room_id || null,
-            }
-          : {}),
-        reason_code: payload?.reason_code || null,
-        note: payload?.note ? String(payload.note).trim() : null,
+        schedule_session_id: asked.schedule_session_id,
+        request_type: asked.request_type,
+        requested_date: toYmd(asked.requested_date),
+        // A make-up proposes its hours, and a room when it asks for one.
+        ...(asked.request_type === 'makeup' && {
+          requested_start: asked.requested_start || null,
+          requested_end: asked.requested_end || null,
+          requested_room_id: asked.requested_room_id || null,
+        }),
+        reason_code: asked.reason_code || null,
+        note: asked.note?.trim() || null,
       },
     })
     return normalizeLectureRequestRow(data)
   },
 
-  /**
-   * @param {string} id
-   * @param {{ requested_date: string, note?: string }} partial
-   */
-  async instructorUpdate(id, partial) {
-    const rid = `${id || ''}`.trim()
-    if (!rid) return null
-    const requestedDate = toYmd(partial?.requested_date)
-    if (!requestedDate) return null
-
-    if (authService.isDemoMode()) {
-      return demoInstructorUpdatePending(id, partial)
-    }
-
-    const { data } = await apiJson(`/instructor/lecture-requests/${encodeURIComponent(rid)}`, {
+  async instructorUpdate(id, { requested_date: date, note }) {
+    const { data } = await apiJson(`/instructor/lecture-requests/${id}`, {
       method: 'PUT',
-      json: {
-        requested_date: requestedDate,
-        note: partial?.note != null ? String(partial.note).trim() : null,
-      },
+      json: { requested_date: toYmd(date), note: note?.trim() ?? null },
     })
     return normalizeLectureRequestRow(data)
   },
 
-  /**
-   * @param {string} id
-   * @returns {Promise<boolean>}
-   */
   async instructorDelete(id) {
-    const rid = `${id || ''}`.trim()
-    if (!rid) return false
-    if (authService.isDemoMode()) {
-      return deleteDemoPendingById(id)
-    }
-    await apiJson(`/instructor/lecture-requests/${encodeURIComponent(rid)}`, { method: 'DELETE' })
-    return true
+    await apiJson(`/instructor/lecture-requests/${id}`, { method: 'DELETE' })
   },
 
-  /**
-   * @param {string} id
-   * @param {{ status: string, review_note?: string }} body
-   */
-  async coordinatorUpdate(id, body) {
-    const rid = `${id || ''}`.trim()
-    if (!rid) return null
-    const status = `${body?.status || ''}`.trim()
-    if (!status) return null
-
-    if (authService.isDemoMode()) {
-      seedDemoIfEmpty()
-      const idx = demoRequests.findIndex((r) => r.id === rid)
-      if (idx < 0) return null
-      const next = {
-        ...demoRequests[idx],
-        status,
-        review_note: body?.review_note != null ? String(body.review_note) : '',
-        reviewed_at: new Date().toISOString(),
-      }
-      demoRequests = demoRequests.map((r, i) => (i === idx ? next : r))
-      return cloneRow(next)
-    }
-
-    const { data } = await apiJson(`/coordinator/lecture-requests/${encodeURIComponent(rid)}`, {
+  async coordinatorUpdate(id, { status, review_note: note }) {
+    const { data } = await apiJson(`/coordinator/lecture-requests/${id}`, {
       method: 'PUT',
-      json: {
-        status,
-        review_note: body?.review_note != null ? String(body.review_note).trim() : null,
-      },
+      json: { status, review_note: note?.trim() ?? null },
     })
     return normalizeLectureRequestRow(data)
   },
 
-  /** Demo / future API: coordinator edits pending fields */
-  async demoCoordinatorEditPending(id, partial) {
-    if (!authService.isDemoMode()) return null
-    seedDemoIfEmpty()
-    const rid = `${id || ''}`.trim()
-    const idx = demoRequests.findIndex((r) => r.id === rid)
-    if (idx < 0 || demoRequests[idx].status !== 'pending') return null
-    const next = {
-      ...demoRequests[idx],
-      requested_date: toYmd(partial?.requested_date ?? demoRequests[idx].requested_date),
-      note: partial?.note != null ? String(partial.note) : demoRequests[idx].note,
-    }
-    demoRequests = demoRequests.map((r, i) => (i === idx ? next : r))
-    return cloneRow(next)
+  /**
+   * The teachers free to stand in for an apology's lecture, best first:
+   * `{ sitting, locked, candidates, left_out, total, cover }`.
+   */
+  async coordinatorSubstitutes(id) {
+    const { data } = await apiJson(`/coordinator/lecture-requests/${id}/substitutes`, {
+      skipLoading: true,
+    })
+    return data ?? {}
   },
 
-  async demoDeletePending(id) {
-    return deleteDemoPendingById(id)
+  /** The apology covered by a substitute: the lecture is theirs that day, and the students are told. */
+  async coordinatorCover(id, { substituteId, reviewNote = '' }) {
+    const { data } = await apiJson(`/coordinator/lecture-requests/${id}/substitute`, {
+      method: 'POST',
+      skipLoading: true,
+      json: { substitute_id: substituteId, review_note: reviewNote || null },
+    })
+    return normalizeLectureRequestRow(data)
   },
 }
