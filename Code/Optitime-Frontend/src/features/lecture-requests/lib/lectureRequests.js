@@ -9,12 +9,17 @@
 
 const KEY = 'pages.coordinatorLectureRequests'
 
-export const STATUSES = Object.freeze(['pending', 'approved', 'rejected'])
+/**
+ * `covered`: an apology answered with a substitute teaching the lecture
+ * instead of calling it off (Phase 6, step 9).
+ */
+export const STATUSES = Object.freeze(['pending', 'covered', 'approved', 'rejected'])
 
 export const TYPES = Object.freeze(['apology', 'makeup'])
 
 export const STATUS_ICONS = Object.freeze({
   pending: 'bi bi-hourglass-split',
+  covered: 'bi bi-person-check',
   approved: 'bi bi-check2-circle',
   rejected: 'bi bi-x-octagon',
 })
@@ -25,7 +30,7 @@ export const TYPE_ICONS = Object.freeze({
 })
 
 /** One outcome, one word: rows stored as "accepted" read as approved. */
-export function canonicalStatus(status) {
+function canonicalStatus(status) {
   const value = String(status ?? 'pending')
     .trim()
     .toLowerCase()
@@ -38,7 +43,7 @@ export function isPending(row) {
 }
 
 /** Why a teacher cannot give a lecture, as the server stores it. */
-export const REASONS = Object.freeze(['illness', 'official_duty', 'conference', 'family', 'other'])
+const REASONS = Object.freeze(['illness', 'official_duty', 'conference', 'family', 'other'])
 
 /** A row as the page works with it, whatever the server called its state. */
 export function decorateRequest(row) {
@@ -47,10 +52,18 @@ export function decorateRequest(row) {
   const start = String(row?.requested_start ?? '').slice(0, 5)
   const end = String(row?.requested_end ?? '').slice(0, 5)
 
+  const cover = row?.cover && typeof row.cover === 'object' ? row.cover : null
+  // Covered, but the substitute fell through (or the lecture went): it is decided again.
+  const coverLost = status === 'covered' && (!cover || cover.state !== 'confirmed')
+
   return {
     ...row,
     status,
     type,
+    cover,
+    coverLost,
+    // An apology waiting, or covered with nobody teaching it now, may be given a substitute.
+    canCover: type === 'apology' && (status === 'pending' || coverLost),
     pending: status === 'pending',
     reviewed: status !== 'pending',
     note: String(row?.note ?? '').trim(),
@@ -71,6 +84,7 @@ export function summarize(rows) {
   const counts = {
     total: rows.length,
     pending: 0,
+    covered: 0,
     approved: 0,
     rejected: 0,
     apologies: 0,
@@ -134,7 +148,7 @@ export function sortRequests(rows) {
  */
 export function reviewErrorKey(error) {
   const code = error?.data?.code
-  if (code === 'not_pending') return `${KEY}.errors.notPending`
+  if (code === 'not_pending' || code === 'LR_NOT_PENDING') return `${KEY}.errors.notPending`
 
   const status = Number(error?.status)
   if (status === 403) return `${KEY}.errors.forbidden`
@@ -173,14 +187,34 @@ export function myRequestError(error, action = 'update') {
   if (code === 'not_pending') return plain('notPending')
   if (code === 'requested_date_not_future') return plain('notFuture')
   if (code === 'duplicate') return plain('duplicate')
+  // A substitute teaches that lecture on that date already (Phase 6, step 9).
+  if (code === 'covered') return plain('covered')
+  // A week the lecture is not held in (Phase 6, step 6).
+  if (code === 'off_week') return plain('offWeek')
+  // Called off or moved by the coordinator already (Phase 6, step 9).
+  if (code === 'called_off') return plain('calledOff')
   if (code === 'day_mismatch') {
     // The day arrives as a short value; the page turns it into a day name.
     return { key: `${MY_KEY}.errors.dayMismatch`, values: { day: `${data.day || ''}`.trim() } }
   }
-  if (code === 'outside_semester') {
+  if (code === 'outside_semester' || code === 'outside_teaching') {
     return {
-      key: `${MY_KEY}.errors.outsideSemester`,
+      key: `${MY_KEY}.errors.${code === 'outside_teaching' ? 'outsideTeaching' : 'outsideSemester'}`,
       values: { start: `${data.start_date || ''}`, end: `${data.end_date || ''}` },
+    }
+  }
+  if (code === 'on_holiday') {
+    const holiday = data.holiday && typeof data.holiday === 'object' ? data.holiday : {}
+    return {
+      key: `${MY_KEY}.errors.onHoliday`,
+      values: { name_ar: `${holiday.name_ar || ''}`, name_en: `${holiday.name_en || ''}` },
+    }
+  }
+  if (code === 'during_exams') {
+    const period = data.exam_period && typeof data.exam_period === 'object' ? data.exam_period : {}
+    return {
+      key: `${MY_KEY}.errors.duringExams`,
+      values: { name_ar: `${period.name_ar || ''}`, name_en: `${period.name_en || ''}` },
     }
   }
 
