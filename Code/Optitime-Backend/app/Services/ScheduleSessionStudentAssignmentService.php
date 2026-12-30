@@ -3,19 +3,65 @@
 namespace App\Services;
 
 use App\Models\CoursePrerequisite;
+use App\Models\CourseSection;
+use App\Models\Enrollment;
+use App\Models\EnrollmentSection;
 use App\Models\ScheduleSession;
-use App\Models\ScheduleSessionStudent;
+use App\Models\Semester;
+use App\Models\SemesterSchedulePlan;
 use App\Models\Student;
 use App\Scheduling\DayMapping;
 use App\Scheduling\TimeUtil;
+use App\Services\Curriculum\CourseEquivalencies;
+use App\Services\Curriculum\CourseRequirements;
+use App\Services\Curriculum\GradeScaleResolver;
+use App\Services\Scheduling\PlanCohorts;
+use App\Services\Scheduling\SeatingRun;
+use App\Services\Scheduling\VersionChecklist;
+use App\Support\Scheduling\Seats;
+use App\Support\Scheduling\WeekPattern;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 final class ScheduleSessionStudentAssignmentService
 {
+    public function __construct(
+        private readonly GradeScaleResolver $scales,
+        private readonly CourseRequirements $requirements,
+        private readonly CourseEquivalencies $equivalencies,
+        private readonly PlanCohorts $cohorts = new PlanCohorts,
+    ) {}
+
     /**
-     * Link all students in each session's course department to that session (grades roster).
-     * Idempotent: uses insertOrIgnore on (schedule_session_id, student_id).
+     * Seats a version's students in its sections (the grades roster): the
+     * nearest thing to enrolment until registration arrives. What it gives is
+     * each student's subject (`enrollments`) and the sections of it they sit
+     * in, in this version (`enrollment_sections`): every lecture of each.
+     *
+     * A student whose programme has a study plan takes what the plan sets
+     * for the term (PlanCohorts): every required course of their semester,
+     * and of each elective group their share of its places, the places shared
+     * out along the year so each elective draws the share of it the group's
+     * hours give. Never a course they have passed, nor one their results say
+     * they are not ready for (a prerequisite failed and not passed since);
+     * with nothing on record, the year they are in stands for what came
+     * before it. Each course in one section of each of its parts, all of a
+     * student's courses together, the emptiest sections that fit their week
+     * (SeatingRun). Then the students retaking a course of their programme's
+     * plans that they failed.
+     *
+     * Last, as before there were plans: every course for a student with no
+     * plan, and a course none of their programme's plans holds, takes the
+     * department's students its prerequisites, years and sections let in,
+     * section by section, until it is full.
+     *
+     * A section never takes more than its seats or its room's, in any of its
+     * lectures; a student is never in two lectures at once, here or in another
+     * faculty's version in force. Sections given by hand stay and count; the
+     * ones this gave before are given again, and a subject it gave that no
+     * version seats the student in any more goes.
      */
     public function syncForPlan(string $planId): void
     {
@@ -34,152 +80,418 @@ final class ScheduleSessionStudentAssignmentService
         if ($sessions->isEmpty()) {
             return;
         }
+        // A lab or tutorial tied to a theory section takes that section's
+        // students, so it is seated once they are (Phase 6, step 4).
+        $sessions = $sessions->values()
+            ->sortBy(fn ($session, $order) => [$session->sectionInstructor?->section?->parent_section_id ? 1 : 0, $order])
+            ->values();
 
-        // Refresh auto-assigned rows for this plan while preserving manual/API assignments.
-        ScheduleSessionStudent::query()
-            ->whereHas('session', fn ($q) => $q->where('schedule_plan_id', $planId))
-            ->where('assignment_source', 'auto')
+        // The sections this gave before are given again; those given by hand stay.
+        EnrollmentSection::query()
+            ->where('schedule_plan_id', $planId)
+            ->where('source', EnrollmentSection::AUTO)
             ->delete();
+        $this->give($planId, $sessions, $this->seating($planId, $sessions));
+    }
 
-        $allStudents = Student::query()
+    /**
+     * Who sits in which of a version's sections, besides those given by hand.
+     *
+     * @param  Collection<int, ScheduleSession>  $sessions  the version's lectures, a tied section's after its theory's
+     * @return list<array{section_id: string, student_id: string}> the sections given, each to a student
+     */
+    private function seating(string $planId, Collection $sessions): array
+    {
+        // Only a regular student with a live account takes a seat: a graduated,
+        // suspended or switched-off one would otherwise fill the room and push
+        // an enrolled student out of the session.
+        $students = Student::query()
             ->where('study_status', 'regular')
             ->whereHas('user', fn ($q) => $q->whereNotNull('department_id')->where('is_active', true))
-            ->pluck('user_id')
-            ->all();
-        if ($allStudents === []) {
-            return;
+            ->with('user:id,department_id')
+            ->orderBy('university_number')
+            ->get(['user_id', 'year_level', 'program_id', 'gender', 'university_number']);
+        if ($students->isEmpty()) {
+            return [];
         }
-
-        $passedByStudent = $this->buildPassedCoursesMap($allStudents);
-        $sessionIds = $sessions->pluck('id')->all();
-        $plannedByStudent = $this->buildPlannedAssignmentsMap($sessionIds);
-        $prerequisitesByCourse = $this->buildPrerequisitesMap($sessions->pluck('courseOffering.course_id')->filter()->all());
-        $existingBySessionStudent = [];
-        $existingCountsBySession = [];
-
-        // A course is taught in several sections and a student takes one of
-        // them, so the section somebody is already in has to be remembered as
-        // the sessions are walked. Without it nothing stopped the same student
-        // being seated in lecture group 1 and lecture group 2 of one course,
-        // and 177 student-course pairs in a single week were exactly that:
-        // somebody down to attend the same course twice.
-        $sectionByStudentCourse = [];
-
-        $existingRows = ScheduleSessionStudent::query()
-            ->whereIn('schedule_session_id', $sessionIds)
-            ->with('session.sectionInstructor.section')
-            ->get();
-        foreach ($existingRows as $existingRow) {
-            $sessionId = (string) $existingRow->schedule_session_id;
-            $studentId = (string) $existingRow->student_id;
-            $existingSection = $existingRow->session?->sectionInstructor?->section;
-            if ($existingSection !== null && $studentId !== '') {
-                $sectionByStudentCourse[$studentId][(string) $existingSection->course_id]
-                    = (string) $existingSection->id;
-            }
-            if ($sessionId === '' || $studentId === '') {
-                continue;
-            }
-            $existingBySessionStudent[$sessionId][$studentId] = true;
-            $existingCountsBySession[$sessionId] = ($existingCountsBySession[$sessionId] ?? 0) + 1;
+        $profiles = [];
+        $departmentOf = [];
+        foreach ($students as $student) {
+            $id = (string) $student->user_id;
+            $profiles[$id] = [
+                'program_id' => $student->program_id !== null ? (string) $student->program_id : null,
+                'year_level' => (int) $student->year_level,
+                'gender' => $student->getAttribute('gender'),
+            ];
+            $departmentOf[$id] = (string) $student->user?->department_id;
         }
+        $allStudents = array_keys($profiles);
 
-        $studentsByDepartment = [];
+        // Each student's programme, whose scale their passes and grades are read on.
+        $programOf = array_map(fn (array $profile) => $profile['program_id'], $profiles);
+        $plan = SemesterSchedulePlan::query()->with('semester')->find($planId);
+        // Every pass, for the prerequisites as they have always been read; and
+        // the results of the terms before this one, for what the plans set: a
+        // mark given in this term is the course being taken, not one behind them.
+        [$passedByStudent, $passedBefore, $failedBefore] = $this->buildResultsMap($programOf, $plan?->semester);
+        // The lectures each student has already: those given by hand here, and
+        // those of the other faculties' versions in force, which a faculty's
+        // version is read with (Phase 6, step 5).
+        $plannedByStudent = $this->weeksIn([$planId, ...($plan !== null ? VersionChecklist::otherScopesInForce($plan) : [])]);
+        $inThisPlan = array_flip(array_map('strval', $sessions->pluck('courseOffering.course_id')->filter()->unique()->all()));
+        $prerequisitesByCourse = $this->buildPrerequisitesMap(array_keys($inThisPlan));
+        // A passed equivalent counts wherever the course itself would.
+        $required = [];
+        foreach ($prerequisitesByCourse as $kinds) {
+            foreach ($kinds as $groups) {
+                foreach ($groups as $group) {
+                    foreach ($group as [$id]) {
+                        $required[$id] = true;
+                    }
+                }
+            }
+        }
+        $countsFor = $this->equivalencies->countsFor(array_keys($required));
 
-        $rows = [];
-        $now = now();
+        // The sections and their meetings, the sections already given by hand,
+        // and each student's week so far.
+        $run = new SeatingRun;
+        // Each section by its first lecture, in the lectures' order.
+        $firstOf = [];
         foreach ($sessions as $session) {
             $course = $session->courseOffering?->course;
             $section = $session->sectionInstructor?->section;
             $room = $session->room;
-            $courseId = $course?->id;
-            $deptId = $course?->department_id;
-            if ($courseId === null || $deptId === null || $section === null || $room === null) {
+            // A cancelled section takes nobody.
+            if ($course === null || $course->department_id === null || $section === null || $room === null
+                || ($section->status ?? null) === 'cancelled') {
                 continue;
             }
+            $sectionId = (string) $section->id;
+            $run->addSection(
+                $sectionId,
+                (string) $course->id,
+                self::partOf($section),
+                $section->parent_section_id !== null ? (string) $section->parent_section_id : null,
+                is_array($section->restrictions ?? null) ? $section->restrictions : [],
+            );
+            $firstOf[$sectionId] ??= $session;
+            $run->addMeeting($sectionId, (string) $session->id, min(max(1, (int) $section->capacity), max(1, (int) $room->capacity)), self::window($this->sessionWindow($session)));
+            $run->setYears(
+                (string) $course->id,
+                $course->courseConstraint?->min_student_year_level !== null ? (int) $course->courseConstraint->min_student_year_level : null,
+                $course->courseConstraint?->max_student_year_level !== null ? (int) $course->courseConstraint->max_student_year_level : null,
+            );
+        }
+        foreach ($plannedByStudent as $studentId => $taken) {
+            $run->addToWeek((string) $studentId, array_map(fn (array $window) => self::window($window), $taken));
+        }
+        $byHand = DB::table('enrollment_sections as taken')
+            ->join('enrollments as enrollment', 'enrollment.id', '=', 'taken.enrollment_id')
+            ->where('taken.schedule_plan_id', $planId)
+            ->get(['taken.section_id', 'enrollment.student_id']);
+        foreach ($byHand as $row) {
+            $run->hold((string) $row->section_id, (string) $row->student_id);
+        }
 
-            if (! array_key_exists((string) $deptId, $studentsByDepartment)) {
-                // Only a regular student with a live account takes a seat: a
-                // graduated, suspended or switched-off one would otherwise fill
-                // the room and push an enrolled student out of the session.
-                $studentsByDepartment[(string) $deptId] = Student::query()
-                    ->where('study_status', 'regular')
-                    ->whereHas('user', fn ($q) => $q->where('department_id', $deptId)->where('is_active', true))
-                    ->get(['user_id', 'year_level']);
+        // What each student's plan sets them this term.
+        $term = $plan?->semester;
+        $plans = $term !== null ? $this->cohorts->plans() : [];
+        $inPlans = [];
+        foreach ($plans as $programId => $list) {
+            foreach ($list as $studyPlan) {
+                foreach ($studyPlan['semesters'] as $courseIds) {
+                    foreach ($courseIds as $courseId) {
+                        $inPlans[$programId][$courseId] = true;
+                    }
+                }
+            }
+        }
+        $hasPlan = fn (string $studentId): bool => isset($plans[$profiles[$studentId]['program_id'] ?? '']);
+        $stillOpen = fn (string $studentId, string $courseId): bool => ! isset($passedBefore[$studentId][$courseId])
+            && ! $this->heldBackByResults($studentId, $courseId, $passedBefore, $failedBefore, $prerequisitesByCourse, $programOf[$studentId] ?? null, $countsFor);
+
+        if ($term !== null && $plans !== []) {
+            $position = PlanCohorts::position($term);
+            $standing = $this->cohorts->students($position);
+            $along = [];
+            foreach ($allStudents as $studentId) {
+                $where = $standing[$studentId] ?? null;
+                if ($where === null || ! $hasPlan($studentId)) {
+                    continue;
+                }
+                $semester = PlanCohorts::semesterOf($position, $where['level']);
+                if ($semester === null) {
+                    continue;
+                }
+                $studyPlan = PlanCohorts::planFor($plans[$profiles[$studentId]['program_id']], $where['admitted']);
+                $needs = [];
+                $electives = [];
+                foreach ($studyPlan['semesters'][$semester] ?? [] as $courseId) {
+                    if (! isset($inThisPlan[$courseId])) {
+                        continue;
+                    }
+                    $elective = $studyPlan['electives'][$courseId] ?? null;
+                    if ($elective !== null) {
+                        $electives[$elective['group']]['share'] = $elective['share'];
+                        $electives[$elective['group']]['offered'][] = $courseId;
+                    } elseif ($stillOpen($studentId, $courseId)) {
+                        $needs[] = [$courseId];
+                    }
+                }
+                // An elective group's places, shared out along the year: the
+                // n-th student of it holds as many as take the year's running
+                // count of the group's share past a whole number.
+                foreach ($electives as $group => $offer) {
+                    $count = count($offer['offered']) * $offer['share'];
+                    $nth = $along[$studyPlan['id'].'|'.$semester.'|'.$group] = ($along[$studyPlan['id'].'|'.$semester.'|'.$group] ?? -1) + 1;
+                    $places = (int) floor(($nth + 1) * $count + 1e-9) - (int) floor($nth * $count + 1e-9);
+                    $open = array_values(array_filter($offer['offered'], fn (string $courseId) => $stillOpen($studentId, $courseId)));
+                    for ($place = 0; $place < min($places, count($open)); $place++) {
+                        $needs[] = $open;
+                    }
+                }
+                if ($needs !== []) {
+                    $run->seat($studentId, $profiles[$studentId], $needs);
+                }
             }
 
-            $sectionCapacity = max(1, (int) $section->capacity);
-            $roomCapacity = max(1, (int) $room->capacity);
-            $limit = min($sectionCapacity, $roomCapacity);
-            $sessionId = (string) $session->id;
-            $alreadyAssignedCount = (int) ($existingCountsBySession[$sessionId] ?? 0);
-            $remainingSlots = max(0, $limit - $alreadyAssignedCount);
-            if ($remainingSlots < 1) {
+            // Those retaking a course of their programme's plans that they failed.
+            foreach ($allStudents as $studentId) {
+                if (! $hasPlan($studentId) || ! isset($failedBefore[$studentId])) {
+                    continue;
+                }
+                $retakes = [];
+                foreach (array_keys($failedBefore[$studentId]) as $courseId) {
+                    if (isset($inThisPlan[$courseId], $inPlans[$profiles[$studentId]['program_id']][$courseId])
+                        && ! isset($passedBefore[$studentId][$courseId])) {
+                        $retakes[] = [$courseId];
+                    }
+                }
+                if ($retakes !== []) {
+                    $run->seat($studentId, $profiles[$studentId], $retakes);
+                }
+            }
+        }
+
+        // As before plans: who a course is open to beyond them, section by section.
+        $byDepartment = [];
+        foreach ($allStudents as $studentId) {
+            $byDepartment[$departmentOf[$studentId]][] = $studentId;
+        }
+        $openTo = [];
+        foreach ($firstOf as $sectionId => $session) {
+            if ($run->seatsLeft($sectionId) < 1) {
                 continue;
             }
-
+            $course = $session->courseOffering->course;
+            $section = $session->sectionInstructor->section;
+            $courseId = (string) $course->id;
+            // A course a student's plans hold is the plan's to seat them in.
+            $openTo[$courseId] ??= array_values(array_filter(
+                $byDepartment[(string) $course->department_id] ?? [],
+                fn (string $studentId) => ! $hasPlan($studentId) || ! isset($inPlans[$profiles[$studentId]['program_id']][$courseId]),
+            ));
+            if ($openTo[$courseId] === []) {
+                continue;
+            }
+            $key = $courseId.'|'.self::partOf($section);
+            $parentId = $section->parent_section_id !== null ? (string) $section->parent_section_id : null;
+            $restrictions = is_array($section->restrictions ?? null) ? $section->restrictions : [];
             $minYear = $course->courseConstraint?->min_student_year_level;
             $maxYear = $course->courseConstraint?->max_student_year_level;
 
-            foreach ($studentsByDepartment[(string) $deptId] as $student) {
-                if ($remainingSlots < 1) {
+            foreach ($openTo[$courseId] as $studentId) {
+                if ($run->seatsLeft($sectionId) < 1) {
                     break;
                 }
-
-                $sid = (string) $student->user_id;
-                if ($sid === '' || isset($existingBySessionStudent[$sessionId][$sid])) {
+                if ($run->sits($sectionId, $studentId)) {
                     continue;
                 }
-
                 if (! $this->studentSatisfiesPrerequisites(
-                    (string) $sid,
-                    (string) $courseId,
+                    $studentId,
+                    $courseId,
                     $passedByStudent,
-                    $prerequisitesByCourse
+                    $prerequisitesByCourse,
+                    $programOf[$studentId] ?? null,
+                    $inThisPlan,
+                    $countsFor,
                 )) {
                     continue;
                 }
-                if (! $this->studentSatisfiesYearLevel((int) $student->year_level, $minYear, $maxYear)) {
+                if (! $this->studentSatisfiesYearLevel($profiles[$studentId]['year_level'], $minYear, $maxYear)) {
                     continue;
                 }
-                // One section of a course each; a different section of the same
-                // course is the same teaching over again.
-                $seatedIn = $sectionByStudentCourse[$sid][(string) $courseId] ?? null;
-                if ($seatedIn !== null && $seatedIn !== (string) $section->id) {
+                // One section of each component of a course; a different section
+                // of the same component is the same teaching over again.
+                if ($run->sectionIn($studentId, $key) !== null) {
                     continue;
                 }
-                if ($this->hasTimeConflictForStudent((string) $sid, $session, $plannedByStudent)) {
+                // Tied to a theory section: only that section's students.
+                if ($parentId !== null && $run->sectionIn($studentId, $courseId.'|theory') !== $parentId) {
                     continue;
                 }
-                $rows[] = [
-                    'id' => (string) Str::uuid(),
-                    'schedule_session_id' => $session->id,
-                    'student_id' => $sid,
-                    'assignment_source' => 'auto',
-                    'oral' => 0,
-                    'lab' => 0,
-                    'midterm' => 0,
-                    'final' => 0,
-                    'total' => 0,
-                    'letter_grade' => 'F',
-                    'grade_entered_at' => null,
-                    'created_at' => $now,
-                ];
-                $plannedByStudent[(string) $sid][] = $this->sessionWindow($session);
-                $sectionByStudentCourse[$sid][(string) $courseId] = (string) $section->id;
-                $existingBySessionStudent[$sessionId][$sid] = true;
-                $existingCountsBySession[$sessionId] = ($existingCountsBySession[$sessionId] ?? 0) + 1;
-                $remainingSlots--;
+                if (! SeatingRun::admits($restrictions, $profiles[$studentId])) {
+                    continue;
+                }
+                // Every lecture of the section, or none of it.
+                if ($run->busyIn($sectionId, $studentId)) {
+                    continue;
+                }
+                $run->seatIn($sectionId, $studentId, $key);
             }
         }
 
-        if ($rows === []) {
-            return;
+        return $run->rows();
+    }
+
+    /**
+     * Writes what the seating gave: each student's subject once (one they
+     * had keeps its own) and each section of it in this version. A subject
+     * the seating gave that no version seats them in any more goes.
+     *
+     * @param  Collection<int, ScheduleSession>  $sessions
+     * @param  list<array{section_id: string, student_id: string}>  $given
+     */
+    private function give(string $planId, Collection $sessions, array $given): void
+    {
+        $now = now()->format('Y-m-d H:i:s');
+        // Each section's subject and part, and each subject's hours.
+        $sections = [];
+        $offerings = [];
+        foreach ($sessions as $session) {
+            $section = $session->sectionInstructor?->section;
+            $course = $session->courseOffering?->course;
+            if ($section === null || $course === null) {
+                continue;
+            }
+            $offering = (string) $session->course_offering_id;
+            $sections[(string) $section->id] ??= ['offering' => $offering, 'component' => self::partOf($section)];
+            $offerings[$offering] ??= [
+                'credit_hours' => $course->credit_hours !== null ? (int) $course->credit_hours : null,
+                // A pass/fail subject is out of the GPA.
+                'counts_in_gpa' => ($course->grading_mode ?? 'letter') !== 'pass_fail',
+            ];
         }
 
-        foreach (array_chunk($rows, 500) as $chunk) {
-            ScheduleSessionStudent::query()->insertOrIgnore($chunk);
+        $subjects = [];
+        foreach ($given as $row) {
+            $offering = $sections[$row['section_id']]['offering'];
+            $subjects[$row['student_id'].'|'.$offering] ??= [
+                'id' => (string) Str::uuid7(),
+                'student_id' => $row['student_id'],
+                'course_offering_id' => $offering,
+                'status' => Enrollment::ENROLLED,
+                'source' => EnrollmentSection::AUTO,
+                'is_repeat' => false,
+                'credit_hours' => $offerings[$offering]['credit_hours'],
+                'counts_in_gpa' => $offerings[$offering]['counts_in_gpa'],
+                'enrolled_at' => $now,
+            ];
         }
+        foreach (array_chunk(array_values($subjects), 500) as $chunk) {
+            DB::table('enrollments')->insertOrIgnore($chunk);
+        }
+        $enrollmentOf = [];
+        if ($subjects !== []) {
+            foreach (DB::table('enrollments')->whereIn('course_offering_id', array_keys($offerings))->get(['id', 'student_id', 'course_offering_id']) as $enrollment) {
+                $enrollmentOf[$enrollment->student_id.'|'.$enrollment->course_offering_id] = (string) $enrollment->id;
+            }
+        }
+
+        $rows = [];
+        foreach ($given as $row) {
+            $section = $sections[$row['section_id']];
+            $rows[] = [
+                'id' => (string) Str::uuid7(),
+                'enrollment_id' => $enrollmentOf[$row['student_id'].'|'.$section['offering']],
+                'section_id' => $row['section_id'],
+                'component' => $section['component'],
+                'status' => 'active',
+                'added_at' => $now,
+                'schedule_plan_id' => $planId,
+                'source' => EnrollmentSection::AUTO,
+            ];
+        }
+        foreach (array_chunk($rows, 500) as $chunk) {
+            DB::table('enrollment_sections')->insertOrIgnore($chunk);
+        }
+
+        // Of the term's subjects, those the seating gave that nothing seats any more.
+        DB::table('enrollments')
+            ->where('source', EnrollmentSection::AUTO)
+            ->whereIn('course_offering_id', DB::table('course_offerings')
+                ->where('semester_id', SemesterSchedulePlan::query()->whereKey($planId)->value('semester_id'))
+                ->select('id'))
+            ->whereNotExists(fn ($taken) => $taken->selectRaw('1')->from('enrollment_sections')
+                ->whereColumn('enrollment_sections.enrollment_id', 'enrollments.id'))
+            ->delete();
+    }
+
+    /** The part of its course a section teaches: theory, lab or tutorial. */
+    private static function partOf(CourseSection $section): string
+    {
+        return $section->component ?? ($section->section_type === 'lab' ? 'lab' : 'theory');
+    }
+
+    /**
+     * A meeting as the seating weighs it: its day, start and end in minutes,
+     * and the weeks it is held in.
+     *
+     * @param  array{day: string, startMin: int, endMin: int, weeks: string}  $window
+     * @return array{0: string, 1: int, 2: int, 3: string}
+     */
+    private static function window(array $window): array
+    {
+        return [$window['day'], $window['startMin'], $window['endMin'], $window['weeks']];
+    }
+
+    /**
+     * Whether a student's results say they are not ready for a course: a
+     * prerequisite group they have results in (the course or an equivalent)
+     * and not one of them a pass at the group's minimum letter. A group with
+     * nothing on record is taken as met: the year they are in stands for what
+     * came before it.
+     *
+     * @param  array<string, array<string, float>>  $passed
+     * @param  array<string, array<string, true>>  $failed
+     * @param  array<string, list<string>>  $countsFor
+     */
+    private function heldBackByResults(
+        string $studentId,
+        string $courseId,
+        array $passed,
+        array $failed,
+        array $prerequisitesByCourse,
+        ?string $programId,
+        array $countsFor,
+    ): bool {
+        $scheme = null;
+        foreach ($prerequisitesByCourse[$courseId]['prerequisite'] ?? [] as $group) {
+            $known = false;
+            foreach ($group as [$id, $min]) {
+                foreach ([$id, ...($countsFor[$id] ?? [])] as $candidate) {
+                    if (isset($passed[$studentId][$candidate])) {
+                        $known = true;
+                        if ($min === null) {
+                            continue 3;
+                        }
+                        $scheme ??= $this->scales->forProgram($programId);
+                        $floor = $this->requirements->minMarkFor($scheme, $min);
+                        if ($floor === null || $passed[$studentId][$candidate] >= $floor) {
+                            continue 3;
+                        }
+                    } elseif (isset($failed[$studentId][$candidate])) {
+                        $known = true;
+                    }
+                }
+            }
+            if ($known) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -187,44 +499,34 @@ final class ScheduleSessionStudentAssignmentService
      */
     public function detectStudentOverlapErrorsForPlan(string $planId): array
     {
-        $rows = ScheduleSessionStudent::query()
-            ->join('schedule_sessions', 'schedule_sessions.id', '=', 'schedule_session_students.schedule_session_id')
-            ->where('schedule_sessions.schedule_plan_id', $planId)
-            ->select(
-                'schedule_session_students.student_id',
-                'schedule_sessions.day_value',
-                'schedule_sessions.start_time',
-                'schedule_sessions.end_time'
-            )
-            ->get();
-
         $byStudentDay = [];
-        foreach ($rows as $row) {
-            $studentId = (string) $row->student_id;
-            $day = DayMapping::toLong((string) $row->day_value);
-            $startMin = TimeUtil::toMinutes(substr((string) $row->start_time, 0, 5));
-            $endMin = TimeUtil::toMinutes(substr((string) $row->end_time, 0, 5));
-            $byStudentDay[$studentId][$day][] = [
-                'startMin' => $startMin,
-                'endMin' => $endMin,
-            ];
+        foreach ($this->weeksIn([$planId]) as $studentId => $lectures) {
+            foreach ($lectures as $lecture) {
+                $byStudentDay[$studentId][$lecture['day']][] = $lecture;
+            }
         }
 
         $errors = [];
         foreach ($byStudentDay as $studentId => $byDay) {
             foreach ($byDay as $day => $intervals) {
-                usort($intervals, fn ($a, $b) => $a['startMin'] <=> $b['startMin']);
-                // Measured against the latest end so far, not the lecture just
-                // before: eight to twelve, then nine to ten, then eleven to
-                // twelve is a clash between the first and the third even though
-                // the third starts after the second ends.
-                $reach = PHP_INT_MIN;
-                foreach ($intervals as $interval) {
-                    if ($interval['startMin'] < $reach) {
-                        $errors[] = "student {$studentId} has overlapping sessions on {$day}";
-                        break;
+                // Week by week once a lecture alternates (Phase 6, step 6): an
+                // odd-week lab and an even-week lab at one hour never meet.
+                foreach (WeekPattern::paritiesOf(array_column($intervals, 'weeks')) as $parity) {
+                    $held = array_values(array_filter($intervals, fn ($interval) => WeekPattern::inParity($interval['weeks'], $parity)));
+                    usort($held, fn ($a, $b) => $a['startMin'] <=> $b['startMin']);
+                    // Measured against the latest end so far, not the lecture just
+                    // before: eight to twelve, then nine to ten, then eleven to
+                    // twelve is a clash between the first and the third even though
+                    // the third starts after the second ends.
+                    $reach = PHP_INT_MIN;
+                    foreach ($held as $interval) {
+                        if ($interval['startMin'] < $reach) {
+                            $errors[] = "student {$studentId} has overlapping sessions on {$day}";
+
+                            continue 3;
+                        }
+                        $reach = max($reach, $interval['endMin']);
                     }
-                    $reach = max($reach, $interval['endMin']);
                 }
             }
         }
@@ -237,13 +539,12 @@ final class ScheduleSessionStudentAssignmentService
      */
     public function detectRoomCapacityErrorsForPlan(string $planId): array
     {
-        $rows = DB::table('schedule_sessions as ss')
-            ->join('rooms as r', 'r.id', '=', 'ss.room_id')
-            ->leftJoin('schedule_session_students as sss', 'sss.schedule_session_id', '=', 'ss.id')
-            ->where('ss.schedule_plan_id', $planId)
-            ->selectRaw('ss.id as session_id, r.capacity as room_capacity, COUNT(sss.id) as assigned_count')
-            ->groupBy('ss.id', 'r.capacity')
-            ->havingRaw('COUNT(sss.id) > r.capacity')
+        $rows = Seats::join(DB::table('schedule_sessions as lecture')
+            ->join('rooms as r', 'r.id', '=', 'lecture.room_id')
+            ->where('lecture.schedule_plan_id', $planId), type: 'left')
+            ->selectRaw('lecture.id as session_id, r.capacity as room_capacity, COUNT(seat_section.id) as assigned_count')
+            ->groupBy('lecture.id', 'r.capacity')
+            ->havingRaw('COUNT(seat_section.id) > r.capacity')
             ->get();
 
         $errors = [];
@@ -259,16 +560,19 @@ final class ScheduleSessionStudentAssignmentService
      */
     public function detectStudentEligibilityErrorsForPlan(string $planId): array
     {
-        $rows = ScheduleSessionStudent::query()
-            ->join('schedule_sessions', 'schedule_sessions.id', '=', 'schedule_session_students.schedule_session_id')
-            ->join('course_offerings', 'course_offerings.id', '=', 'schedule_sessions.course_offering_id')
+        // Only the seats outside a course's years are read back, as plain rows:
+        // a term's seats are tens of thousands, and nearly all of them are fine.
+        $rows = Seats::join(DB::table('schedule_sessions as lecture')->where('lecture.schedule_plan_id', $planId))
+            ->join('course_offerings', 'course_offerings.id', '=', 'lecture.course_offering_id')
             ->join('courses', 'courses.id', '=', 'course_offerings.course_id')
             ->leftJoin('course_constraints', 'course_constraints.course_id', '=', 'courses.id')
-            ->join('students', 'students.user_id', '=', 'schedule_session_students.student_id')
-            ->where('schedule_sessions.schedule_plan_id', $planId)
+            ->join('students', 'students.user_id', '=', 'seat.student_id')
+            ->where(fn ($q) => $q
+                ->whereColumn('students.year_level', '<', 'course_constraints.min_student_year_level')
+                ->orWhereColumn('students.year_level', '>', 'course_constraints.max_student_year_level'))
             ->select(
-                'schedule_session_students.student_id',
-                'schedule_session_students.schedule_session_id',
+                'seat.student_id',
+                'lecture.id as schedule_session_id',
                 'students.year_level',
                 'course_constraints.min_student_year_level',
                 'course_constraints.max_student_year_level'
@@ -297,15 +601,18 @@ final class ScheduleSessionStudentAssignmentService
             ->where('schedule_plan_id', $planId)
             ->join('course_section_instructors', 'course_section_instructors.id', '=', 'schedule_sessions.section_instructor_id')
             ->join('instructors', 'instructors.id', '=', 'course_section_instructors.instructor_id')
-            ->select(
+            ->select(array_merge([
                 'course_section_instructors.instructor_id',
                 'schedule_sessions.start_time',
                 'schedule_sessions.end_time',
                 'instructors.min_work_hours_per_week',
-                'instructors.max_work_hours_per_week'
-            )
+                'instructors.max_work_hours_per_week',
+            ], ['schedule_sessions.week_pattern']))
             ->get();
 
+        // A week's load in each week it differs in, once a lecture alternates
+        // (Phase 6, step 6): the maximum holds the busier one, the minimum the quieter.
+        $parities = WeekPattern::paritiesOf($rows->map(fn ($row) => WeekPattern::normalize($row->week_pattern ?? null))->all());
         $minutesByInstructor = [];
         $limitsByInstructor = [];
         foreach ($rows as $row) {
@@ -315,7 +622,11 @@ final class ScheduleSessionStudentAssignmentService
             }
             $startMin = TimeUtil::toMinutes(substr((string) $row->start_time, 0, 5));
             $endMin = TimeUtil::toMinutes(substr((string) $row->end_time, 0, 5));
-            $minutesByInstructor[$instructorId] = ($minutesByInstructor[$instructorId] ?? 0) + max(0, $endMin - $startMin);
+            $weeks = WeekPattern::normalize($row->week_pattern ?? null);
+            foreach ($parities as $parity) {
+                $minutesByInstructor[$instructorId][$parity] = ($minutesByInstructor[$instructorId][$parity] ?? 0)
+                    + (WeekPattern::inParity($weeks, $parity) ? max(0, $endMin - $startMin) : 0);
+            }
             $limitsByInstructor[$instructorId] = [
                 'min' => max(0, (int) $row->min_work_hours_per_week),
                 'max' => max(0, (int) $row->max_work_hours_per_week),
@@ -323,21 +634,29 @@ final class ScheduleSessionStudentAssignmentService
         }
 
         $errors = [];
-        foreach ($minutesByInstructor as $instructorId => $minutes) {
+        foreach ($minutesByInstructor as $instructorId => $byParity) {
+            $minutes = max($byParity);
+            $quietest = min($byParity);
             $limits = $limitsByInstructor[$instructorId] ?? ['min' => 0, 'max' => 0];
             $minMinutes = ((int) $limits['min']) * 60;
             $maxMinutes = ((int) $limits['max']) * 60;
             if ($maxMinutes > 0 && $minutes > $maxMinutes) {
                 $errors[] = "instructor {$instructorId} weekly load exceeds max ({$minutes}min > {$maxMinutes}min)";
             }
-            if ($enforceMin && $minMinutes > 0 && $minutes < $minMinutes) {
-                $errors[] = "instructor {$instructorId} weekly load is below minimum ({$minutes}min < {$minMinutes}min)";
+            if ($enforceMin && $minMinutes > 0 && $quietest < $minMinutes) {
+                $errors[] = "instructor {$instructorId} weekly load is below minimum ({$quietest}min < {$minMinutes}min)";
             }
         }
 
         return $errors;
     }
 
+    /**
+     * Each course's requirements: prerequisite and co-requisite groups, each
+     * group a list of [course id, minimum letter or null].
+     *
+     * @return array<string, array{prerequisite: list<list<array{0: string, 1: ?string}>>, corequisite: list<list<array{0: string, 1: ?string}>>}>
+     */
     private function buildPrerequisitesMap(array $courseIds): array
     {
         $ids = array_values(array_unique(array_filter(array_map('strval', $courseIds))));
@@ -348,73 +667,155 @@ final class ScheduleSessionStudentAssignmentService
         $map = [];
         $rows = CoursePrerequisite::query()
             ->whereIn('course_id', $ids)
-            ->get(['course_id', 'prerequisite_course_id']);
+            ->orderBy('group_no')
+            ->get(['course_id', 'prerequisite_course_id', 'type', 'group_no', 'min_grade']);
         foreach ($rows as $row) {
-            $map[(string) $row->course_id][] = (string) $row->prerequisite_course_id;
+            $type = $row->type === 'corequisite' ? 'corequisite' : 'prerequisite';
+            $map[(string) $row->course_id][$type][(int) $row->group_no][] = [
+                (string) $row->prerequisite_course_id,
+                $row->min_grade !== null ? (string) $row->min_grade : null,
+            ];
         }
 
         return $map;
     }
 
-    private function buildPassedCoursesMap(array $studentIds): array
+    /**
+     * Each student's results: the courses they passed, with the best total
+     * they passed each with, wherever and whenever it was marked; and, of the
+     * terms before the given one, the courses they passed and the ones they
+     * failed without passing them since. A pass is read on the student's own
+     * scale: its letter's say (P and EX pass, W does not), else the total
+     * against its pass mark. It counts wherever it was marked, in force or
+     * archived since (Phase 6, step 5). Read for the students given (by id,
+     * with their programme).
+     *
+     * @param  array<string, ?string>  $programOf
+     * @return array{0: array<string, array<string, float>>, 1: array<string, array<string, float>>, 2: array<string, array<string, true>>}
+     */
+    private function buildResultsMap(array $programOf, ?Semester $term = null): array
     {
-        $map = [];
-        $rows = ScheduleSessionStudent::query()
-            ->whereIn('student_id', $studentIds)
-            ->whereNotNull('grade_entered_at')
-            ->whereHas('session.plan', fn ($q) => $q->where('status', 'published'))
-            ->with('session.courseOffering')
-            ->get();
+        $passed = [];
+        $passedBefore = [];
+        $failedBefore = [];
+        $starts = $term?->start_date !== null ? Carbon::parse($term->start_date)->toDateString() : null;
+        // One complete grade per student per subject; before that migration, the graded seats.
+        $rows = DB::table('final_grades as grade')
+            ->leftJoin('semesters as taken', 'taken.id', '=', 'grade.semester_id')
+            ->whereNotNull('grade.graded_at')
+            ->get(['grade.student_id', 'grade.course_id', 'grade.letter as letter_grade', 'grade.total', 'taken.start_date']);
 
         foreach ($rows as $row) {
             $studentId = (string) $row->student_id;
-            $courseId = (string) ($row->session?->courseOffering?->course_id ?? '');
-            if ($studentId === '' || $courseId === '') {
+            $courseId = (string) ($row->course_id ?? '');
+            if (! array_key_exists($studentId, $programOf) || $courseId === '') {
                 continue;
             }
-            if ($this->isPassedGrade($row->letter_grade, (float) $row->total)) {
-                $map[$studentId][$courseId] = true;
+            $earlier = $starts !== null && $row->start_date !== null && substr((string) $row->start_date, 0, 10) < $starts;
+            $scheme = $this->scales->forProgram($programOf[$studentId]);
+            if ($this->scales->passes($scheme, $row->letter_grade, (float) $row->total)) {
+                $passed[$studentId][$courseId] = max($passed[$studentId][$courseId] ?? 0.0, (float) $row->total);
+                if ($earlier) {
+                    $passedBefore[$studentId][$courseId] = max($passedBefore[$studentId][$courseId] ?? 0.0, (float) $row->total);
+                }
+            } elseif ($earlier) {
+                $failedBefore[$studentId][$courseId] = true;
             }
         }
 
-        return $map;
+        return [$passed, $passedBefore, $failedBefore];
     }
 
-    private function buildPlannedAssignmentsMap(array $sessionIds): array
+    /**
+     * Each student's lectures in these versions, as the seating weighs them.
+     * Plain rows: a term's seats are tens of thousands.
+     *
+     * @param  list<string>  $planIds
+     * @return array<string, list<array{day: string, startMin: int, endMin: int, weeks: string}>>
+     */
+    private function weeksIn(array $planIds): array
     {
-        if ($sessionIds === []) {
-            return [];
-        }
         $map = [];
-        $rows = ScheduleSessionStudent::query()
-            ->whereIn('schedule_session_id', $sessionIds)
-            ->with('session')
-            ->get();
+        $rows = Seats::join(DB::table('schedule_sessions as lecture')->whereIn('lecture.schedule_plan_id', $planIds))
+            ->get(['seat.student_id', 'lecture.day_value', 'lecture.start_time', 'lecture.end_time', 'lecture.week_pattern']);
         foreach ($rows as $row) {
-            $studentId = (string) $row->student_id;
-            $session = $row->session;
-            if (! $session) {
-                continue;
-            }
-            $map[$studentId][] = $this->sessionWindow($session);
+            $map[(string) $row->student_id][] = [
+                'day' => DayMapping::toLong((string) $row->day_value),
+                'startMin' => TimeUtil::toMinutes(substr((string) $row->start_time, 0, 5)),
+                'endMin' => TimeUtil::toMinutes(substr((string) $row->end_time, 0, 5)),
+                'weeks' => WeekPattern::normalize($row->week_pattern ?? null),
+            ];
         }
 
         return $map;
     }
 
+    /**
+     * Whether a student may take a course: every prerequisite group has a
+     * course they passed (with the minimum letter where one is asked, on
+     * their own scale), and every co-requisite group has one they passed or
+     * that this timetable offers, to be taken alongside. A course whose pass
+     * counts for a required one (an equivalency) does as well as it.
+     *
+     * @param  array<string, array<string, float>>  $passedByStudent
+     * @param  array<string, true>  $inThisPlan
+     * @param  array<string, list<string>>  $countsFor  course id => courses whose pass counts for it
+     */
     private function studentSatisfiesPrerequisites(
         string $studentId,
         string $courseId,
         array $passedByStudent,
-        array $prerequisitesByCourse
+        array $prerequisitesByCourse,
+        ?string $programId = null,
+        array $inThisPlan = [],
+        array $countsFor = [],
     ): bool {
         $required = $prerequisitesByCourse[$courseId] ?? [];
         if ($required === []) {
             return true;
         }
         $passed = $passedByStudent[$studentId] ?? [];
-        foreach ($required as $prerequisiteCourseId) {
-            if (! isset($passed[$prerequisiteCourseId])) {
+        $scheme = null;
+
+        foreach ($required['prerequisite'] ?? [] as $group) {
+            $met = false;
+            foreach ($group as [$id, $min]) {
+                // The best total among the course and its equivalents.
+                $best = null;
+                foreach ([$id, ...($countsFor[$id] ?? [])] as $candidate) {
+                    if (isset($passed[$candidate])) {
+                        $best = max($best ?? $passed[$candidate], $passed[$candidate]);
+                    }
+                }
+                if ($best === null) {
+                    continue;
+                }
+                if ($min !== null) {
+                    $scheme ??= $this->scales->forProgram($programId);
+                    $floor = $this->requirements->minMarkFor($scheme, $min);
+                    if ($floor !== null && $best < $floor) {
+                        continue;
+                    }
+                }
+                $met = true;
+                break;
+            }
+            if (! $met) {
+                return false;
+            }
+        }
+
+        foreach ($required['corequisite'] ?? [] as $group) {
+            $met = false;
+            foreach ($group as [$id]) {
+                foreach ([$id, ...($countsFor[$id] ?? [])] as $candidate) {
+                    if (isset($passed[$candidate]) || isset($inThisPlan[$candidate])) {
+                        $met = true;
+                        break 2;
+                    }
+                }
+            }
+            if (! $met) {
                 return false;
             }
         }
@@ -434,50 +835,13 @@ final class ScheduleSessionStudentAssignmentService
         return true;
     }
 
-    private function hasTimeConflictForStudent(string $studentId, ScheduleSession $candidate, array $plannedByStudent): bool
-    {
-        $candidateWindow = $this->sessionWindow($candidate);
-        foreach ($plannedByStudent[$studentId] ?? [] as $window) {
-            if ($window['day'] !== $candidateWindow['day']) {
-                continue;
-            }
-            if (TimeUtil::intervalsOverlap(
-                $window['startMin'],
-                $window['endMin'],
-                $candidateWindow['startMin'],
-                $candidateWindow['endMin']
-            )) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
     private function sessionWindow(ScheduleSession $session): array
     {
         return [
             'day' => DayMapping::toLong((string) $session->day_value),
             'startMin' => TimeUtil::toMinutes(substr((string) $session->start_time, 0, 5)),
             'endMin' => TimeUtil::toMinutes(substr((string) $session->end_time, 0, 5)),
+            'weeks' => $session->weeks(),
         ];
-    }
-
-    private function isPassedGrade(?string $letterGrade, float $numericTotal): bool
-    {
-        if ($numericTotal < 50) {
-            return false;
-        }
-
-        $letter = strtoupper(trim((string) $letterGrade));
-        $passingLetters = [
-            'A+', 'A', 'A-',
-            'B+', 'B', 'B-',
-            'C+', 'C', 'C-',
-            'D+', 'D',
-            'P',
-        ];
-
-        return in_array($letter, $passingLetters, true);
     }
 }

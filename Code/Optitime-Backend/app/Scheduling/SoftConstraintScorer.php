@@ -119,7 +119,7 @@ final class SoftConstraintScorer
 
         $softDeptProximity = $settings->getSoft('department_proximity');
         if ($softDeptProximity['enabled']) {
-            $penalty += $softDeptProximity['weight'] * $this->departmentProximityPenalty($assignments, $events, $settings);
+            $penalty += $softDeptProximity['weight'] * $this->departmentProximityPenalty($assignments, $events);
         }
 
         $threshold = $settings->capacityThreshold();
@@ -145,6 +145,11 @@ final class SoftConstraintScorer
                 continue;
             }
             $penalty += $breach['weight'] * self::SCOPED_BREACH * $breach['count'];
+        }
+
+        // A hard rule let bend for this run costs heavily wherever it bends (Phase 6, step 7).
+        if ($ctx->relaxation !== null) {
+            $penalty += $ctx->relaxation->total($assignments, $events);
         }
 
         return $penalty;
@@ -183,6 +188,11 @@ final class SoftConstraintScorer
             if ($preferredWindows === [] && $placement->startMin >= 12 * 60) {
                 $score += $pref['weight'] * 2;
             }
+        }
+
+        // A place that bends the rule let bend for this run comes last.
+        if ($ctx->relaxation !== null) {
+            $score += $ctx->relaxation->lectureCost($event, $placement);
         }
 
         return $score;
@@ -227,10 +237,11 @@ final class SoftConstraintScorer
      */
     private function backToBackPenalty(array $assignments, array $events, ScheduleSettings $settings): float
     {
-        // Two lectures are back to back when almost nothing separates them.
-        // This used to be measured in whole slots, which meant nothing once a
-        // lecture could be any length.
-        $step = ScheduleSettings::TOUCHING_GAP_MINUTES;
+        // Two lectures are back to back when almost nothing separates the end
+        // of one from the start of the next. This used to be measured in whole
+        // slots, which meant nothing once a lecture could be any length, and
+        // then from start to start, which only lectures a quarter of an hour
+        // long could ever meet (Phase 6, step 8).
         $byInstructorDay = [];
         foreach ($assignments as $i => $placement) {
             $event = $events[$i] ?? null;
@@ -239,35 +250,52 @@ final class SoftConstraintScorer
             }
             $byInstructorDay[$event->instructorId][$placement->day][] = [
                 'start' => $placement->startMin,
+                'end' => $placement->endMin,
                 'section' => $event->courseSectionId,
             ];
         }
 
+        // Every pair, not only neighbours in start order: a day with a clash in
+        // it has no single order, and the ledger must count what this counts.
         $penalty = 0.0;
         foreach ($byInstructorDay as $byDay) {
             foreach ($byDay as $slots) {
-                usort($slots, fn ($a, $b) => $a['start'] <=> $b['start']);
                 $count = count($slots);
-                for ($a = 0; $a < $count - 1; $a++) {
-                    if ($slots[$a + 1]['start'] - $slots[$a]['start'] !== $step) {
-                        continue;
+                for ($a = 0; $a < $count; $a++) {
+                    for ($b = $a + 1; $b < $count; $b++) {
+                        // Two consecutive hours of the same section are not two
+                        // lectures in a row — they are one meeting that happens to
+                        // be two hours long, and a practical is normally exactly
+                        // that. Penalising them pulled the halves of a single lab
+                        // onto different days, which is not how a lab is taught;
+                        // this rule exists to spare an instructor an unbroken
+                        // stretch of *different* classes.
+                        if ($slots[$a]['section'] === $slots[$b]['section']) {
+                            continue;
+                        }
+                        [$earlier, $later] = $slots[$a]['start'] <= $slots[$b]['start']
+                            ? [$slots[$a], $slots[$b]]
+                            : [$slots[$b], $slots[$a]];
+                        if (self::touching($earlier['end'], $later['start'])) {
+                            $penalty += 1.0;
+                        }
                     }
-                    // Two consecutive hours of the same section are not two
-                    // lectures in a row — they are one meeting that happens to
-                    // be two hours long, and a practical is normally exactly
-                    // that. Penalising them pulled the halves of a single lab
-                    // onto different days, which is not how a lab is taught;
-                    // this rule exists to spare an instructor an unbroken
-                    // stretch of *different* classes.
-                    if ($slots[$a + 1]['section'] === $slots[$a]['section']) {
-                        continue;
-                    }
-                    $penalty += 1.0;
                 }
             }
         }
 
         return $penalty;
+    }
+
+    /**
+     * Whether one lecture runs straight into the next: the later starts when
+     * the earlier ends, or within the few minutes of a change of rooms.
+     */
+    public static function touching(int $earlierEnd, int $laterStart): bool
+    {
+        $gap = $laterStart - $earlierEnd;
+
+        return $gap >= 0 && $gap <= ScheduleSettings::TOUCHING_GAP_MINUTES;
     }
 
     /**
@@ -315,14 +343,17 @@ final class SoftConstraintScorer
                     $gap = $second->startMin - $first->endMin;
                     if ($gap < 0) {
                         $penalty += 4.0;
+
                         continue;
                     }
                     if ($gap === 0) {
                         $penalty += 1.0;
+
                         continue;
                     }
                     if ($gap === $step) {
                         $penalty += 0.5;
+
                         continue;
                     }
                     $penalty += min(3.0, $gap / max(1, $step));
@@ -337,12 +368,12 @@ final class SoftConstraintScorer
      * @param  array<int, Placement>  $assignments
      * @param  array<int, PlacementEvent>  $events
      */
-    private function departmentProximityPenalty(
-        array $assignments,
-        array $events,
-        ScheduleSettings $settings,
-    ): float {
-        $step = max(5, $settings->stepMinutes());
+    private function departmentProximityPenalty(array $assignments, array $events): float
+    {
+        // A teacher going straight from one department's lecture to another's,
+        // with no time to cross between them. It used to compare the two
+        // starts with one step of the grid, which a lecture longer than a step
+        // could never meet (Phase 6, step 8).
         $penalty = 0.0;
         $n = count($events);
 
@@ -373,8 +404,10 @@ final class SoftConstraintScorer
                     if ($placementI->day !== $placementJ->day) {
                         continue;
                     }
-                    $distance = abs($placementI->startMin - $placementJ->startMin);
-                    if ($distance === $step) {
+                    [$earlier, $later] = $placementI->startMin <= $placementJ->startMin
+                        ? [$placementI, $placementJ]
+                        : [$placementJ, $placementI];
+                    if (self::touching($earlier->endMin, $later->startMin)) {
                         $penalty += 1.0;
                     }
                 }
@@ -552,10 +585,7 @@ final class SoftConstraintScorer
     private function placementOverlapsAnyWindow(Placement $placement, array $windows): bool
     {
         foreach ($windows as $window) {
-            if ($window['day'] !== $placement->day) {
-                continue;
-            }
-            if (TimeUtil::intervalsOverlap($placement->startMin, $placement->endMin, $window['startMin'], $window['endMin'])) {
+            if ($placement->meets($window)) {
                 return true;
             }
         }

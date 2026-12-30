@@ -13,6 +13,12 @@ namespace App\Scheduling;
  */
 final class ScopedConstraints
 {
+    /** The rules each lecture keeps or breaks on its own: a closed window, the days wished for. */
+    private const ABOUT_ONE_LECTURE = ['no_classes_window', 'preferred_days'];
+
+    /** The rules about hours, each day reckoned by itself. */
+    private const ABOUT_ONE_DAY = ['max_daily_hours', 'max_consecutive_hours'];
+
     /** @param list<ScopedRule> $rules */
     private function __construct(private readonly array $rules) {}
 
@@ -106,6 +112,14 @@ final class ScopedConstraints
      * Only the walls are asked about. A wish never stops a placement; it makes
      * it cost more, which is the scorer's business.
      *
+     * A breach the lecture here takes no part in is not its doing: a lecture
+     * already in a closed window, or another day already over its hours, does
+     * not close every other place too. So a window or a day is asked about the
+     * lecture alone, an hours rule about the lecture's day, and only a breach
+     * the lecture is in counts. That also keeps the question cheap when the
+     * rule is about many lectures (a college, the whole university): it used
+     * to look at the whole week for every place tried.
+     *
      * @param  array<int, Placement>  $assignments  what is placed so far
      * @param  array<int, PlacementEvent>  $events
      */
@@ -126,9 +140,18 @@ final class ScopedConstraints
                 continue;
             }
 
+            if (in_array($rule->key, self::ABOUT_ONE_LECTURE, true)) {
+                if ($this->breachesOf($rule, [$event->index => $candidate]) !== []) {
+                    return true;
+                }
+
+                continue;
+            }
+
+            $sameDay = in_array($rule->key, self::ABOUT_ONE_DAY, true);
             $mine = [];
             foreach ($assignments as $index => $placement) {
-                if ((int) $index === $event->index) {
+                if ((int) $index === $event->index || ($sameDay && $placement->day !== $candidate->day)) {
                     continue;
                 }
                 $other = $events[$index] ?? null;
@@ -138,12 +161,31 @@ final class ScopedConstraints
             }
             $mine[$event->index] = $candidate;
 
-            if ($this->breachesOf($rule, $mine) !== []) {
-                return true;
+            foreach ($this->breachesOf($rule, $mine) as $breach) {
+                if (in_array($event->index, $breach['indexes'], true)) {
+                    return true;
+                }
             }
         }
 
         return false;
+    }
+
+    /**
+     * How many times one rule is broken by the lectures it is about: what its
+     * breaches count, as `breaches()` reports them. The engines weigh a move
+     * against the rules about the moved lecture alone with it.
+     *
+     * @param  array<int, Placement>  $mine  the placements the rule is about
+     */
+    public function costOf(ScopedRule $rule, array $mine): int
+    {
+        $count = 0;
+        foreach ($this->breachesOf($rule, $mine) as $breach) {
+            $count += $breach['count'];
+        }
+
+        return $count;
     }
 
     /**

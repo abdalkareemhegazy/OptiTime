@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Scheduling\ConstraintCatalogue;
 use Illuminate\Foundation\Http\FormRequest;
 
 class GenerateScheduleRequest extends FormRequest
@@ -14,7 +15,29 @@ class GenerateScheduleRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'algorithm' => 'required|string|in:genetic,backtracking',
+            'algorithm' => 'required|string|in:genetic,backtracking,hybrid',
+        ] + self::weekRules();
+    }
+
+    /**
+     * The week a run is asked to build, as a run and the check made before one
+     * (Phase 6, step 7) both read it.
+     *
+     * @return array<string, mixed>
+     */
+    public static function weekRules(): array
+    {
+        $kept = static fn (string $list): array => [
+            "{$list}.*.id" => 'nullable|string|max:64',
+            "{$list}.*.section_instructor_id" => 'required|uuid',
+            "{$list}.*.room_id" => 'required|uuid',
+            "{$list}.*.day" => 'required|string|max:32',
+            "{$list}.*.start" => 'required|date_format:H:i',
+            "{$list}.*.end" => 'required|date_format:H:i',
+            "{$list}.*.week_pattern" => 'nullable|string|in:every,odd,even',
+        ];
+
+        return [
             'semester_id' => 'required|uuid|exists:semesters,id',
             // Which college to build the week for. Absent means all of them,
             // which is what every request meant before this existed.
@@ -36,6 +59,17 @@ class GenerateScheduleRequest extends FormRequest
             'instructor_availabilities.*.start' => 'required|string|max:8',
             'instructor_availabilities.*.end' => 'required|string|max:8',
             'instructor_availabilities.*.status' => 'nullable|string|max:20',
-        ];
+            // The lectures locked on the board stay where they are, and the
+            // rest of the week is placed around them (Phase 6, step 6). A
+            // whole term's week can be locked, so as many as it holds.
+            'locked_sessions' => 'nullable|array|max:5000',
+            // Kept where they are for this run alone (step 7): what is not to
+            // be built again, when only the missing lectures, or only those
+            // caught in a clash, are.
+            'kept_sessions' => 'nullable|array|max:5000',
+            'mode' => 'nullable|string|in:all,missing,conflicts',
+            // A hard rule this run may bend, as a heavy wish (step 7).
+            'relax_rule' => 'nullable|string|in:'.implode(',', ConstraintCatalogue::relaxableKeys()),
+        ] + $kept('locked_sessions') + $kept('kept_sessions');
     }
 }

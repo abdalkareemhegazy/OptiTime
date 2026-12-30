@@ -20,6 +20,8 @@ class UpdateScheduleSettingCurrentRequest extends FormRequest
     {
         return [
             'capacity_threshold' => 'required|integer|min:0|max:100',
+            // The lowest quality score a version may be submitted with (Phase 6, step 8); none when empty.
+            'quality_minimum' => 'sometimes|nullable|integer|min:0|max:100',
             'day_start' => 'required|date_format:H:i',
             'day_end' => 'required|date_format:H:i',
             // The grain of the day: the times a lecture may start at. How long

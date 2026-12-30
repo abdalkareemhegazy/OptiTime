@@ -2,18 +2,25 @@
 
 namespace App\Http\Controllers\Api\Coordinator;
 
+use App\Enums\WindowType;
+use App\Exceptions\BusinessRuleException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\SyncScheduleSessionsRequest;
 use App\Models\CourseOffering;
 use App\Models\CourseSectionInstructor;
 use App\Models\ScheduleSession;
-use App\Models\ScheduleSessionStudent;
 use App\Models\SemesterSchedulePlan;
 use App\Scheduling\DayMapping;
 use App\Services\AuditLogger;
+use App\Services\Calendar\WindowService;
 use App\Services\NotificationDispatchService;
 use App\Services\ScheduleGenerateService;
 use App\Services\ScheduleSessionStudentAssignmentService;
+use App\Services\Scheduling\ScheduleConflicts;
+use App\Support\Access\Reach;
+use App\Support\Scheduling\Seats;
+use App\Support\Scheduling\WeekLectures;
+use App\Support\Scheduling\WeekPattern;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -21,47 +28,10 @@ use Illuminate\Validation\ValidationException;
 
 class CoordinatorScheduleController extends Controller
 {
-    public function index(Request $request): JsonResponse
-    {
-        $q = SemesterSchedulePlan::query()->withCount('sessions')->orderByDesc('created_at');
-        if ($request->filled('semester_id')) {
-            $q->where('semester_id', $request->string('semester_id'));
-        }
-
-        return response()->json($q->get());
-    }
-
-    public function store(Request $request): JsonResponse
-    {
-        $data = $request->validate([
-            'semester_id' => 'required|uuid|exists:semesters,id',
-            // Which college this plan covers. Null is the whole institution,
-            // and is what a plan made before this existed means.
-            'faculty_id' => 'nullable|uuid|exists:faculties,id',
-            'status' => 'nullable|string|max:32',
-            'notes' => 'nullable|string',
-        ]);
-        $data['status'] = $data['status'] ?? 'draft';
-        $row = SemesterSchedulePlan::query()->create($data);
-        AuditLogger::log($request->user(), 'schedules.create', SemesterSchedulePlan::class, $row->id, $data, $request);
-
-        return response()->json($row, 201);
-    }
-
-    public function show(string $id): JsonResponse
-    {
-        return response()->json(
-            SemesterSchedulePlan::query()
-                ->with([
-                    'sessions.room',
-                    'sessions.sectionInstructor.section.course',
-                    'sessions.courseOffering.course',
-                    'sessions.sessionStudents.student.user',
-                ])
-                ->findOrFail($id)
-        );
-    }
-
+    /**
+     * Saves the week on the board into its version, and answers with it as the
+     * version's lectures are read (`GET /schedule-versions/{id}/lectures`).
+     */
     public function syncSessions(
         SyncScheduleSessionsRequest $request,
         string $id,
@@ -69,17 +39,28 @@ class CoordinatorScheduleController extends Controller
         ScheduleGenerateService $generator
     ): JsonResponse {
         $plan = SemesterSchedulePlan::query()->findOrFail($id);
-        if ($plan->status === 'published') {
-            return response()->json([
-                'message' => 'Cannot replace sessions on a published plan; create a draft plan instead.',
-            ], 422);
+        // Only a draft or a returned version changes; one submitted is waiting
+        // for academic affairs, one approved or published is decided (Phase 6, step 5).
+        if (! $plan->isEditable()) {
+            throw BusinessRuleException::of('SCH_VERSION_NOT_EDITABLE', 409, details: ['status' => $plan->status]);
         }
+        if ($plan->faculty_id === null ? ! Reach::isGlobal($request->user(), 'schedules.update') : ! Reach::covers($request->user(), 'schedules.update', null, (string) $plan->faculty_id)) {
+            throw BusinessRuleException::of('GEN_FORBIDDEN_SCOPE', 403, details: ['permission' => 'schedules.update']);
+        }
+        if ($request->filled('lock_version') && (int) $request->input('lock_version') !== (int) $plan->lock_version) {
+            throw BusinessRuleException::of('SCH_VERSION_STALE', 409, details: ['lock_version' => (int) $plan->lock_version]);
+        }
+        // Building a term's timetable is held to its windows, once it has any.
+        app(WindowService::class)->assertOpen($plan->semester, WindowType::Timetabling);
 
         $sessionsIn = $request->validated()['sessions'];
         $semesterId = $plan->semester_id;
 
         $errors = [];
         $normalized = [];
+        // Read together: a term's week names thousands of each.
+        $offerings = CourseOffering::query()->whereIn('id', array_column($sessionsIn, 'course_offering_id'))->get()->keyBy('id');
+        $assignments = CourseSectionInstructor::query()->with('section')->whereIn('id', array_column($sessionsIn, 'section_instructor_id'))->get()->keyBy('id');
 
         foreach ($sessionsIn as $index => $row) {
             $dayShort = DayMapping::toShort($row['day']);
@@ -91,14 +72,14 @@ class CoordinatorScheduleController extends Controller
                 continue;
             }
 
-            $offering = CourseOffering::query()->find($row['course_offering_id']);
+            $offering = $offerings->get($row['course_offering_id']);
             if (! $offering || $offering->semester_id !== $semesterId) {
                 $errors[] = "sessions.{$index}: course_offering_id must belong to this plan semester";
 
                 continue;
             }
 
-            $csi = CourseSectionInstructor::query()->with('section')->find($row['section_instructor_id']);
+            $csi = $assignments->get($row['section_instructor_id']);
             if (! $csi || ! $csi->section) {
                 $errors[] = "sessions.{$index}: invalid section_instructor_id";
 
@@ -111,6 +92,7 @@ class CoordinatorScheduleController extends Controller
             }
 
             $normalized[] = [
+                'id' => isset($row['id']) && is_string($row['id']) ? $row['id'] : null,
                 'room_id' => $row['room_id'],
                 'section_instructor_id' => $row['section_instructor_id'],
                 'course_offering_id' => $row['course_offering_id'],
@@ -118,6 +100,9 @@ class CoordinatorScheduleController extends Controller
                 'start_time' => $start,
                 'end_time' => $end,
                 'instructor_id' => $csi->instructor_id,
+                // Null when the board did not say: the lecture keeps what it had.
+                'week_pattern' => isset($row['week_pattern']) ? WeekPattern::normalize($row['week_pattern']) : null,
+                'is_locked' => array_key_exists('is_locked', $row) && $row['is_locked'] !== null ? (bool) $row['is_locked'] : null,
             ];
         }
 
@@ -145,19 +130,40 @@ class CoordinatorScheduleController extends Controller
         }
 
         try {
-            DB::transaction(function () use ($plan, $normalized, $sessionStudentAssignment): void {
-                ScheduleSession::query()->where('schedule_plan_id', $plan->id)->delete();
+            DB::transaction(function () use ($plan, $normalized, $sessionStudentAssignment, $request): void {
+                // A lecture already saved is changed in place and keeps its id; the
+                // rest are made, and the ones no longer on the board go.
+                $existing = ScheduleSession::query()->where('schedule_plan_id', $plan->id)->get()->keyBy(fn ($s) => (string) $s->id);
+                $kept = [];
                 foreach ($normalized as $s) {
-                    ScheduleSession::query()->create([
-                        'schedule_plan_id' => $plan->id,
+                    $lecture = $s['id'] !== null ? ($existing[$s['id']] ?? null) : null;
+                    if ($lecture !== null && isset($kept[(string) $lecture->id])) {
+                        $lecture = null;
+                    }
+                    $fields = [
                         'room_id' => $s['room_id'],
                         'section_instructor_id' => $s['section_instructor_id'],
                         'course_offering_id' => $s['course_offering_id'],
                         'day_value' => $s['day_value'],
                         'start_time' => $s['start_time'],
                         'end_time' => $s['end_time'],
-                    ]);
+                    ] + (self::meetingFields($s, $lecture, $request->user()?->id));
+                    if ($lecture !== null) {
+                        $lecture->fill($fields)->save();
+                    } else {
+                        $lecture = ScheduleSession::query()->create($fields + ['schedule_plan_id' => $plan->id]);
+                    }
+                    $kept[(string) $lecture->id] = true;
                 }
+                ScheduleSession::query()->where('schedule_plan_id', $plan->id)
+                    ->whereNotIn('id', $kept === [] ? [''] : array_keys($kept))
+                    ->delete();
+                $algorithm = $request->input('generated.algorithm');
+                $plan->forceFill(['lock_version' => (int) $plan->lock_version + 1] + ($algorithm ? [
+                    'selected_algorithm' => $algorithm,
+                    'generated_at' => now(),
+                    'source' => $plan->source === 'cloned' ? 'cloned' : 'generated',
+                ] : []))->save();
 
                 $sessionStudentAssignment->syncForPlan((string) $plan->id);
                 $postErrors = $this->postAssignmentValidationErrors(
@@ -190,278 +196,144 @@ class CoordinatorScheduleController extends Controller
 
         AuditLogger::log($request->user(), 'schedules.update', SemesterSchedulePlan::class, $plan->id, ['sessions_synced' => count($normalized)], $request);
 
-        return response()->json(
-            SemesterSchedulePlan::query()
-                ->with([
-                    'sessions.room',
-                    'sessions.sectionInstructor.section.course',
-                    'sessions.courseOffering.course',
-                    'sessions.sessionStudents.student.user',
-                ])
-                ->findOrFail($plan->id)
-        );
+        $plan->refresh();
+
+        return response()->json([
+            'version' => ['id' => (string) $plan->id, 'status' => (string) $plan->status, 'lock_version' => (int) $plan->lock_version],
+        ] + WeekLectures::of([(string) $plan->id]));
     }
 
     /**
-     * The departments whose courses have lectures in this plan.
+     * A lecture's weeks and lock as the board sent them (Phase 6, step 6). Who
+     * locked it, and when, stays while it stays locked; what the board did not
+     * send keeps what the lecture had.
      *
-     * @return list<string>
+     * @param  array<string, mixed>  $row
+     * @return array<string, mixed>
      */
-    private function departmentsInPlan(string $planId): array
+    private static function meetingFields(array $row, ?ScheduleSession $lecture, ?string $userId): array
     {
-        return ScheduleSession::query()
-            ->where('schedule_plan_id', $planId)
-            ->join('course_offerings as co', 'co.id', '=', 'schedule_sessions.course_offering_id')
-            ->join('courses as c', 'c.id', '=', 'co.course_id')
-            ->whereNotNull('c.department_id')
-            ->distinct()
-            ->pluck('c.department_id')
-            ->map(fn ($id) => (string) $id)
-            ->values()
-            ->all();
+        $fields = [];
+        if ($row['week_pattern'] !== null) {
+            $fields['week_pattern'] = $row['week_pattern'];
+        }
+        if ($row['is_locked'] === true && ! (bool) ($lecture?->is_locked ?? false)) {
+            $fields += ['is_locked' => true, 'locked_by' => $userId, 'locked_at' => now()];
+        } elseif ($row['is_locked'] === false) {
+            $fields += ['is_locked' => false, 'locked_by' => null, 'locked_at' => null];
+        }
+
+        return $fields;
     }
 
-    public function update(
-        Request $request,
-        string $id,
-        ScheduleGenerateService $generator,
-        ScheduleSessionStudentAssignmentService $sessionStudentAssignment
-    ): JsonResponse {
-        $row = SemesterSchedulePlan::query()->findOrFail($id);
-        $data = $request->validate([
-            'status' => 'sometimes|string|max:32',
-            'notes' => 'sometimes|nullable|string',
-            'faculty_id' => 'sometimes|nullable|uuid|exists:faculties,id',
-        ]);
-
-        $nextStatus = array_key_exists('status', $data)
-            ? strtolower(trim((string) $data['status']))
-            : strtolower(trim((string) $row->status));
-        $publishingNow = $nextStatus === 'published' && strtolower(trim((string) $row->status)) !== 'published';
-
-        if ($publishingNow) {
-            $sessions = ScheduleSession::query()
-                ->where('schedule_plan_id', $row->id)
-                ->get()
-                ->map(fn (ScheduleSession $session) => [
-                    'room_id' => (string) $session->room_id,
-                    'section_instructor_id' => (string) $session->section_instructor_id,
-                    'course_offering_id' => (string) $session->course_offering_id,
-                    'day' => (string) $session->day_value,
-                    'start' => substr((string) $session->start_time, 0, 5),
-                    'end' => substr((string) $session->end_time, 0, 5),
-                ])
-                ->values()
-                ->all();
-
-            // A scope arriving with this request is the one to judge by:
-            // the plan row is only updated further down.
-            $scopeFacultyId = array_key_exists('faculty_id', $data)
-                ? $data['faculty_id']
-                : $row->faculty_id;
-
-            // What the week has to be complete for. A plan built for one
-            // college is judged against that college. Otherwise it is judged
-            // against the departments it actually contains: a week is put
-            // together department by department, and publishing Informatics
-            // must not wait until every other department has been generated.
-            // Every section of a department that is in the week still has to
-            // be in it — half a department is not published.
-            $scope = $scopeFacultyId
-                ? ['faculty_id' => $scopeFacultyId]
-                : ['department_ids' => $this->departmentsInPlan((string) $row->id)];
-
-            $prePublishValidation = $generator->validateSessionsBeforePublish(
-                (string) $row->semester_id,
-                $sessions,
-                null,
-                null,
-                null,
-                true,
-                $scope,
-            );
-            if (! $prePublishValidation['ok']) {
-                return response()->json([
-                    'success' => false,
-                    'reason' => 'final hard-constraint validation failed before publish',
-                    'meta' => [
-                        'hard_violations' => $prePublishValidation['hard_count'],
-                        'hard_breakdown' => $prePublishValidation['hard_breakdown'],
-                        'validation_errors' => $prePublishValidation['errors'],
-                    ],
-                ], 422);
-            }
-        }
-
-        try {
-            DB::transaction(function () use ($row, $data, $publishingNow, $sessionStudentAssignment): void {
-                $row->update($data);
-                if (! $publishingNow) {
-                    return;
-                }
-
-                $sessionStudentAssignment->syncForPlan((string) $row->id);
-                $postErrors = $this->postAssignmentValidationErrors(
-                    (string) $row->id,
-                    $sessionStudentAssignment,
-                );
-                if ($postErrors !== []) {
-                    throw ValidationException::withMessages($postErrors);
-                }
-            });
-        } catch (ValidationException $e) {
-            return response()->json([
-                'success' => false,
-                'reason' => 'final validation failed after student assignment',
-                'meta' => [
-                    'validation_errors' => $this->flattenValidationErrors($e),
-                    'problems' => $this->problemCounts($e),
-                ],
-            ], 422);
-        }
-
-        if ($publishingNow) {
-            $this->notifyPlanStakeholders(
-                (string) $row->id,
-                'Schedule updated',
-                'A schedule plan related to your classes was updated.',
-                'schedule_updated'
-            );
-        }
-        AuditLogger::log($request->user(), 'schedules.update', SemesterSchedulePlan::class, $id, $data, $request);
-
-        return response()->json($row->fresh());
-    }
-
-    public function destroy(Request $request, string $id): JsonResponse
+    /**
+     * Checks the week the board holds, unsaved (Phase 6, step 6): which rules
+     * each lecture breaks, so a move is judged the moment it is made rather
+     * than at the save. A faculty's week is held against the other faculties'
+     * versions in force too. Nothing is written.
+     */
+    public function check(Request $request, string $id, ScheduleConflicts $conflicts): JsonResponse
     {
-        $row = SemesterSchedulePlan::query()->findOrFail($id);
-        $row->delete();
-        AuditLogger::log($request->user(), 'schedules.delete', SemesterSchedulePlan::class, $id, null, $request);
+        $plan = $this->boardPlanFor($request, $id);
+        $data = $request->validate(self::weekRules());
 
-        return response()->json(['deleted' => true]);
-    }
-
-    public function publishFromGeneration(
-        Request $request,
-        ScheduleGenerateService $generator,
-        ScheduleSessionStudentAssignmentService $sessionStudentAssignment,
-        NotificationDispatchService $notificationDispatch
-    ): JsonResponse {
-        $request->validate([
-            'algorithm' => 'required|in:genetic,backtracking',
-            'semester_id' => 'required|uuid|exists:semesters,id',
-            'schedule_settings' => 'nullable|array',
-            'settings_id' => 'nullable|uuid|exists:schedule_settings,id',
-            'baseDraft' => 'nullable|array',
-            'notes' => 'nullable|string',
-            'seed' => 'nullable|integer',
-            'instructor_availabilities' => 'nullable|array',
-            'instructor_availabilities.*.instructor_id' => 'required|uuid',
-            'instructor_availabilities.*.day_of_week' => 'required|string|max:32',
-            'instructor_availabilities.*.start' => 'required|string|max:8',
-            'instructor_availabilities.*.end' => 'required|string|max:8',
-            'instructor_availabilities.*.status' => 'nullable|string|max:20',
-        ]);
-
-        $result = $generator->generate(
-            $request->string('algorithm')->toString(),
-            $request->string('semester_id')->toString(),
-            $request->input('schedule_settings'),
-            $request->string('settings_id')->toString() ?: null,
-            $request->input('baseDraft'),
-            null,
-            $request->integer('seed') ?: null,
-            $request->input('instructor_availabilities'),
-        );
-
-        if (! $result['success'] || empty($result['sessions'])) {
-            return response()->json($result, 422);
-        }
-        $finalValidation = $generator->validateSessionsBeforePublish(
-            $request->string('semester_id')->toString(),
-            $result['sessions'],
-            $request->input('schedule_settings'),
-            $request->string('settings_id')->toString() ?: null,
-            $request->input('instructor_availabilities'),
-        );
-        if (! $finalValidation['ok']) {
+        if ($data['sessions'] === []) {
             return response()->json([
-                'success' => false,
-                'reason' => 'final hard-constraint validation failed before publish',
-                'sessions' => [],
-                'meta' => [
-                    'hard_violations' => $finalValidation['hard_count'],
-                    'hard_breakdown' => $finalValidation['hard_breakdown'],
-                    'validation_errors' => $finalValidation['errors'],
-                ],
-            ], 422);
+                'ok' => true, 'hard_count' => 0, 'breakdown' => (object) [], 'lectures' => (object) [], 'soft_penalty' => 0,
+                'conflicts' => [], 'quality' => null,
+            ]);
         }
-
-        try {
-            $plan = DB::transaction(function () use ($request, $result, $sessionStudentAssignment): SemesterSchedulePlan {
-                $plan = SemesterSchedulePlan::query()->create([
-                    'semester_id' => $request->string('semester_id')->toString(),
-                    'status' => 'published',
-                    'selected_algorithm' => $request->string('algorithm')->toString(),
-                    'generated_at' => now(),
-                    'notes' => $request->input('notes'),
-                ]);
-
-                foreach ($result['sessions'] as $session) {
-                    ScheduleSession::query()->create([
-                        'schedule_plan_id' => $plan->id,
-                        'room_id' => $session['room_id'],
-                        'section_instructor_id' => $session['section_instructor_id'],
-                        'course_offering_id' => $session['course_offering_id'],
-                        'day_value' => $session['day'],
-                        'start_time' => $session['start'],
-                        'end_time' => $session['end'],
-                    ]);
-                }
-
-                $sessionStudentAssignment->syncForPlan((string) $plan->id);
-                $postErrors = $this->postAssignmentValidationErrors(
-                    (string) $plan->id,
-                    $sessionStudentAssignment,
-                );
-                if ($postErrors !== []) {
-                    throw ValidationException::withMessages($postErrors);
-                }
-
-                return $plan;
-            });
-        } catch (ValidationException $e) {
-            return response()->json([
-                'success' => false,
-                'reason' => 'final validation failed after student assignment',
-                'sessions' => [],
-                'meta' => [
-                    'validation_errors' => $this->flattenValidationErrors($e),
-                    'problems' => $this->problemCounts($e),
-                ],
-            ], 422);
-        }
-
-        $this->notifyPlanStakeholders(
-            (string) $plan->id,
-            'New schedule published',
-            'A new published schedule is available for your classes.',
-            'schedule_published',
-            $notificationDispatch
-        );
-
-        AuditLogger::log($request->user(), 'schedules.publish', SemesterSchedulePlan::class, $plan->id, ['items' => count($result['sessions'])], $request);
+        // Which rules each lecture breaks, and, since step 8, the week's
+        // conflicts one by one and its quality out of 100.
+        $result = $conflicts->checkBoard($plan, $data['sessions']);
 
         return response()->json([
-            'schedule_plan' => $plan->load('sessions'),
-            'meta' => array_merge($result['meta'] ?? [], [
-                'final_validation' => [
-                    'hard_violations' => $finalValidation['hard_count'],
-                    'hard_breakdown' => $finalValidation['hard_breakdown'],
-                ],
-            ]),
-        ], 201);
+            'ok' => $result['ok'],
+            'hard_count' => $result['hard_count'],
+            'breakdown' => (object) $result['breakdown'],
+            'lectures' => (object) $result['lectures'],
+            'soft_penalty' => $result['soft_penalty'],
+            'conflicts' => $result['conflicts'],
+            'quality' => $result['quality'],
+        ]);
+    }
+
+    /**
+     * The ways to mend one conflict of the board's unsaved week (Phase 6,
+     * step 8): another room, another time, a swap, each checked against the
+     * whole week, with what it does to the quality. Nothing is written; the
+     * board applies the one chosen as a move of its own.
+     */
+    public function suggestions(Request $request, string $id, ScheduleConflicts $conflicts): JsonResponse
+    {
+        $plan = $this->boardPlanFor($request, $id);
+        $data = $request->validate(self::weekRules() + [
+            'key' => ['required', 'string', 'size:32'],
+            'locked' => ['nullable', 'array', 'max:3000'],
+            'locked.*' => ['string', 'max:64'],
+        ]);
+
+        return response()->json($conflicts->suggest($plan, $data['sessions'], $data['key'], $data['locked'] ?? []));
+    }
+
+    /** A plan the asker may build on the board: their reach over its faculty, or the whole institution. */
+    private function boardPlanFor(Request $request, string $id): SemesterSchedulePlan
+    {
+        $plan = SemesterSchedulePlan::query()->findOrFail($id);
+        if ($plan->faculty_id === null ? ! Reach::isGlobal($request->user(), 'schedules.update') : ! Reach::covers($request->user(), 'schedules.update', null, (string) $plan->faculty_id)) {
+            throw BusinessRuleException::of('GEN_FORBIDDEN_SCOPE', 403, details: ['permission' => 'schedules.update']);
+        }
+
+        return $plan;
+    }
+
+    /** The week the board sends, unsaved: each lecture with the board's own id for it. */
+    private static function weekRules(): array
+    {
+        return [
+            'sessions' => ['present', 'array', 'max:3000'],
+            // The board's own id for each lecture, saved or not: the answer is keyed by it.
+            'sessions.*.id' => ['required', 'string', 'max:64'],
+            'sessions.*.room_id' => ['required', 'uuid'],
+            'sessions.*.section_instructor_id' => ['required', 'uuid'],
+            'sessions.*.course_offering_id' => ['required', 'uuid'],
+            'sessions.*.day' => ['required', 'string', 'max:32'],
+            'sessions.*.start' => ['required', 'string', 'max:8'],
+            'sessions.*.end' => ['required', 'string', 'max:8'],
+            'sessions.*.week_pattern' => ['nullable', 'string', 'in:every,odd,even'],
+        ];
+    }
+
+    /**
+     * The term's sections in the board's scope, each with the meetings its
+     * week asks for (Phase 6, step 6): the board lists the ones it does not
+     * hold yet, to be dragged onto the week.
+     */
+    public function requirements(Request $request, ScheduleGenerateService $generator): JsonResponse
+    {
+        $data = $request->validate([
+            'semester_id' => 'required|uuid|exists:semesters,id',
+            'faculty_id' => 'nullable|uuid|exists:faculties,id',
+            'department_id' => 'nullable|uuid|exists:departments,id',
+            'settings_id' => 'nullable|uuid|exists:schedule_settings,id',
+        ]);
+        $facultyId = $data['faculty_id'] ?? null;
+        $departmentId = $data['department_id'] ?? null;
+        $user = $request->user();
+        $reached = $facultyId === null && $departmentId === null
+            ? Reach::isGlobal($user, 'schedules.update')
+            : Reach::covers($user, 'schedules.update', $departmentId, $facultyId);
+        if (! $reached) {
+            throw BusinessRuleException::of('GEN_FORBIDDEN_SCOPE', 403, details: ['permission' => 'schedules.update']);
+        }
+
+        $asked = $generator->requirements(
+            (string) $data['semester_id'],
+            ['faculty_id' => $facultyId, 'department_id' => $departmentId],
+            $data['settings_id'] ?? null,
+        );
+
+        return response()->json(['sections' => $asked['sections'], 'courses' => (object) $asked['courses'], 'teachers' => (object) $asked['teachers']]);
     }
 
     private function normalizeTimeString(string $value): string
@@ -562,13 +434,7 @@ class CoordinatorScheduleController extends Controller
             ->values()
             ->all();
 
-        $studentUserIds = ScheduleSessionStudent::query()
-            ->join('schedule_sessions', 'schedule_sessions.id', '=', 'schedule_session_students.schedule_session_id')
-            ->where('schedule_sessions.schedule_plan_id', $planId)
-            ->pluck('schedule_session_students.student_id')
-            ->unique()
-            ->values()
-            ->all();
+        $studentUserIds = Seats::studentsOf([(string) $planId]);
 
         $dispatch->notifyUsers(
             $instructorUserIds,
