@@ -8,9 +8,6 @@
  * page showed switches that did nothing and hid rules that did.
  */
 
-/** What each rule is about, which is how the page groups them. */
-export const RULE_GROUPS = ['time', 'people', 'rooms', 'limits']
-
 /**
  * Hard rules: a placement that breaks one is not made at all.
  *
@@ -42,9 +39,6 @@ export const SOFT_RULES = Object.freeze([
   { key: 'max_daily_lectures' },
 ])
 
-export const HARD_KEYS = Object.freeze(HARD_RULES.map((rule) => rule.key))
-export const SOFT_KEYS = Object.freeze(SOFT_RULES.map((rule) => rule.key))
-
 /** Older screens had their own spelling for two soft rules. */
 const LEGACY_SOFT = Object.freeze({
   instructor_pref: 'instructor_preferences',
@@ -65,6 +59,8 @@ export const LIMITS = Object.freeze({
   stepMinutes: { values: [15, 30, 60] },
   maxDailyLectures: { min: 1, max: 12 },
   capacityThreshold: { min: 0, max: 100 },
+  /** The lowest quality a version may be submitted with; empty for none (Phase 6, step 8). */
+  qualityMinimum: { min: 0, max: 100 },
 })
 
 /**
@@ -84,6 +80,8 @@ export function decorateSettings(raw) {
     gap_minutes: Number(raw?.gap_minutes) || 0,
     max_daily_lectures: Number(raw?.max_daily_lectures) || 1,
     capacity_threshold: Number(raw?.capacity_threshold) || 0,
+    // Empty for none set.
+    quality_minimum: `${raw?.quality_minimum ?? ''}` === '' ? '' : Number(raw.quality_minimum),
     hard_constraints: HARD_RULES.map((rule) => {
       const row = hardByKey.get(rule.key)
       return {
@@ -127,6 +125,10 @@ export function toApiPayload(draft) {
     gap_minutes: Number(draft.gap_minutes),
     max_daily_lectures: Number(draft.max_daily_lectures),
     capacity_threshold: Number(draft.capacity_threshold),
+    quality_minimum:
+      draft.quality_minimum === '' || draft.quality_minimum === null
+        ? null
+        : Number(draft.quality_minimum),
     hard_constraints: draft.hard_constraints.map(({ key, enabled }) => ({ key, enabled })),
     soft_constraints: draft.soft_constraints.map(({ key, enabled, weight }) => ({
       key,

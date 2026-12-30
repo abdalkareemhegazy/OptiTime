@@ -24,6 +24,7 @@ import {
   defaultSettings,
   useConstraintsStore,
 } from '@/features/constraints/model/stores/constraints.store'
+import { teachingHours } from '@/features/courses/lib/courseRules'
 import { useCoursesStore } from '@/features/courses/model/stores/courses.store'
 import { useInstructorsStore } from '@/features/instructors/model/stores/instructors.store'
 import { useOrganizationStore } from '@/features/organization/model/stores/organization.store'
@@ -136,7 +137,7 @@ export function useConstraintsManagementPage() {
     )
     return coursesStore.courses
       .filter((course) => offered.has(course.id))
-      .reduce((sum, course) => sum + (Number(course.weekly_sessions) || 0), 0)
+      .reduce((sum, course) => sum + teachingHours(course), 0)
   })
 
   const capacity = computed(() =>
@@ -173,7 +174,13 @@ export function useConstraintsManagementPage() {
 
   function setField(field, value) {
     if (!draft.value || !can.update.value) return
-    const numeric = ['step_minutes', 'gap_minutes', 'max_daily_lectures', 'capacity_threshold']
+    const numeric = [
+      'step_minutes',
+      'gap_minutes',
+      'max_daily_lectures',
+      'capacity_threshold',
+      'quality_minimum',
+    ]
     if (numeric.includes(field)) {
       const parsed = Number.parseInt(value, 10)
       draft.value[field] = Number.isNaN(parsed) ? '' : parsed

@@ -7,23 +7,10 @@
  * that lecture until the end of term — so they are offered instead.
  */
 
+import { heldOn } from '@/features/coordinator-schedule/lib/weekPattern'
+import { fromYmd, toYmd } from '@/lib/clock'
+
 const WEEKDAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat']
-
-/** A local calendar date as YYYY-MM-DD, never shifted by the time zone. */
-export function toYmd(date) {
-  const y = date.getFullYear()
-  const m = String(date.getMonth() + 1).padStart(2, '0')
-  const d = String(date.getDate()).padStart(2, '0')
-  return `${y}-${m}-${d}`
-}
-
-/** YYYY-MM-DD as a local date at midnight, or null. */
-export function fromYmd(value) {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(`${value || ''}`)
-  if (!match) return null
-  const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]))
-  return Number.isNaN(date.getTime()) ? null : date
-}
 
 /** Which day of the week a date falls on, as the timetable names days. */
 export function weekdayOf(value) {
@@ -37,23 +24,61 @@ export function firstRequestDate(now = new Date()) {
   return toYmd(tomorrow)
 }
 
+/** The first and last day lectures meet: the teaching weeks, or the whole term without them. */
+export function teachingSpan(semester) {
+  return {
+    start: semester?.classes_start_date || semester?.start_date || '',
+    end: semester?.classes_end_date || semester?.end_date || '',
+  }
+}
+
+/** The holiday on this day that stops classes, if any (the term's holidays travel with it). */
+export function holidayOn(value, semester) {
+  const day = value instanceof Date ? toYmd(value) : `${value || ''}`
+  if (!day) return null
+  return (
+    (semester?.holidays ?? []).find(
+      (holiday) =>
+        holiday.affects_classes !== false && holiday.starts_on <= day && holiday.ends_on >= day,
+    ) ?? null
+  )
+}
+
+/** The exam period that pauses teaching on this day, if any (the term's periods travel with it). */
+export function examPauseOn(value, semester) {
+  const day = value instanceof Date ? toYmd(value) : `${value || ''}`
+  if (!day) return null
+  return (
+    (semester?.exam_periods ?? []).find(
+      (period) => period.suspends_classes && period.starts_on <= day && period.ends_on >= day,
+    ) ?? null
+  )
+}
+
 /**
  * Every coming date a lecture on this weekday meets, from tomorrow to the end
- * of term.
+ * of the teaching weeks, leaving out the days classes are off and the days an
+ * exam period pauses them — and, for a lecture held every other week, the
+ * weeks it is not held (Phase 6, step 6).
  *
  * @param {string} day            'sun' … 'sat'
- * @param {{ start_date?: string, end_date?: string }|null} semester
- * @param {{ now?: Date, limit?: number }} [options]
+ * @param {{ start_date?: string, end_date?: string, classes_start_date?: string, classes_end_date?: string, holidays?: object[] }|null} semester
+ * @param {{ now?: Date, limit?: number, weeks?: string }} [options]
  * @returns {string[]} YYYY-MM-DD
  */
-export function comingSittings(day, semester, { now = new Date(), limit = 20 } = {}) {
+export function comingSittings(
+  day,
+  semester,
+  { now = new Date(), limit = 20, weeks = 'every' } = {},
+) {
   const target = WEEKDAYS.indexOf(day)
   if (target < 0) return []
 
+  const span = teachingSpan(semester)
   let cursor = fromYmd(firstRequestDate(now))
-  const termStart = fromYmd(semester?.start_date)
+  const termStart = fromYmd(span.start)
   if (termStart && termStart > cursor) cursor = termStart
-  const termEnd = fromYmd(semester?.end_date)
+  const termEnd = fromYmd(span.end)
 
   // Forward to the first date on the lecture's weekday.
   cursor = new Date(
@@ -67,32 +92,15 @@ export function comingSittings(day, semester, { now = new Date(), limit = 20 } =
   const hardStop =
     termEnd ?? new Date(cursor.getFullYear(), cursor.getMonth(), cursor.getDate() + 7 * 8)
   while (cursor <= hardStop && out.length < limit) {
-    out.push(toYmd(cursor))
+    // No lecture meets on a day classes are off, so there is nothing to ask off.
+    if (
+      !holidayOn(cursor, semester) &&
+      !examPauseOn(cursor, semester) &&
+      heldOn(weeks, semester, cursor)
+    ) {
+      out.push(toYmd(cursor))
+    }
     cursor = new Date(cursor.getFullYear(), cursor.getMonth(), cursor.getDate() + 7)
   }
   return out
-}
-
-/** "الأحد 28 أيلول" — a date as a reader says it, in the page's language. */
-export function sayDate(value, locale, { weekday = true } = {}) {
-  const date = value instanceof Date ? value : fromYmd(value)
-  if (!date) return ''
-  const tag = locale === 'ar' ? 'ar-SY-u-nu-latn' : 'en-GB'
-  return new Intl.DateTimeFormat(tag, {
-    ...(weekday ? { weekday: 'long' } : {}),
-    day: 'numeric',
-    month: 'long',
-  }).format(date)
-}
-
-/** Minutes since midnight for "HH:MM", or NaN. */
-export function clockMinutes(value) {
-  const match = /^(\d{1,2}):(\d{2})/.exec(`${value || ''}`)
-  return match ? Number(match[1]) * 60 + Number(match[2]) : NaN
-}
-
-/** "HH:MM" for minutes since midnight. */
-export function clockOf(minutes) {
-  const safe = Math.max(0, Math.round(minutes))
-  return `${String(Math.floor(safe / 60)).padStart(2, '0')}:${String(safe % 60).padStart(2, '0')}`
 }

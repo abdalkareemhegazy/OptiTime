@@ -1,14 +1,13 @@
+import { isLabRoom, isUsableRoom } from '@/features/rooms/lib/roomDirectory'
+import { weeksOverlap } from '@/features/coordinator-schedule/lib/weekPattern'
+import { toMinutes, toTime } from '@/lib/clock'
+
 /**
- * Repairing a week of lectures, and reading seat shortfalls.
- *
- * Two different things used to be called "conflicts": lectures that clash on
- * the board, and courses whose sections cannot seat every student who could
- * take them. Only the first is about the timetable; the second is a fact about
- * the courses that holds whether or not a single lecture has been placed, so
- * the two are worked out separately here.
+ * Repairing a week of lectures.
  *
  * The repair never deletes a lecture: every fix is a move to another slot,
- * another room, or both, which keeps it undoable on the board.
+ * another room, or both, which keeps it undoable on the board. A locked
+ * lecture is never moved (Phase 6, step 6): the others move around it.
  */
 
 /** Problems no move can fix, because the lecture itself no longer adds up. */
@@ -25,32 +24,18 @@ const NO_SLOT = 'no-free-slot'
 
 const text = (value) => `${value ?? ''}`.trim()
 
-function toMinutes(time) {
-  const match = /^(\d{1,2}):(\d{2})/.exec(text(time))
-  return match ? Number(match[1]) * 60 + Number(match[2]) : NaN
-}
-
-function toTime(minutes) {
-  const safe = Math.max(0, Math.round(Number(minutes) || 0))
-  return `${String(Math.floor(safe / 60)).padStart(2, '0')}:${String(safe % 60).padStart(2, '0')}`
-}
-
 const overlaps = (aFrom, aTo, bFrom, bTo) => aFrom < bTo && bFrom < aTo
 
-function isAvailable(room) {
-  return Boolean(room) && (room.status || 'available') === 'available'
-}
-
-function isSet(value) {
-  return value !== null && value !== undefined && `${value}` !== ''
-}
+/** In service on its own account, and in a building that is open. */
+// In service, in an open building, and on the weekly timetable.
+const isAvailable = isUsableRoom
 
 /**
  * Why this lecture cannot be placed anywhere, or '' when only its position is
  * wrong. A dead lecture needs a person: a course withdrawn from the semester, a
  * section that no longer exists, a teacher taken off it or switched off.
  */
-export function deadReason(session, { sectionById, instructorById, activeCourseIds }) {
+function deadReason(session, { sectionById, instructorById, activeCourseIds }) {
   const courseId = text(session?.course_id)
   const sectionId = text(session?.section_id)
   const instructorId = text(session?.instructor_id)
@@ -72,12 +57,12 @@ export function roomsForSection(section, rooms) {
   const wantsLab = section?.section_type === 'lab'
   const seats = Number(section?.capacity) || 0
   return (rooms ?? [])
-    .filter((room) => isAvailable(room) && (wantsLab ? room.type === 'lab' : true))
+    .filter((room) => isAvailable(room) && (wantsLab ? isLabRoom(room) : true))
     .map((room) => ({
       room,
       fits: (Number(room.capacity) || 0) >= seats,
       // Labs are scarce, so a classroom lecture takes one only as a last resort.
-      scarce: wantsLab ? 0 : room.type === 'lab' ? 1 : 0,
+      scarce: wantsLab ? 0 : isLabRoom(room) ? 1 : 0,
       capacity: Number(room.capacity) || 0,
     }))
     .sort(
@@ -94,45 +79,49 @@ export function roomsForSection(section, rooms) {
  * What is busy, and when.
  *
  * A lecture is a stretch of time rather than a cell of a grid: one may run
- * from 08:00 to 10:00 and the next begin at 10:00. So a room, a teacher or a
- * student is booked over an interval, and two bookings clash when they
- * overlap at all — not only when they begin together.
+ * from 08:00 to 10:00 and the next begin at 10:00. So a room or a teacher is
+ * booked over an interval, and two bookings clash when they overlap at all — not only when they begin together — in a week both are
+ * held (an odd-week lab and an even-week lab share an hour: Phase 6, step 6).
  */
 function makeBoard() {
-  return { rooms: new Map(), teachers: new Map(), students: new Map() }
+  return { rooms: new Map(), teachers: new Map() }
 }
 
-function busy(ledger, key, from, to) {
+function busy(ledger, key, from, to, weeks) {
   const booked = ledger.get(key)
-  return Boolean(booked) && booked.some(([start, end]) => overlaps(from, to, start, end))
+  return (
+    Boolean(booked) &&
+    booked.some(([start, end, held]) => overlaps(from, to, start, end) && weeksOverlap(weeks, held))
+  )
 }
 
-function book(ledger, key, from, to) {
+function book(ledger, key, from, to, weeks) {
   const booked = ledger.get(key)
-  if (booked) booked.push([from, to])
-  else ledger.set(key, [[from, to]])
+  if (booked) booked.push([from, to, weeks])
+  else ledger.set(key, [[from, to, weeks]])
 }
 
-/** Whether the teacher, and everyone enrolled, is free for this stretch. */
-function peopleFree(board, day, from, to, session, students) {
-  if (busy(board.teachers, `${day}|${text(session.instructor_id)}`, from, to)) return false
-  return !students.some((studentId) => busy(board.students, `${day}|${studentId}`, from, to))
+function teacherFree(board, day, from, to, session) {
+  const key = `${day}|${text(session.instructor_id)}`
+  return !busy(board.teachers, key, from, to, session.week_pattern)
 }
 
-function isFree(board, placement, session, students) {
+function isFree(board, placement, session) {
   const from = toMinutes(placement.start)
   const to = toMinutes(placement.end)
   if (!Number.isFinite(from) || !Number.isFinite(to) || to <= from) return false
-  if (busy(board.rooms, `${placement.day}|${placement.room_id}`, from, to)) return false
-  return peopleFree(board, placement.day, from, to, session, students)
+  if (busy(board.rooms, `${placement.day}|${placement.room_id}`, from, to, session.week_pattern)) {
+    return false
+  }
+  return teacherFree(board, placement.day, from, to, session)
 }
 
-function take(board, placement, session, students) {
+function take(board, placement, session) {
   const from = toMinutes(placement.start)
   const to = toMinutes(placement.end)
-  book(board.rooms, `${placement.day}|${placement.room_id}`, from, to)
-  book(board.teachers, `${placement.day}|${text(session.instructor_id)}`, from, to)
-  for (const studentId of students) book(board.students, `${placement.day}|${studentId}`, from, to)
+  const weeks = session.week_pattern
+  book(board.rooms, `${placement.day}|${placement.room_id}`, from, to, weeks)
+  book(board.teachers, `${placement.day}|${text(session.instructor_id)}`, from, to, weeks)
 }
 
 /**
@@ -153,7 +142,6 @@ export function planRepair({
   sectionById = new Map(),
   instructorById = new Map(),
   activeCourseIds = null,
-  studentsBySection = new Map(),
 }) {
   const openSlots = slots.filter((slot) => !slot.blocked)
   const daySet = new Set(days)
@@ -189,11 +177,6 @@ export function planRepair({
   const unresolved = []
   const pending = []
 
-  const studentsOf = (session) => {
-    const list = studentsBySection.get(text(session.section_id))
-    return Array.isArray(list) ? list : []
-  }
-
   // A lecture that cannot be placed at all is named rather than moved.
   const placeable = []
   for (const session of [...sessions].sort((a, b) => text(a.id).localeCompare(text(b.id)))) {
@@ -202,9 +185,23 @@ export function planRepair({
     else placeable.push(session)
   }
 
+  // A locked lecture stays where it is, whatever: the others are placed around it.
+  for (const session of placeable.filter((item) => item.is_locked)) {
+    take(
+      board,
+      {
+        day: text(session.day),
+        start: text(session.start),
+        end: text(session.end),
+        room_id: text(session.room_id),
+      },
+      session,
+    )
+  }
+
   // Whatever is already valid and free stays put, so a repair moves as little
   // as it can: the coordinator's own placements survive.
-  for (const session of placeable) {
+  for (const session of placeable.filter((item) => !item.is_locked)) {
     const section = sectionById.get(text(session.section_id))
     const room = roomById.get(text(session.room_id))
     const placement = {
@@ -215,7 +212,7 @@ export function planRepair({
     }
     const slot = slotByStart.get(placement.start)
     const roomUsable =
-      isAvailable(room) && (section?.section_type === 'lab' ? room.type === 'lab' : true)
+      isAvailable(room) && (section?.section_type === 'lab' ? isLabRoom(room) : true)
     // It only has to begin on one of the grid's start times and end before the
     // day does, clear of the breaks; its length is its own.
     const valid =
@@ -224,8 +221,8 @@ export function planRepair({
       roomUsable &&
       fits(toMinutes(placement.start), minutesOf(session))
 
-    if (valid && isFree(board, placement, session, studentsOf(session))) {
-      take(board, placement, session, studentsOf(session))
+    if (valid && isFree(board, placement, session)) {
+      take(board, placement, session)
       continue
     }
     pending.push(session)
@@ -233,7 +230,6 @@ export function planRepair({
 
   for (const session of pending) {
     const section = sectionById.get(text(session.section_id))
-    const students = studentsOf(session)
     const choices = roomsForSection(section, rooms)
     if (!choices.length) {
       unresolved.push({ id: session.id, code: NO_ROOM })
@@ -257,10 +253,10 @@ export function planRepair({
       // The lecture keeps its length, so the whole of it has to fit here.
       if (!fits(from, minutes)) continue
       const to = from + minutes
-      if (!peopleFree(board, cell.day, from, to, session, students)) continue
+      if (!teacherFree(board, cell.day, from, to, session)) continue
 
       for (const room of choices) {
-        if (busy(board.rooms, `${cell.day}|${room.id}`, from, to)) continue
+        if (busy(board.rooms, `${cell.day}|${room.id}`, from, to, session.week_pattern)) continue
         placed = { day: cell.day, start: cell.slot.start, end: toTime(to), room_id: room.id }
         break
       }
@@ -272,7 +268,7 @@ export function planRepair({
       continue
     }
 
-    take(board, placed, session, students)
+    take(board, placed, session)
     moves.push({
       id: session.id,
       from: {
@@ -286,35 +282,4 @@ export function planRepair({
   }
 
   return { moves, unresolved }
-}
-
-/**
- * Courses whose sections cannot seat everyone who could take them.
- *
- * This is not a timetable conflict: students beyond the seats are simply never
- * assigned to a lecture. A course open to every year of its department counts
- * the whole department, which is usually why the number looks alarming.
- */
-export function summarizeSeatShortfalls(plans, courseById) {
-  const rows = []
-  for (const plan of plans ?? []) {
-    if (!plan || Number(plan.overflow_count) <= 0) continue
-    const course = courseById.get(plan.course_id)
-    const seats = (plan.sections ?? []).reduce(
-      (sum, section) => sum + (Number(section.capacity) || 0),
-      0,
-    )
-    rows.push({
-      courseId: plan.course_id,
-      code: text(course?.code),
-      seats,
-      sections: (plan.sections ?? []).length,
-      eligible: Number(plan.total_eligible) || 0,
-      shortfall: Number(plan.overflow_count) || 0,
-      // With no year range, every student of the department counts as eligible.
-      openToEveryYear:
-        !isSet(course?.min_student_year_level) && !isSet(course?.max_student_year_level),
-    })
-  }
-  return rows.sort((a, b) => b.shortfall - a.shortfall || a.code.localeCompare(b.code))
 }

@@ -1,4 +1,4 @@
-export const HARD_CONSTRAINT_KEYS = Object.freeze([
+const HARD_CONSTRAINT_KEYS = Object.freeze([
   'no_instructor_overlap',
   'no_room_overlap',
   'room_capacity',
@@ -6,7 +6,7 @@ export const HARD_CONSTRAINT_KEYS = Object.freeze([
   'working_hours',
 ])
 
-export const SOFT_CONSTRAINT_KEYS = Object.freeze([
+const SOFT_CONSTRAINT_KEYS = Object.freeze([
   'instructor_pref',
   'load_balance',
   'avoid_back_to_back',
@@ -51,8 +51,4 @@ export function createDefaultConstraintsSettings() {
       { key: 'coordinator_load', min: 4, max: 16 },
     ],
   }
-}
-
-export function cloneConstraintsSettings(settings) {
-  return JSON.parse(JSON.stringify(settings))
 }

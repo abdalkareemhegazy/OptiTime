@@ -1,25 +1,34 @@
 import { storeToRefs } from 'pinia'
 import { computed, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import { useCoordinatorScheduleStore } from '@/features/coordinator-schedule/model/stores/coordinatorSchedule.store'
-import { useCoursesStore } from '@/features/courses/model/stores/courses.store'
 import { useInstructorsStore } from '@/features/instructors/model/stores/instructors.store'
 import { useOrganizationStore } from '@/features/organization/model/stores/organization.store'
 import { useRoomsStore } from '@/features/rooms/model/stores/rooms.store'
 import { useAuthStore } from '@/store/auth.store'
-import { useLoadingStore } from '@/store/loading.store'
+import { useGenerationStore } from '@/store/generation.store'
 
 export function useCoordinatorWeeklySchedulePage() {
   const scheduleStore = useCoordinatorScheduleStore()
-  const coursesStore = useCoursesStore()
   const instructorsStore = useInstructorsStore()
   const organizationStore = useOrganizationStore()
   const roomsStore = useRoomsStore()
-  const loadingStore = useLoadingStore()
+  const generationStore = useGenerationStore()
   const authStore = useAuthStore()
+  const route = useRoute()
   // A job started earlier (another page, a reload) resumes once data is loaded.
-  scheduleStore.ensureInitialized().then(() => scheduleStore.resumeGeneration())
+  // A version asked for (from the versions page, a notice) is the one opened,
+  // and a term asked for is the one the board builds (Phase 6, step 6).
+  scheduleStore
+    .ensureInitialized({
+      versionId: String(route.query.version ?? ''),
+      termId: String(route.query.term ?? ''),
+    })
+    .then(() => scheduleStore.resumeGeneration())
 
-  const selectedAlgorithm = ref('genetic')
+  // Build, mend, polish: it answers with a week whatever the data (the others
+  // remain, for comparing).
+  const selectedAlgorithm = ref('hybrid')
   /** The review lives in the store, so a result is still waiting after leaving the page. */
   const previewOpen = computed(
     () => scheduleStore.reviewPending && Boolean(scheduleStore.generatedDraft),
@@ -28,10 +37,10 @@ export function useCoordinatorWeeklySchedulePage() {
   const {
     loading,
     saving,
-    publishing,
     generating,
     initialized,
     editableDraft,
+    editableAnalysis,
     generatedDraft,
     activeSemester,
     enabledStudyDayValues,
@@ -45,12 +54,29 @@ export function useCoordinatorWeeklySchedulePage() {
     lastGenerationStats,
     lastGenerationFailure,
     activeJob,
-    seatShortfalls,
+    stoppingGeneration,
     referenceGaps,
     strandedSessions,
     scopeFacultyId,
     scopeDepartmentId,
-    lastPublishProblem,
+    lastSaveError,
+    lastSaveFailure,
+    version,
+    termVersions,
+    versionsCan,
+    versionEditable,
+    boardTerms,
+    catalogCourses,
+    activeCourseIds,
+    boardAvailability,
+    requirementsState,
+    unplaced,
+    serverCheck,
+    generationMode,
+    relaxRule,
+    preRunCheck,
+    runHistory,
+    relaxedProposals,
   } = storeToRefs(scheduleStore)
 
   /**
@@ -78,19 +104,23 @@ export function useCoordinatorWeeklySchedulePage() {
   const allDepartments = computed(() => organizationStore.departments ?? [])
 
   /** Live job state (status, progress) while the generator runs. */
-  const generation = computed(() => loadingStore.generationState)
+  const generation = computed(() => generationStore.run)
 
   const canUpdate = computed(() => authStore.hasPermission('schedules.update'))
   const canSeeFaculties = computed(() => authStore.hasPermission('faculties.view'))
-  const canSeeCourses = computed(() => authStore.hasPermission('courses.view'))
   const canGenerate = computed(() => authStore.hasPermission('schedule.generate'))
-  const canPublish = computed(() => authStore.hasPermission('schedules.publish'))
+  /** Sends a version for approval (Phase 6, step 5): whoever prepares the timetable. */
+  const canSubmit = computed(() => authStore.hasPermission('schedules.submit'))
+  const canCreateVersion = computed(
+    () => Boolean(versionsCan.value.create) && authStore.hasPermission('schedules.create'),
+  )
 
   /* ---- Lookups the board sessions do not carry themselves ------------------ */
 
+  // The board term's own sections (Phase 6, step 6), not only the running term's.
   const sectionIndex = computed(() => {
     const index = new Map()
-    for (const course of coursesStore.courses) {
+    for (const course of catalogCourses.value) {
       for (const section of course.sections ?? []) index.set(section.id, section)
     }
     return index
@@ -98,9 +128,9 @@ export function useCoordinatorWeeklySchedulePage() {
 
   const roomIndex = computed(() => new Map(roomsStore.rooms.map((room) => [room.id, room])))
 
-  /** What a hand-placed lecture can be built out of. */
+  /** What a hand-placed lecture can be built out of: the board term's offered courses. */
   const offeredCourses = computed(() =>
-    coursesStore.courses.filter((course) => coursesStore.isCourseActiveThisSemester(course.id)),
+    catalogCourses.value.filter((course) => activeCourseIds.value.has(course.id)),
   )
   const allRooms = computed(() => roomsStore.rooms)
   const allInstructors = computed(() => instructorsStore.instructors)
@@ -119,13 +149,18 @@ export function useCoordinatorWeeklySchedulePage() {
    * Runs the generator. The preview opens whenever a schedule came back, even
    * if it has conflicts, so they can be seen rather than hidden behind an error.
    */
-  async function generate() {
-    const valid = await scheduleStore.generateSchedule(selectedAlgorithm.value)
+  /**
+   * @param {{ conflictIds?: Set<string>, relax?: string }} [options] the lectures caught
+   *   in a clash, for a run that builds only those again (Phase 6, step 7)
+   */
+  async function generate(options = {}) {
+    const valid = await scheduleStore.generateSchedule(selectedAlgorithm.value, options)
     return { valid, produced: Boolean(scheduleStore.generatedDraft) }
   }
 
-  async function confirmGenerated() {
-    return scheduleStore.confirmAndSaveGeneratedSchedule()
+  /** Stops the run under way; nothing it built is kept. */
+  async function stopGeneration() {
+    return scheduleStore.cancelGeneration()
   }
 
   function cancelPreview() {
@@ -135,7 +170,6 @@ export function useCoordinatorWeeklySchedulePage() {
   return {
     loading,
     saving,
-    publishing,
     generating,
     initialized,
     selectedAlgorithm,
@@ -151,6 +185,7 @@ export function useCoordinatorWeeklySchedulePage() {
     inScope: scheduleStore.inScope,
     previewOpen,
     editableDraft,
+    editableAnalysis,
     generatedDraft,
     activeSemester,
     enabledStudyDayValues,
@@ -164,13 +199,42 @@ export function useCoordinatorWeeklySchedulePage() {
     lastGenerationStats,
     lastGenerationFailure,
     activeJob,
+    stoppingGeneration,
     strandedSessions,
     generation,
-    seatShortfalls,
     canUpdate,
-    canSeeCourses,
     canGenerate,
-    canPublish,
+    canSubmit,
+    canCreateVersion,
+    lastSaveError,
+    lastSaveFailure,
+    version,
+    termVersions,
+    versionEditable,
+    boardTerms,
+    switchTerm: scheduleStore.switchTerm,
+    boardAvailability,
+    requirementsState,
+    loadRequirements: scheduleStore.loadRequirements,
+    unplaced,
+    serverCheck,
+    generationMode,
+    relaxRule,
+    preRunCheck,
+    runHistory,
+    relaxedProposals,
+    checkBeforeRun: scheduleStore.checkBeforeRun,
+    loadRunHistory: scheduleStore.loadRunHistory,
+    openRun: scheduleStore.openRun,
+    restoreSession: scheduleStore.restoreSession,
+    setSessionWeeks: scheduleStore.setSessionWeeks,
+    setSessionLock: scheduleStore.setSessionLock,
+    resizeSession: scheduleStore.resizeSession,
+    switchVersion: scheduleStore.switchVersion,
+    startVersion: scheduleStore.startVersion,
+    reloadVersion: scheduleStore.reloadVersion,
+    refreshVersion: scheduleStore.refreshVersion,
+    refreshVersions: scheduleStore.refreshVersions,
     offeredCourses,
     allRooms,
     allInstructors,
@@ -182,13 +246,14 @@ export function useCoordinatorWeeklySchedulePage() {
     analyzeDraft: scheduleStore.analyzeDraft,
     moveSession: scheduleStore.moveSession,
     moveGeneratedSession: scheduleStore.moveGeneratedSession,
-    lastPublishProblem,
+    ignoreConflict: scheduleStore.ignoreConflict,
+    restoreConflict: scheduleStore.restoreConflict,
+    suggestFixes: scheduleStore.suggestFixes,
     planDraftRepair: scheduleStore.planDraftRepair,
     saveChanges: scheduleStore.saveEditableDraft,
-    publishDraft: scheduleStore.publishEditableDraft,
-    getLectureStudents: scheduleStore.getLectureStudents,
     generate,
-    confirmGenerated,
+    stopGeneration,
+    acceptGenerated: scheduleStore.acceptGenerated,
     cancelPreview,
   }
 }

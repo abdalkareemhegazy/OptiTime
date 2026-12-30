@@ -4,6 +4,10 @@
  * to reason about and test.
  */
 
+import { normalizeWeeks, weeksOverlap } from '@/features/coordinator-schedule/lib/weekPattern'
+import { dateFormat } from '@/lib/formats'
+import { toMinutes } from '@/lib/clock'
+
 /* ---- Course colours ----------------------------------------------------------- */
 
 // A curated wheel rather than random hues, so every course reads well on white.
@@ -23,27 +27,17 @@ export function courseHue(key) {
 
 const DAY_VALUES = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat']
 
-function intlLocale(locale) {
-  return locale === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB'
-}
-
 /** Localized weekday name for a board day value such as "sun". */
 export function dayName(value, locale, style = 'long') {
   const index = DAY_VALUES.indexOf(`${value || ''}`.slice(0, 3).toLowerCase())
   if (index < 0) return `${value || ''}`
   // 7 January 2024 was a Sunday, so adding the index lands on the right weekday.
-  return new Intl.DateTimeFormat(intlLocale(locale), { weekday: style, timeZone: 'UTC' }).format(
-    new Date(Date.UTC(2024, 0, 7 + index)),
-  )
+  const format = dateFormat(locale, { weekday: style, timeZone: 'UTC' })
+  return format.format(new Date(Date.UTC(2024, 0, 7 + index)))
 }
 
 export function todayValue(date = new Date()) {
   return DAY_VALUES[date.getDay()]
-}
-
-export function toMinutes(time) {
-  const match = /^(\d{1,2}):(\d{2})/.exec(`${time || ''}`)
-  return match ? Number(match[1]) * 60 + Number(match[2]) : NaN
 }
 
 /**
@@ -60,12 +54,6 @@ export function dayIsOpen(windowsByDay, day, startMinutes, endMinutes) {
   if (!windows.length) return true
 
   return windows.some((window) => startMinutes >= window.start && endMinutes <= window.end)
-}
-
-/** Minutes from midnight back to "HH:MM". */
-export function toTime(minutes) {
-  const safe = Math.max(0, Math.round(Number(minutes) || 0))
-  return `${String(Math.floor(safe / 60)).padStart(2, '0')}:${String(safe % 60).padStart(2, '0')}`
 }
 
 /** A lecture's length in words: "1 h 30 min", in the reader's language. */
@@ -104,29 +92,35 @@ export function sessionMinutes(session) {
 }
 
 /** Whether two sessions run at the same time on the same day. */
-export function sessionsOverlap(a, b) {
+function sessionsOverlap(a, b) {
   if (!a || !b || a.day !== b.day) return false
   const left = sessionSpan(a)
   const right = sessionSpan(b)
   return left.start < right.end && right.start < left.end
 }
 
-/** Sessions grouped by day, in start order: the shape a timetable is read in. */
-export function groupByDay(sessions) {
-  const byDay = new Map()
-  for (const session of sessions ?? []) {
-    const list = byDay.get(session.day) ?? []
-    list.push(session)
-    byDay.set(session.day, list)
-  }
-  for (const list of byDay.values()) {
-    list.sort(
-      (a, b) =>
-        sessionSpan(a).start - sessionSpan(b).start ||
-        `${a.course_code}`.localeCompare(`${b.course_code}`),
-    )
-  }
-  return byDay
+/**
+ * Whether two sessions ever meet: at the same time, in a week both are held
+ * (Phase 6, step 6). An odd-week lab and an even-week lab at one hour never do.
+ */
+export function sessionsMeet(a, b) {
+  return sessionsOverlap(a, b) && weeksOverlap(a?.week_pattern, b?.week_pattern)
+}
+
+/**
+ * Whether a teacher, a room or anything else is busy for a stretch: one of
+ * its busy windows on that day overlaps it, in a week both are held.
+ *
+ * @param {Array<{day: string, start: string, end: string, weeks?: string}>} windows
+ */
+export function windowsHold(windows, day, startMinutes, endMinutes, weeks = 'every') {
+  return (windows ?? []).some(
+    (window) =>
+      window.day === day &&
+      toMinutes(window.start) < endMinutes &&
+      startMinutes < toMinutes(window.end) &&
+      weeksOverlap(window.weeks, weeks),
+  )
 }
 
 /**
@@ -137,53 +131,45 @@ export function groupByDay(sessions) {
  */
 export function laneLayout(sessionsOfOneDay) {
   const placed = new Map()
-  const sorted = [...(sessionsOfOneDay ?? [])].sort(
-    (a, b) => sessionSpan(a).start - sessionSpan(b).start || sessionMinutes(b) - sessionMinutes(a),
-  )
+  const sorted = (sessionsOfOneDay ?? [])
+    .map((session) => ({ session, ...sessionSpan(session) }))
+    .sort((a, b) => a.start - b.start || b.end - a.end)
 
-  let cluster = []
-  let clusterEnd = -1
-  let clusterIndex = 0
-  let clusterStart = Infinity
+  // A run of lectures that touch each other is laid out together, so their
+  // widths line up; a gap starts a fresh run.
+  let run = []
+  let runIndex = 0
+  let runEnd = -1
+  /** When each lane of the run is free again: its last lecture is the one that ends last. */
+  let freeAt = []
 
-  const closeCluster = () => {
-    if (cluster.length) {
-      const lanes = cluster.reduce((max, entry) => Math.max(max, entry.lane + 1), 0)
-      for (const entry of cluster) {
-        placed.set(entry.session.id, {
-          lane: entry.lane,
-          lanes,
-          // Which run of touching lectures this belongs to, so a board that
-          // cannot draw them all side by side knows which ones to fold away
-          // together.
-          cluster: clusterIndex,
-          clusterStart,
-          clusterEnd,
-        })
-      }
-      clusterIndex += 1
+  const closeRun = () => {
+    for (const { session, lane } of run) {
+      placed.set(session.id, {
+        lane,
+        lanes: freeAt.length,
+        // Which run this belongs to, so a board that cannot draw them all side
+        // by side knows which ones to fold away together.
+        cluster: runIndex,
+        clusterStart: run[0].start,
+        clusterEnd: runEnd,
+      })
     }
-    cluster = []
-    clusterEnd = -1
-    clusterStart = Infinity
+    if (run.length) runIndex += 1
+    run = []
+    runEnd = -1
+    freeAt = []
   }
 
-  for (const session of sorted) {
-    const { start, end } = sessionSpan(session)
-    // A run of lectures that touch each other is laid out together, so their
-    // widths line up; a gap starts a fresh run.
-    if (cluster.length && start >= clusterEnd) closeCluster()
-
-    const taken = new Set(
-      cluster.filter((entry) => sessionsOverlap(entry.session, session)).map((entry) => entry.lane),
-    )
-    let lane = 0
-    while (taken.has(lane)) lane += 1
-    cluster.push({ session, lane })
-    clusterStart = Math.min(clusterStart, start)
-    clusterEnd = Math.max(clusterEnd, end)
+  for (const { session, start, end } of sorted) {
+    if (run.length && start >= runEnd) closeRun()
+    const free = freeAt.findIndex((minutes) => minutes <= start)
+    const lane = free < 0 ? freeAt.length : free
+    freeAt[lane] = end
+    run.push({ session, start, lane })
+    runEnd = Math.max(runEnd, end)
   }
-  closeCluster()
+  closeRun()
 
   return placed
 }
@@ -198,7 +184,7 @@ export function clashesFor(session, sessions) {
   const all = sessions instanceof Map ? [...sessions.values()].flat() : (sessions ?? [])
   const clashes = []
   for (const other of all) {
-    if (other.id === session.id || !sessionsOverlap(session, other)) continue
+    if (other.id === session.id || !sessionsMeet(session, other)) continue
     if (session.room_id && other.room_id === session.room_id) clashes.push({ type: 'room', other })
     if (session.instructor_id && other.instructor_id === session.instructor_id) {
       clashes.push({ type: 'instructor', other })
@@ -210,16 +196,26 @@ export function clashesFor(session, sessions) {
 /**
  * While a session is dragged, predicts what dropping it in each cell would do:
  * "blocked" (break or not a study slot), "clash" (room or instructor already
- * taken there) or "ok". The session's own cell is "self".
+ * taken there, on the board or by another faculty's timetable in force),
+ * "closed" (a time its teacher closed for the term) or "ok". The session's own
+ * cell is "self". Lectures held in alternate weeks do not meet (Phase 6, step 6).
+ *
+ * @param {{ closed?: Map<string, object[]>, teachersElsewhere?: Map<string, object[]>, roomsElsewhere?: Map<string, object[]> }} [around]
+ *   the teachers' closed hours and what other faculties' timetables hold, by id
  */
-export function predictDrops(session, sessions, days, slots, windowsByDay = {}) {
+export function predictDrops(session, sessions, days, slots, windowsByDay = {}, around = {}) {
   const hints = new Map()
   if (!session) return hints
   const all = sessions instanceof Map ? [...sessions.values()].flat() : (sessions ?? [])
   const minutes = sessionMinutes(session) || 0
   const lastEnd = slots.length ? toMinutes(slots[slots.length - 1].end) : NaN
+  const breaks = slots
+    .filter((slot) => slot.blocked)
+    .map((slot) => ({ start: toMinutes(slot.start), end: toMinutes(slot.end) }))
+  const rivals = rivalsByDay(session, all)
 
   for (const day of days) {
+    const sameDay = rivals.get(day.value) ?? []
     for (const slot of slots) {
       const key = cellKey(day.value, slot.start)
       const start = toMinutes(slot.start)
@@ -232,62 +228,59 @@ export function predictDrops(session, sessions, days, slots, windowsByDay = {}) 
       // the whole of it fits here: past the end of the day, or across a break,
       // it does not.
       const runsPastDay = Number.isFinite(lastEnd) && end > lastEnd
-      const hitsBreak = slots.some(
-        (other) => other.blocked && toMinutes(other.start) < end && start < toMinutes(other.end),
-      )
+      const hitsBreak = breaks.some((other) => other.start < end && start < other.end)
       const dayShut = !dayIsOpen(windowsByDay, day.value, start, end)
       if (runsPastDay || hitsBreak || dayShut) {
         hints.set(key, 'blocked')
         continue
       }
-      const moved = { ...session, day: day.value, start: slot.start, end: toTime(end) }
-      const taken = all.some(
-        (other) =>
-          other.id !== session.id &&
-          sessionsOverlap(moved, other) &&
-          ((session.room_id && other.room_id === session.room_id) ||
-            (session.instructor_id && other.instructor_id === session.instructor_id)),
+      // A zero-length lecture meets only what runs across its moment.
+      const until = end > start ? end : start
+      const weeks = session.week_pattern
+      const taken =
+        sameDay.some(
+          (other) => other.start < until && start < other.end && weeksOverlap(other.weeks, weeks),
+        ) ||
+        windowsHold(around.roomsElsewhere?.get(session.room_id), day.value, start, end, weeks) ||
+        windowsHold(
+          around.teachersElsewhere?.get(session.instructor_id),
+          day.value,
+          start,
+          end,
+          weeks,
+        )
+      const closed = windowsHold(
+        around.closed?.get(session.instructor_id),
+        day.value,
+        start,
+        end,
+        weeks,
       )
-      hints.set(key, taken ? 'clash' : 'ok')
+      hints.set(key, taken ? 'clash' : closed ? 'closed' : 'ok')
     }
   }
   return hints
 }
 
-/* ---- Issues --------------------------------------------------------------------- */
-
-const ISSUE_META = {
-  'room-overlap': 'bi bi-door-closed',
-  'instructor-overlap': 'bi bi-person-exclamation',
-  'student-overlap': 'bi bi-people',
-  capacity: 'bi bi-box-arrow-in-down',
-  'invalid-slot': 'bi bi-grid-3x3-gap',
-  'invalid-day': 'bi bi-calendar-x',
-  'invalid-time-range': 'bi bi-clock-history',
-  'missing-relations': 'bi bi-link-45deg',
-  'room-unavailable': 'bi bi-slash-circle',
-  'instructor-unavailable': 'bi bi-person-slash',
-  'course-inactive': 'bi bi-journal-x',
-  'section-missing': 'bi bi-question-circle',
-  'section-instructor-mismatch': 'bi bi-person-x',
-  'room-type-mismatch': 'bi bi-pc-display',
-  other: 'bi bi-exclamation-circle',
-}
-
-/** Groups the store's validation codes into countable, translatable issues. */
-export function summarizeIssues(codes) {
-  const counts = new Map()
-  for (const raw of codes ?? []) {
-    const code = `${raw}`.startsWith('capacity-exceeded')
-      ? 'capacity'
-      : ISSUE_META[raw]
-        ? `${raw}`
-        : 'other'
-    counts.set(code, (counts.get(code) ?? 0) + 1)
+/**
+ * What can stand in a lecture's way when it moves, by day: only a lecture in
+ * its room or with its teacher can, so those are picked out of the week once,
+ * their times read once, rather than the whole week weighed at every cell of
+ * every day — a week of a whole university holds thousands of lectures.
+ */
+function rivalsByDay(session, sessions) {
+  const byDay = new Map()
+  for (const other of sessions) {
+    if (other.id === session.id) continue
+    const sameRoom = session.room_id && other.room_id === session.room_id
+    const sameTeacher = session.instructor_id && other.instructor_id === session.instructor_id
+    if (!sameRoom && !sameTeacher) continue
+    const { start, end } = sessionSpan(other)
+    const list = byDay.get(other.day) ?? []
+    list.push({ start, end, weeks: normalizeWeeks(other.week_pattern) })
+    byDay.set(other.day, list)
   }
-  return [...counts.entries()]
-    .map(([code, count]) => ({ code, count, icon: ISSUE_META[code] }))
-    .sort((a, b) => b.count - a.count)
+  return byDay
 }
 
 /* ---- Comparing a generated plan with the current one ------------------------------ */

@@ -12,20 +12,7 @@
  */
 
 import { LIMITS } from '@/features/constraints/lib/constraintCatalogue'
-
-export function toMinutes(value) {
-  const match = /^(\d{1,2}):(\d{2})$/.exec(String(value ?? '').trim())
-  if (!match) return NaN
-  const hours = Number(match[1])
-  const minutes = Number(match[2])
-  if (hours > 23 || minutes > 59) return NaN
-  return hours * 60 + minutes
-}
-
-export function toTime(minutes) {
-  const safe = Math.max(0, Math.round(minutes))
-  return `${String(Math.floor(safe / 60)).padStart(2, '0')}:${String(safe % 60).padStart(2, '0')}`
-}
+import { hoursOf, toMinutes, toTime } from '@/lib/clock'
 
 function overlaps(startA, endA, startB, endB) {
   return startA < endB && endA > startB
@@ -39,7 +26,7 @@ function overlaps(startA, endA, startB, endB) {
  * for its own length, so a two-hour lecture at 08:00 is followed by a
  * three-hour one at 10:00 with nothing wasted in between.
  */
-export function buildDaySlots({ dayStart, dayEnd, stepMinutes, breaks = [] }) {
+function buildDaySlots({ dayStart, dayEnd, stepMinutes, breaks = [] }) {
   const from = toMinutes(dayStart)
   const to = toMinutes(dayEnd)
   const step = Number(stepMinutes)
@@ -71,7 +58,7 @@ function closedTimes(breaks) {
 }
 
 /** The stretches of a day nothing closes: from the first hour to the last, minus breaks. */
-export function openStretches({ dayStart, dayEnd, breaks = [] }) {
+function openStretches({ dayStart, dayEnd, breaks = [] }) {
   const from = toMinutes(dayStart)
   const to = toMinutes(dayEnd)
   if (!Number.isFinite(from) || !Number.isFinite(to) || to <= from) return []
@@ -89,11 +76,6 @@ export function openStretches({ dayStart, dayEnd, breaks = [] }) {
   if (cursor < to) open.push([cursor, to])
 
   return open.filter(([start, end]) => end > start)
-}
-
-/** Minutes as hours, to one place: 450 reads as 7.5, not 7.5000000001. */
-function asHours(minutes) {
-  return Math.round((minutes / 60) * 10) / 10
 }
 
 /**
@@ -138,8 +120,8 @@ export function weekShape(draft) {
     blockedStarts: slots.filter((item) => item.blocked).length,
     openMinutesPerDay,
     teachingMinutes,
-    teachingHoursPerDay: asHours(openMinutesPerDay),
-    teachingHoursPerWeek: asHours(teachingMinutes),
+    teachingHoursPerDay: hoursOf(openMinutesPerDay),
+    teachingHoursPerWeek: hoursOf(teachingMinutes),
     longestLectureMinutes,
     /** Lectures one instructor may hold in a week, whatever their lengths. */
     lecturesPerInstructorPerWeek: Math.max(0, Number(draft.max_daily_lectures) || 0) * days.length,
@@ -156,7 +138,7 @@ export function weekShape(draft) {
  * a three-hour course counted as one lecture against a slot that held one.
  */
 export function weekCapacity(shape, { rooms = 0, neededHours = 0 } = {}) {
-  const hours = asHours(shape.teachingMinutes * Math.max(0, rooms))
+  const hours = hoursOf(shape.teachingMinutes * Math.max(0, rooms))
   return {
     hours,
     needed: neededHours,
@@ -198,6 +180,16 @@ export function settingsIssues(draft) {
   const capacity = Number(draft.capacity_threshold)
   if (!(capacity >= LIMITS.capacityThreshold.min && capacity <= LIMITS.capacityThreshold.max)) {
     issues.capacity_threshold = 'capacityRange'
+  }
+  if (draft.quality_minimum !== '' && draft.quality_minimum !== null) {
+    const minimum = Number(draft.quality_minimum)
+    if (
+      !Number.isInteger(minimum) ||
+      minimum < LIMITS.qualityMinimum.min ||
+      minimum > LIMITS.qualityMinimum.max
+    ) {
+      issues.quality_minimum = 'qualityRange'
+    }
   }
 
   if (!draft.study_days.some((day) => day.enabled)) issues.study_days = 'noStudyDay'

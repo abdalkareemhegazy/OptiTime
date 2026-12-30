@@ -17,6 +17,7 @@ function keyForField(field, message) {
   if (field === 'gap_minutes') return 'gapRange'
   if (field === 'max_daily_lectures') return 'dailyRange'
   if (field === 'capacity_threshold') return 'capacityRange'
+  if (field === 'quality_minimum') return 'qualityRange'
   if (field === 'study_days') return 'noStudyDay'
   if (/^break_times\.\d+\.start$/.test(field)) {
     return /same time/i.test(text) ? 'breakOverlap' : 'breakOutsideDay'

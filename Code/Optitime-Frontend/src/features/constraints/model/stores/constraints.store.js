@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
+import { useShelf } from '@/api/useShelf'
 import { constraintsService } from '@/features/constraints/api/constraints.service'
 import {
   DAY_VALUES,
@@ -47,36 +48,19 @@ export function defaultSettings() {
  */
 export const useConstraintsStore = defineStore('constraints', () => {
   const saved = ref(null)
-  const initialized = ref(false)
-  const loading = ref(false)
-  const loadError = ref(false)
   const saving = ref(false)
-  let loadPromise = null
 
   const settings = computed(() => saved.value)
 
-  async function refresh() {
-    loading.value = true
-    loadError.value = false
-    try {
-      const raw = await constraintsService.getCurrent()
+  const { initialized, loading, loadError, refresh, ensureInitialized } = useShelf(
+    async (get) => {
+      const raw = await constraintsService.getCurrent(get)
       if (!raw) throw new Error('empty settings')
-      saved.value = decorateSettings(raw)
-      initialized.value = true
-      return true
-    } catch {
-      loadError.value = true
-      return false
-    } finally {
-      loading.value = false
-    }
-  }
-
-  function ensureInitialized() {
-    if (initialized.value) return Promise.resolve(true)
-    if (!loadPromise) loadPromise = refresh().finally(() => (loadPromise = null))
-    return loadPromise
-  }
+      return decorateSettings(raw)
+    },
+    (read) => (saved.value = read),
+    null,
+  )
 
   /**
    * Throws the API error on failure; the caller turns it into a message.
@@ -94,12 +78,6 @@ export const useConstraintsStore = defineStore('constraints', () => {
     }
   }
 
-  function resetCache() {
-    saved.value = null
-    initialized.value = false
-    loadError.value = false
-  }
-
   return {
     settings,
     initialized,
@@ -109,6 +87,5 @@ export const useConstraintsStore = defineStore('constraints', () => {
     refresh,
     ensureInitialized,
     save,
-    resetCache,
   }
 })

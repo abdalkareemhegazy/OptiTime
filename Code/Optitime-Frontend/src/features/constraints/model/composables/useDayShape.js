@@ -1,13 +1,10 @@
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useShelf } from '@/api/useShelf'
 import { constraintsService } from '@/features/constraints/api/constraints.service'
+import { toMinutes } from '@/lib/clock'
 
 const KEY = 'pages.constraintsManagement.shape'
-
-function toMinutes(time) {
-  const match = /^(\d{1,2}):(\d{2})$/.exec(`${time ?? ''}`.trim())
-  return match ? Number(match[1]) * 60 + Number(match[2]) : NaN
-}
 
 /**
  * The shape of each teaching day, while it is being edited.
@@ -25,8 +22,6 @@ export function useDayShape() {
   const studyDays = ref([])
   const bounds = ref({ start: '08:00', end: '16:00' })
   const maxPerDay = ref(6)
-  const loading = ref(false)
-  const loadError = ref('')
 
   const dirty = computed(() => JSON.stringify(slots.value.map(toPayload)) !== saved.value)
 
@@ -98,19 +93,15 @@ export function useDayShape() {
     saved.value = JSON.stringify(slots.value.map(toPayload))
   }
 
-  async function load() {
-    if (loading.value) return
-    loading.value = true
-    loadError.value = ''
-    try {
-      adopt(await constraintsService.getTimeSlots())
-    } catch (error) {
-      console.warn('[day shape] could not be loaded', error)
-      loadError.value = t(`${KEY}.loadFailed`)
-    } finally {
-      loading.value = false
-    }
-  }
+  const shelf = useShelf(
+    constraintsService.getTimeSlots,
+    (answer) => {
+      // What is already being changed is not taken away.
+      if (!dirty.value) adopt(answer)
+    },
+    {},
+  )
+  const loadError = computed(() => (shelf.loadError.value ? t(`${KEY}.loadFailed`) : ''))
 
   /** Opens a stretch on a day that had none, or adds one beside the others. */
   function add(day) {
@@ -170,13 +161,13 @@ export function useDayShape() {
     studyDays,
     bounds,
     maxPerDay,
-    loading,
+    loading: shelf.loading,
     loadError,
     dirty,
     valid,
     issues,
     forDay,
-    load,
+    load: shelf.refresh,
     add,
     update,
     remove,

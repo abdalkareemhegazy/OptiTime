@@ -7,7 +7,7 @@
  * enough to save, and which fields to draw for it.
  */
 
-export const SCOPES = ['global', 'faculty', 'department', 'instructor', 'room', 'course']
+import { toMinutes } from '@/lib/clock'
 
 /** The icon each kind of thing is shown with, matching the rest of the app. */
 export const SCOPE_ICONS = {
@@ -107,11 +107,6 @@ export function ruleIssue(rule, catalogue) {
     default:
       return 'unknownRule'
   }
-}
-
-function toMinutes(time) {
-  const match = /^(\d{1,2}):(\d{2})$/.exec(`${time ?? ''}`.trim())
-  return match ? Number(match[1]) * 60 + Number(match[2]) : NaN
 }
 
 /** The rule as the server wants it. */
