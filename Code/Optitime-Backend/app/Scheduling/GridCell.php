@@ -2,7 +2,6 @@
 
 namespace App\Scheduling;
 
-
 final class GridCell
 {
     public function __construct(

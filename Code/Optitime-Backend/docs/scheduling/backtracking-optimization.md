@@ -36,9 +36,11 @@
   - `courses`, `course_sections`, `course_section_instructors`, `course_offerings`, `instructors`, `students`, `semesters`, `departments`, `users`
 - `database/migrations/2013_12_01_000002_create_optitime_scheduling_tables.php`
   - `rooms`, `resources`, `room_resources`
-  - `schedule_settings`, `schedule_setting_constraints`, `schedule_setting_room_constraints`, `schedule_setting_study_days`, `schedule_setting_break_times`, `schedule_setting_load_ranges`
+  - `schedule_settings`, `schedule_setting_constraints` (the room rules too, as category `room`, since `2026_12_07_000300`), `schedule_setting_study_days`, `schedule_setting_break_times`, `schedule_setting_load_ranges`
   - `instructor_availability_profiles`, `instructor_availability_cells`
-  - `semester_schedule_plans`, `schedule_sessions`, `schedule_session_students`
+  - `semester_schedule_plans`, `schedule_sessions`
+- `database/migrations/2026_12_08_000100_move_seats_to_enrollments.php`
+  - `enrollments`, `enrollment_sections`: who sits in each section, in each timetable version (once `schedule_session_students`)
 - `database/migrations/2026_04_22_000002_create_schedule_generation_jobs_table.php`
   - `schedule_generation_jobs`
 
@@ -75,7 +77,7 @@
 - No explicit room-timeslot availability table beyond room status.
 - No explicit course-required equipment relation for strict equipment matching.
 - Student/group hard overlap cannot be fully enforced during generation without stronger enrollment model; still enforced in final gate after assignment.
-- Legacy `schedule_setting_room_constraints` flags are still not fully mapped to strict hard semantics.
+- The room rules (category `room` in `schedule_setting_constraints`, once `schedule_setting_room_constraints`) are still not fully mapped to strict hard semantics.
 
 ## 9) Optimizations added
 - Deadline moved from constructor semantics to full `solve()` lifecycle with cooperative checks inside heavy loops.

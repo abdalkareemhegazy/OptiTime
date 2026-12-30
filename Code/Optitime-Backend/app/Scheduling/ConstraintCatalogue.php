@@ -57,10 +57,36 @@ final class ConstraintCatalogue
         'student_gap' => 'student_gaps',
     ];
 
+    /**
+     * The hard rules a single run may let bend (Phase 6, step 7): each turned
+     * into a heavy wish for that run (`Relaxation`). A teacher, a room or a
+     * section in two places at once, a lecture outside the day, a room out of
+     * service: none of those can bend, so none is here.
+     */
+    private const RELAXABLE = [
+        'instructor_availability',
+        'room_capacity',
+        'lab_for_lab',
+        'max_daily_lectures',
+        'capacity_threshold',
+        'room_turnaround',
+    ];
+
     /** @return list<string> */
     public static function hardKeys(): array
     {
         return array_keys(self::HARD);
+    }
+
+    /** @return list<string> */
+    public static function relaxableKeys(): array
+    {
+        return self::RELAXABLE;
+    }
+
+    public static function isRelaxable(string $key): bool
+    {
+        return in_array($key, self::RELAXABLE, true);
     }
 
     /** @return list<string> */

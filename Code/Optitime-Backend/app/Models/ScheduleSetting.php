@@ -2,11 +2,14 @@
 
 namespace App\Models;
 
+use App\Observers\ScheduleRulesNotificationObserver;
 use App\Scheduling\DayMapping;
+use Illuminate\Database\Eloquent\Attributes\ObservedBy;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
+#[ObservedBy([ScheduleRulesNotificationObserver::class])]
 class ScheduleSetting extends Model
 {
     use HasUuids;
@@ -19,17 +22,19 @@ class ScheduleSetting extends Model
 
     protected $fillable = [
         'day_start', 'day_end', 'step_minutes', 'gap_minutes',
-        'max_daily_lectures', 'capacity_threshold',
+        'max_daily_lectures', 'capacity_threshold', 'quality_minimum',
     ];
 
+    /** The hard and the soft rules. */
     public function constraints(): HasMany
     {
-        return $this->hasMany(ScheduleSettingConstraint::class, 'schedule_setting_id');
+        return $this->hasMany(ScheduleSettingConstraint::class, 'schedule_setting_id')->whereIn('category', ['hard', 'soft']);
     }
 
+    /** Which rooms may be used, and for which courses: the same table's `room` rows. */
     public function roomConstraints(): HasMany
     {
-        return $this->hasMany(ScheduleSettingRoomConstraint::class, 'schedule_setting_id');
+        return $this->hasMany(ScheduleSettingConstraint::class, 'schedule_setting_id')->where('category', 'room');
     }
 
     /**

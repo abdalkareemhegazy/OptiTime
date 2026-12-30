@@ -1,6 +1,8 @@
 ﻿# SCHEDULING_ALGORITHMS_COMPARISON_REPORT
 
 ## 1) Scope
+> **Later (21 October 2026).** The engines now share compact candidate pools (`CandidatePool`: a lecture's starts and the rooms each may use), built once a run; backtracking stops at a memory ceiling and the hybrid builds the week; and a run can be stopped from the board. The figures below are this report's own, from May 2026. See the README's change log, "Generation that finishes at a term's size".
+
 This report explains how the two scheduling algorithms work in this codebase and compares their runtime and output quality using the current backend configuration and dataset.
 
 Current config snapshot:

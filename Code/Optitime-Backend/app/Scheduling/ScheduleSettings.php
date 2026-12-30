@@ -2,12 +2,13 @@
 
 namespace App\Scheduling;
 
-
-
-
 final class ScheduleSettings
 {
-    
+    /** The hard rule this run lets bend, once read (`relaxedRule()`). */
+    private ?string $relaxed = null;
+
+    private bool $relaxedKnown = false;
+
     public function __construct(
         private array $data
     ) {}
@@ -17,18 +18,6 @@ final class ScheduleSettings
         return new self($data);
     }
 
-    public static function fromJsonFile(string $path): self
-    {
-        $raw = file_get_contents($path);
-        if ($raw === false) {
-            throw new \RuntimeException("Cannot read settings file: {$path}");
-        }
-        $decoded = json_decode($raw, true, 512, JSON_THROW_ON_ERROR);
-
-        return new self($decoded);
-    }
-
-    
     public function toArray(): array
     {
         return $this->data;
@@ -86,7 +75,6 @@ final class ScheduleSettings
         return (string) ($this->data['day_end'] ?? '18:00');
     }
 
-    
     /**
      * The open stretches of one day, in order.
      *
@@ -141,7 +129,6 @@ final class ScheduleSettings
         return $out;
     }
 
-    
     public function breakTimes(): array
     {
         $bt = $this->data['break_times'] ?? [];
@@ -171,6 +158,10 @@ final class ScheduleSettings
      */
     public function isHardEnabled(string $key): bool
     {
+        // A rule let bend for this run is a wish, not a wall (Phase 6, step 7).
+        if ($key === $this->relaxedRule()) {
+            return false;
+        }
         $hc = $this->data['hard_constraints'] ?? [];
         if (! is_array($hc) || ! isset($hc[$key]) || ! is_array($hc[$key])) {
             return ConstraintCatalogue::hardDefault($key);
@@ -186,7 +177,6 @@ final class ScheduleSettings
         return is_array($hc) && isset($hc[$key]) && is_array($hc[$key]);
     }
 
-    
     public function getSoft(string $key): array
     {
         $sc = $this->data['soft_constraints'] ?? [];
@@ -201,6 +191,55 @@ final class ScheduleSettings
         ];
     }
 
+    /**
+     * The hard rule this run lets bend, if any (Phase 6, step 7): only one of
+     * those that may, and only one that was a wall to begin with.
+     */
+    public function relaxedRule(): ?string
+    {
+        // Read once: the validator asks for every rule of every lecture.
+        if (! $this->relaxedKnown) {
+            $rule = $this->data['relaxed_rule'] ?? null;
+            $this->relaxed = is_string($rule) && ConstraintCatalogue::isRelaxable($rule) ? $rule : null;
+            $this->relaxedKnown = true;
+        }
+
+        return $this->relaxed;
+    }
+
+    /**
+     * The same settings with one hard rule let bend, or none. The rule must be
+     * a wall in these settings: one already off has nothing to bend.
+     */
+    public function withRelaxed(?string $rule): self
+    {
+        $data = $this->data;
+        unset($data['relaxed_rule']);
+        $plain = new self($data);
+        if ($rule === null || ! $plain->isWall($rule)) {
+            return $plain;
+        }
+        $data['relaxed_rule'] = $rule;
+
+        return new self($data);
+    }
+
+    /** Whether a rule that may bend is a wall in these settings, before any bending. */
+    public function isWall(string $rule): bool
+    {
+        if (! ConstraintCatalogue::isRelaxable($rule)) {
+            return false;
+        }
+        $plain = $this->relaxedRule() === null ? $this : $this->withRelaxed(null);
+
+        return match ($rule) {
+            'max_daily_lectures' => $plain->isMaxDailyLecturesHardEnabled(),
+            'capacity_threshold' => $plain->isCapacityThresholdHard(),
+            'room_turnaround' => $plain->isHardEnabled('room_turnaround') && $plain->roomTurnaroundMinutes() > 0,
+            default => $plain->isHardEnabled($rule),
+        };
+    }
+
     public function maxDailyLectures(): int
     {
         return (int) ($this->data['max_daily_lectures'] ?? 5);
@@ -208,6 +247,9 @@ final class ScheduleSettings
 
     public function isMaxDailyLecturesHardEnabled(): bool
     {
+        if ($this->relaxedRule() === 'max_daily_lectures') {
+            return false;
+        }
         if ($this->hasHardConstraint('max_daily_lectures')) {
             return $this->isHardEnabled('max_daily_lectures');
         }
@@ -224,14 +266,10 @@ final class ScheduleSettings
         return (float) ($this->data['capacity_threshold'] ?? 0.9);
     }
 
-    
     public function isCapacityThresholdHard(): bool
     {
         return $this->isHardEnabled('capacity_threshold');
     }
-
-    
-
 
     public function isRoomAllowedForCourse(string $courseId, string $roomId): bool
     {
@@ -255,7 +293,6 @@ final class ScheduleSettings
         return true;
     }
 
-    
     public function loadSettings(): array
     {
         $ls = $this->data['load_settings'] ?? [];

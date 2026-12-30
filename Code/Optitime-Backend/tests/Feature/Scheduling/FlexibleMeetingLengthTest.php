@@ -7,9 +7,10 @@ use App\Models\CourseSection;
 use App\Scheduling\HardConstraintValidator;
 use App\Scheduling\Placement;
 use App\Scheduling\PlacementEvent;
+use App\Scheduling\RoomRef;
 use App\Scheduling\ScheduleSettings;
-use App\Scheduling\SchedulingContext;
 use App\Scheduling\ScheduleSettings as Settings;
+use App\Scheduling\SchedulingContext;
 use App\Scheduling\TimeGrid;
 use App\Services\SectionMeetingPlanner;
 use PHPUnit\Framework\TestCase;
@@ -123,7 +124,7 @@ class FlexibleMeetingLengthTest extends TestCase
         ]]);
         $grid = TimeGrid::for($settings);
         $ctx = new SchedulingContext([], [], [], [], [], $grid);
-        $rooms = ['r1' => new \App\Scheduling\RoomRef('r1', 40, false)];
+        $rooms = ['r1' => new RoomRef('r1', 40, false)];
         $events = [
             $this->event(0, 'sec-a', 'ins-a', 120),
             $this->event(1, 'sec-b', 'ins-b', 180),
@@ -151,7 +152,7 @@ class FlexibleMeetingLengthTest extends TestCase
         ]);
         $grid = TimeGrid::for($settings);
         $ctx = new SchedulingContext([], [], [], [], [], $grid);
-        $rooms = ['r1' => new \App\Scheduling\RoomRef('r1', 40, false)];
+        $rooms = ['r1' => new RoomRef('r1', 40, false)];
         $events = [$this->event(0, 'sec-a', 'ins-a', 120), $this->event(1, 'sec-b', 'ins-b', 60)];
 
         $touching = [
@@ -173,7 +174,7 @@ class FlexibleMeetingLengthTest extends TestCase
     {
         $settings = $this->settings(['hard_constraints' => ['working_hours' => ['enabled' => true]]]);
         $ctx = new SchedulingContext([], [], [], [], [], TimeGrid::for($settings));
-        $rooms = ['r1' => new \App\Scheduling\RoomRef('r1', 40, false)];
+        $rooms = ['r1' => new RoomRef('r1', 40, false)];
         $events = [$this->event(0, 'sec-a', 'ins-a', 120)];
 
         $offStep = [0 => new Placement('sunday', 8 * 60 + 10, 10 * 60 + 10, 'r1')];

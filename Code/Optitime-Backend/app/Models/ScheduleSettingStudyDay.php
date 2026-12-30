@@ -2,10 +2,12 @@
 
 namespace App\Models;
 
+use App\Observers\ScheduleRulesNotificationObserver;
+use Illuminate\Database\Eloquent\Attributes\ObservedBy;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
+#[ObservedBy([ScheduleRulesNotificationObserver::class])]
 class ScheduleSettingStudyDay extends Model
 {
     use HasUuids;
@@ -25,9 +27,4 @@ class ScheduleSettingStudyDay extends Model
     protected $casts = [
         'enabled' => 'boolean',
     ];
-
-    public function scheduleSetting(): BelongsTo
-    {
-        return $this->belongsTo(ScheduleSetting::class, 'schedule_setting_id');
-    }
 }

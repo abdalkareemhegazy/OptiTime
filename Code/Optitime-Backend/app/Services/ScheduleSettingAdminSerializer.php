@@ -3,12 +3,11 @@
 namespace App\Services;
 
 use App\Models\ScheduleSetting;
-use App\Models\TimeSlot;
 use App\Models\ScheduleSettingBreakTime;
 use App\Models\ScheduleSettingConstraint;
 use App\Models\ScheduleSettingLoadRange;
-use App\Models\ScheduleSettingRoomConstraint;
 use App\Models\ScheduleSettingStudyDay;
+use App\Models\TimeSlot;
 use App\Scheduling\ConstraintCatalogue;
 use Illuminate\Support\Str;
 
@@ -116,7 +115,7 @@ final class ScheduleSettingAdminSerializer
             'break_times' => $breaks,
             'room_constraints' => $room,
             'load_settings' => $loads,
-        ];
+        ] + (['quality_minimum' => $root->quality_minimum === null ? null : (int) $root->quality_minimum]);
     }
 
     /**
@@ -131,12 +130,14 @@ final class ScheduleSettingAdminSerializer
             'gap_minutes' => $data['gap_minutes'],
             'max_daily_lectures' => $data['max_daily_lectures'],
             'capacity_threshold' => $data['capacity_threshold'],
-        ]);
+        ] + (array_key_exists('quality_minimum', $data)
+            ? ['quality_minimum' => $data['quality_minimum'] === null ? null : (int) $data['quality_minimum']]
+            : []));
 
         $sid = $root->id;
 
+        // The hard, soft and room rules together.
         ScheduleSettingConstraint::query()->where('schedule_setting_id', $sid)->delete();
-        ScheduleSettingRoomConstraint::query()->where('schedule_setting_id', $sid)->delete();
         ScheduleSettingStudyDay::query()->where('schedule_setting_id', $sid)->delete();
         ScheduleSettingBreakTime::query()->where('schedule_setting_id', $sid)->delete();
         ScheduleSettingLoadRange::query()->where('schedule_setting_id', $sid)->delete();
@@ -182,11 +183,13 @@ final class ScheduleSettingAdminSerializer
             if ($key === '') {
                 continue;
             }
-            ScheduleSettingRoomConstraint::query()->create([
+            ScheduleSettingConstraint::query()->create([
                 'id' => (string) Str::uuid(),
                 'schedule_setting_id' => $sid,
+                'category' => 'room',
                 'constraint_key' => $key,
                 'enabled' => (bool) ($row['enabled'] ?? true),
+                'weight' => null,
             ]);
         }
 

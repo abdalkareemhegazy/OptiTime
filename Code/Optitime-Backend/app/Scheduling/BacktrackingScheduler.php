@@ -2,7 +2,7 @@
 
 namespace App\Scheduling;
 
-final class BacktrackingScheduler
+final class BacktrackingScheduler implements TimetableEngine
 {
     private const DEFAULT_FAILED_STATE_CACHE_MAX = 20_000;
 
@@ -28,8 +28,14 @@ final class BacktrackingScheduler
 
     private const SOFT_IMPROVE_CANDIDATES = 60;
 
-    /** @var callable|null fn(float $fraction): void */
+    /** @var callable|null fn(float, array): void */
     private $progressReporter = null;
+
+    /** The search, or the polish of the week it found (`TimetableEngine`). */
+    private string $phase = 'search';
+
+    /** The polished week's penalty so far, once there is a week to polish. */
+    private ?float $polishBest = null;
 
     private float $lastProgressAt = 0.0;
 
@@ -69,7 +75,7 @@ final class BacktrackingScheduler
 
     private SoftConstraintScorer $softScorer;
 
-    /** @var array<int, list<Placement>> */
+    /** @var array<int, CandidatePool> each lecture's places, best first */
     private array $precomputedCandidates = [];
 
     /** @var array<int, int> */
@@ -99,11 +105,23 @@ final class BacktrackingScheduler
     /** @var array<string, int> */
     private array $slotCountByDay = [];
 
-    /** @var array<string, true> */
+    /**
+     * Dead ends already met, by the state's hash (see `zobrist()`): eight
+     * bytes each. They were once the whole week written out — a term's is
+     * some ninety kilobytes — twenty thousand of them, and a search of a
+     * whole term ran the process out of memory remembering them.
+     *
+     * @var array<int, true>
+     */
     private array $failedStateCache = [];
 
-    /** @var list<string> */
-    private array $failedStateQueue = [];
+    /** @var array<int, int> the remembered states in a ring, the oldest overwritten first */
+    private array $failedStateRing = [];
+
+    private int $failedStateNext = 0;
+
+    /** Chooses the places the soft rules' last pass weighs. */
+    private SeededRandom $rng;
 
     private int $failedStateCacheMax;
 
@@ -119,6 +137,17 @@ final class BacktrackingScheduler
     private bool $spreadsOverDay = true;
 
     private int $progressProbeInterval;
+
+    /**
+     * Memory the search may take before it stops, in bytes (0: no ceiling).
+     *
+     * An exhaustive search holds the places left at every level it has gone
+     * down, and a term is three thousand levels deep: on a whole term it ran
+     * the process out of memory, which killed the run outright. Stopped here
+     * instead, it ends like a search out of time — the hybrid builds the
+     * week — with a quarter of the memory left for that.
+     */
+    private int $memoryCeiling = 0;
 
     public function __construct(
         private ScheduleSettings $settings,
@@ -138,6 +167,7 @@ final class BacktrackingScheduler
         $this->timeGrid ??= TimeGrid::for($settings);
         $this->hardValidator = new HardConstraintValidator;
         $this->softScorer = new SoftConstraintScorer;
+        $this->rng = new SeededRandom(7);
         $this->dayOrder = $settings->enabledStudyDayKeys();
         $this->dayRank = array_flip($this->dayOrder);
 
@@ -148,10 +178,15 @@ final class BacktrackingScheduler
         $this->hardestUnscheduledLimit = $this->tuningInt('hardest_unscheduled_limit', self::DEFAULT_HARDEST_UNSCHEDULED_LIMIT, 1);
         $this->spreadsOverDay = $this->settings->getSoft('spread_over_day')['enabled'];
         $this->progressProbeInterval = $this->tuningInt('progress_probe_interval', self::DEFAULT_PROGRESS_PROBE_INTERVAL, 1);
+        $limit = self::bytes((string) ini_get('memory_limit'));
+        $this->memoryCeiling = $limit > 0 ? (int) ($limit * 0.75) : 0;
 
         foreach ($this->events as $event) {
             $this->eventByIndex[$event->index] = $event;
-            $this->eventsByInstructor[$event->instructorId][] = $event->index;
+            // A co-taught section's meetings belong to each of its teachers.
+            foreach ($event->teacherIds() as $teacherId) {
+                $this->eventsByInstructor[$teacherId][] = $event->index;
+            }
             $this->eventsBySection[$event->courseSectionId][] = $event->index;
             $this->eventsBySectionInstructor[$event->sectionInstructorId][] = $event->index;
         }
@@ -176,7 +211,7 @@ final class BacktrackingScheduler
         }
     }
 
-    /** Receives progress as a fraction in [0, 1], at most every half second. */
+    /** Receives progress as a fraction in [0, 1], and what the run is doing, at most every half second. */
     public function setProgressReporter(?callable $reporter): void
     {
         $this->progressReporter = $reporter;
@@ -192,12 +227,18 @@ final class BacktrackingScheduler
             return;
         }
         $this->lastProgressAt = $now;
-        ($this->progressReporter)(max(0.0, min(1.0, $fraction)));
+        // The search tells how deep it has got; the polish, the penalty it has brought the week to.
+        $state = $this->phase === 'polish'
+            ? ['phase' => 'polish', 'hard' => 0] + ($this->polishBest === null ? [] : ['best' => round($this->polishBest, 3)])
+            : ['phase' => 'search', 'placed' => $this->maxDepth, 'total' => count($this->events)];
+        ($this->progressReporter)(max(0.0, min(1.0, $fraction)), $state);
     }
 
     public function solve(): array
     {
         $this->resetDiagnostics();
+        $this->phase = 'search';
+        $this->polishBest = null;
         $this->deadline = microtime(true) + $this->maxSeconds;
 
         $assignments = [];
@@ -337,53 +378,65 @@ final class BacktrackingScheduler
             return null;
         }
 
-        $candidates = $this->feasibleCandidatesForState($event, $state);
-        if ($candidates === []) {
+        // Only the starts it may take are kept at this level, not every place:
+        // a term is three thousand levels deep, and a list of every place at
+        // each of them was what the search's memory went on.
+        $pool = $this->precomputedCandidates[$eventIndex] ?? null;
+        $starts = $pool === null ? [] : $this->orderedStarts($event, $pool, $state);
+        if ($starts === []) {
             $this->prunedBranches++;
 
             return null;
         }
 
-        foreach ($candidates as $candidate) {
-            if ($this->limitExceeded()) {
-                return null;
-            }
+        foreach ($starts as $c) {
+            // What is placed is put back as it was after each try, so the
+            // start, checked once, holds for every room at it.
+            foreach ($pool->roomsAt($c) as $roomId) {
+                if ($this->limitExceeded()) {
+                    return null;
+                }
 
-            if ($this->violatesSymmetry($event, $candidate, $state)) {
-                $this->symmetryPrunes++;
-                $this->prunedBranches++;
-                continue;
-            }
+                $candidate = $pool->place($c, $roomId);
+                if (! $this->roomFeasible($event, $candidate, $state)) {
+                    continue;
+                }
 
-            if (! $this->applyCandidate($event, $candidate, $state)) {
-                $this->prunedBranches++;
-                continue;
-            }
+                if ($this->violatesSymmetry($event, $candidate, $state)) {
+                    $this->symmetryPrunes++;
+                    $this->prunedBranches++;
 
-            $childKey = $this->buildStateKey($state, $depth + 1);
-            if ($childKey !== '' && isset($this->failedStateCache[$childKey])) {
-                $this->failedStateCacheHits++;
+                    continue;
+                }
+
+                $this->storePlacementInState($event, $candidate, $state);
+
+                $childKey = $this->buildStateKey($state, $depth + 1);
+                if ($childKey !== null && isset($this->failedStateCache[$childKey])) {
+                    $this->failedStateCacheHits++;
+                    $this->removeCandidate($event, $state);
+                    $this->backtracks++;
+
+                    continue;
+                }
+
+                if (! $this->forwardCheckingFails($state, $eventIndex)) {
+                    $sub = $this->search($state, $depth + 1);
+                    if ($sub !== null) {
+                        return $sub;
+                    }
+                } else {
+                    $this->forwardCheckPrunes++;
+                    $this->prunedBranches++;
+                }
+
+                if ($childKey !== null) {
+                    $this->rememberFailedState($childKey);
+                }
+
                 $this->removeCandidate($event, $state);
                 $this->backtracks++;
-                continue;
             }
-
-            if (! $this->forwardCheckingFails($state, $eventIndex)) {
-                $sub = $this->search($state, $depth + 1);
-                if ($sub !== null) {
-                    return $sub;
-                }
-            } else {
-                $this->forwardCheckPrunes++;
-                $this->prunedBranches++;
-            }
-
-            if ($childKey !== '') {
-                $this->rememberFailedState($childKey);
-            }
-
-            $this->removeCandidate($event, $state);
-            $this->backtracks++;
         }
 
         return null;
@@ -423,17 +476,36 @@ final class BacktrackingScheduler
         $this->precomputeCandidatesTotal = 0;
 
         $probe = 0;
+        $places = new PlacementCache;
+        $suitableByKind = [];
+        $busyRooms = $this->ctx->roomBusyWindowsByRoomId !== [];
 
         foreach ($this->events as $event) {
             if ($event->isFixed()) {
                 continue;
             }
 
-            $entries = [];
+            // The rooms that may take it at all, in the order they are tried
+            // (one list for every lecture of the same course and size, kept
+            // once however many starts use it); then each start in turn: its
+            // teachers' closed times and its soft ordering score depend on
+            // the time alone, so they are asked once a start, not once a place.
+            $kind = $event->courseId.'|'.$event->enrollment.'|'.($event->requiresLab ? 'lab' : 'room');
+            if (! isset($suitableByKind[$kind])) {
+                $ids = array_values(array_map(
+                    static fn (RoomRef $room) => $room->id,
+                    array_filter($this->rooms, fn (RoomRef $room) => CandidatePools::roomSuits($this->settings, $event, $room)),
+                ));
+                usort($ids, 'strcmp');
+                $suitableByKind[$kind] = $ids;
+            }
+            $suitable = $suitableByKind[$kind];
+            $starts = [];
             foreach ($this->timeGrid->cellsFor($event->duration($this->settings)) as $cell) {
-                foreach ($this->rooms as $room) {
-                    $probe++;
-                    if ($probe % $this->progressProbeInterval === 0 && $this->limitExceeded()) {
+                $probe += max(1, count($this->rooms));
+                if ($probe >= $this->progressProbeInterval) {
+                    $probe = 0;
+                    if ($this->limitExceeded()) {
                         $this->precomputeSeconds = microtime(true) - $startedAt;
 
                         return [
@@ -441,64 +513,52 @@ final class BacktrackingScheduler
                             'reason' => 'backtracking terminated while preparing candidates',
                         ];
                     }
-
-                    if (! $this->settings->isRoomAllowedForCourse($event->courseId, $room->id)) {
-                        continue;
-                    }
-                    if ($this->settings->isHardEnabled('room_status_available') && strtolower($room->status) !== 'available') {
-                        continue;
-                    }
-                    if ($this->settings->isHardEnabled('room_capacity') && $event->enrollment > $room->capacity) {
-                        continue;
-                    }
-                    if ($this->settings->isCapacityThresholdHard() && $room->capacity > 0) {
-                        $ratio = $event->enrollment / $room->capacity;
-                        if ($ratio > $this->settings->capacityThreshold()) {
-                            continue;
-                        }
-                    }
-                    if ($this->settings->isHardEnabled('lab_for_lab') && $event->requiresLab && ! $room->isLab) {
-                        continue;
-                    }
-
-                    $placement = Placement::fromGridCell($cell, $room->id);
-                    if ($this->settings->isHardEnabled('instructor_availability')
-                        && ! $this->placementInsideInstructorAvailability($event->instructorId, $placement)) {
-                        continue;
-                    }
-
-                    $entries[] = [
-                        'placement' => $placement,
-                        'score' => $this->softScorer->candidateValueOrderingScore($event, $placement, $this->settings, $this->gridCells, $this->ctx),
-                        'day_rank' => $this->dayRank[$placement->day] ?? 99,
-                    ];
                 }
+                if ($suitable === []) {
+                    continue;
+                }
+
+                $probePlacement = $places->get($cell, $suitable[0]);
+                if ($this->settings->isHardEnabled('instructor_availability')
+                    && ! $this->insideEveryTeachersAvailability($event, $probePlacement)) {
+                    continue;
+                }
+                // Taken by another faculty's timetable in force (Phase 6, step 5).
+                $rooms = ! $busyRooms ? $suitable : array_values(array_filter(
+                    $suitable,
+                    fn (string $roomId) => ! $this->ctx->roomTakenElsewhere($places->get($cell, $roomId)),
+                ));
+                if ($rooms === []) {
+                    continue;
+                }
+
+                $starts[] = [
+                    'cell' => $cell,
+                    'rooms' => $rooms,
+                    'score' => $this->softScorer->candidateValueOrderingScore($event, $probePlacement, $this->settings, $this->gridCells, $this->ctx),
+                    'day_rank' => $this->dayRank[$cell->day] ?? 99,
+                ];
             }
 
-            usort($entries, function (array $a, array $b): int {
+            // Best first: the soft ordering score, then the day, the start, the room.
+            usort($starts, function (array $a, array $b): int {
                 if ($a['score'] !== $b['score']) {
                     return $a['score'] <=> $b['score'];
                 }
                 if ($a['day_rank'] !== $b['day_rank']) {
                     return $a['day_rank'] <=> $b['day_rank'];
                 }
-                if ($a['placement']->startMin !== $b['placement']->startMin) {
-                    return $a['placement']->startMin <=> $b['placement']->startMin;
-                }
 
-                return strcmp($a['placement']->roomId, $b['placement']->roomId);
+                return $a['cell']->startMin <=> $b['cell']->startMin;
             });
 
-            $candidates = [];
-            foreach ($entries as $entry) {
-                $candidates[] = $entry['placement'];
-            }
+            $candidates = new CandidatePool(array_column($starts, 'cell'), array_column($starts, 'rooms'), $places);
 
             $this->precomputedCandidates[$event->index] = $candidates;
             $this->initialDomainCountByEvent[$event->index] = count($candidates);
             $this->precomputeCandidatesTotal += count($candidates);
 
-            if ($candidates === []) {
+            if ($candidates->isEmpty()) {
                 $this->setTermination('zero_domain_precheck', 'event_index:'.$event->index);
                 $this->precomputeSeconds = microtime(true) - $startedAt;
 
@@ -527,7 +587,7 @@ final class BacktrackingScheduler
                 'domain' => $this->initialDomainCountByEvent[$event->index] ?? PHP_INT_MAX,
                 'requires_lab' => $event->requiresLab ? 1 : 0,
                 'enrollment' => $event->enrollment,
-                'instructor_span' => count($this->eventsByInstructor[$event->instructorId] ?? []),
+                'instructor_span' => max(array_map(fn (string $t) => count($this->eventsByInstructor[$t] ?? []), $event->teacherIds())),
                 'section_span' => count($this->eventsBySection[$event->courseSectionId] ?? []),
                 'section_instructor_span' => count($this->eventsBySectionInstructor[$event->sectionInstructorId] ?? []),
             ];
@@ -617,12 +677,22 @@ final class BacktrackingScheduler
      */
     private function countFeasibleCandidates(PlacementEvent $event, array $state, int $stopAt = PHP_INT_MAX): int
     {
+        $pool = $this->precomputedCandidates[$event->index] ?? null;
+        if ($pool === null) {
+            return 0;
+        }
+
+        // A start whose time is taken is passed over with all its rooms: in a
+        // crowded week most are, and each has dozens of rooms.
         $count = 0;
-        foreach ($this->precomputedCandidates[$event->index] ?? [] as $candidate) {
-            if ($this->isCandidateFeasible($event, $candidate, $state)) {
-                $count++;
-                if ($count >= $stopAt) {
-                    break;
+        foreach (array_keys($pool->cells()) as $c) {
+            $rooms = $pool->roomsAt($c);
+            if (! $this->timeFeasible($event, $pool->place($c, $rooms[0]), $state)) {
+                continue;
+            }
+            foreach ($rooms as $roomId) {
+                if ($this->roomFeasible($event, $pool->place($c, $roomId), $state) && ++$count >= $stopAt) {
+                    return $count;
                 }
             }
         }
@@ -631,51 +701,32 @@ final class BacktrackingScheduler
     }
 
     /**
-     * @param  array{assignments:array<int, Placement>,assigned_keys:array<int, string>,room_day_intervals:array<string, array<string, array<int, array{start:int,end:int}>>>,instructor_day_intervals:array<string, array<string, array<int, array{start:int,end:int}>>>,section_day_intervals:array<string, array<string, array<int, array{start:int,end:int}>>>,instructor_day_counts:array<string, array<string, int>>,instructor_weekly_minutes:array<string, int>,assigned_count:int}  $state
-     * @return list<Placement>
-     */
-    private function feasibleCandidatesForState(PlacementEvent $event, array $state): array
-    {
-        // The candidates were ranked once, before anything was placed, so they
-        // all say "the earliest hour is best" — which is how a week ends up as
-        // a wall at 08:00 and an empty afternoon. When the week is to be
-        // spread, what is already placed has a say instead.
-        if ($this->spreadsOverDay) {
-            return $this->sortedByCrowd($event, $state);
-        }
-
-        $out = [];
-        foreach ($this->precomputedCandidates[$event->index] ?? [] as $candidate) {
-            if ($this->isCandidateFeasible($event, $candidate, $state)) {
-                $out[] = $candidate;
-            }
-        }
-
-        return $out;
-    }
-
-    /**
-     * The places this lecture may go, emptiest hour first.
+     * The starts this lecture may take now, in the order they are tried, as
+     * positions in its pool's starts.
      *
-     * @return list<Placement>
+     * The places were ranked once, before anything was placed, so they all
+     * say "the earliest hour is best" — which is how a week ends up as a wall
+     * at 08:00 and an empty afternoon. When the week is to be spread, what is
+     * already placed has a say instead: the emptiest hour first. A start's
+     * rooms are tried in the pool's order, so the order is the one weighing
+     * every place in turn gave, without weighing the rooms of a taken start.
+     *
+     * @return list<int>
      */
-    private function sortedByCrowd(PlacementEvent $event, array $state): array
+    private function orderedStarts(PlacementEvent $event, CandidatePool $pool, array $state): array
     {
         $rows = [];
-        foreach ($this->precomputedCandidates[$event->index] ?? [] as $position => $candidate) {
-            if (! $this->isCandidateFeasible($event, $candidate, $state)) {
-                continue;
+        foreach ($pool->cells() as $c => $cell) {
+            $probe = $pool->place($c, $pool->roomsAt($c)[0]);
+            if ($this->timeFeasible($event, $probe, $state)) {
+                $rows[] = [$this->spreadsOverDay ? $this->crowdAt($probe, $state) : 0, $c];
             }
-            $rows[] = [
-                'crowd' => $this->crowdAt($candidate, $state),
-                'rank' => $position,
-                'placement' => $candidate,
-            ];
+        }
+        if ($this->spreadsOverDay) {
+            usort($rows, static fn (array $a, array $b): int => $a[0] <=> $b[0] ?: $a[1] <=> $b[1]);
         }
 
-        usort($rows, static fn (array $a, array $b): int => $a['crowd'] <=> $b['crowd'] ?: $a['rank'] <=> $b['rank']);
-
-        return array_map(static fn (array $row): Placement => $row['placement'], $rows);
+        return array_column($rows, 1);
     }
 
     /**
@@ -683,13 +734,7 @@ final class BacktrackingScheduler
      */
     private function hasAnyFeasibleCandidate(PlacementEvent $event, array $state): bool
     {
-        foreach ($this->precomputedCandidates[$event->index] ?? [] as $candidate) {
-            if ($this->isCandidateFeasible($event, $candidate, $state)) {
-                return true;
-            }
-        }
-
-        return false;
+        return $this->countFeasibleCandidates($event, $state, 1) > 0;
     }
 
     /**
@@ -728,9 +773,11 @@ final class BacktrackingScheduler
 
         $picked = [];
 
-        foreach ($this->eventsByInstructor[$event->instructorId] ?? [] as $idx) {
-            if (! isset($state['assignments'][$idx])) {
-                $picked[$idx] = true;
+        foreach ($event->teacherIds() as $teacherId) {
+            foreach ($this->eventsByInstructor[$teacherId] ?? [] as $idx) {
+                if (! isset($state['assignments'][$idx])) {
+                    $picked[$idx] = true;
+                }
             }
         }
         foreach ($this->eventsBySection[$event->courseSectionId] ?? [] as $idx) {
@@ -757,20 +804,6 @@ final class BacktrackingScheduler
     /**
      * @param  array{assignments:array<int, Placement>,assigned_keys:array<int, string>,room_day_intervals:array<string, array<string, array<int, array{start:int,end:int}>>>,instructor_day_intervals:array<string, array<string, array<int, array{start:int,end:int}>>>,section_day_intervals:array<string, array<string, array<int, array{start:int,end:int}>>>,instructor_day_counts:array<string, array<string, int>>,instructor_weekly_minutes:array<string, int>,assigned_count:int}  $state
      */
-    private function applyCandidate(PlacementEvent $event, Placement $candidate, array &$state): bool
-    {
-        if (! $this->isCandidateFeasible($event, $candidate, $state)) {
-            return false;
-        }
-
-        $this->storePlacementInState($event, $candidate, $state);
-
-        return true;
-    }
-
-    /**
-     * @param  array{assignments:array<int, Placement>,assigned_keys:array<int, string>,room_day_intervals:array<string, array<string, array<int, array{start:int,end:int}>>>,instructor_day_intervals:array<string, array<string, array<int, array{start:int,end:int}>>>,section_day_intervals:array<string, array<string, array<int, array{start:int,end:int}>>>,instructor_day_counts:array<string, array<string, int>>,instructor_weekly_minutes:array<string, int>,assigned_count:int}  $state
-     */
     private function removeCandidate(PlacementEvent $event, array &$state): void
     {
         $placement = $state['assignments'][$event->index] ?? null;
@@ -780,17 +813,19 @@ final class BacktrackingScheduler
 
         unset($state['assignments'][$event->index], $state['assigned_keys'][$event->index]);
         $state['assigned_count'] = max(0, $state['assigned_count'] - 1);
+        $state['hash'] ^= $this->zobrist($event->index, $placement);
 
         unset($state['room_day_intervals'][$placement->roomId][$placement->day][$event->index]);
-        unset($state['instructor_day_intervals'][$event->instructorId][$placement->day][$event->index]);
         unset($state['section_day_intervals'][$event->courseSectionId][$placement->day][$event->index]);
 
-        if (isset($state['instructor_day_counts'][$event->instructorId][$placement->day])) {
-            $state['instructor_day_counts'][$event->instructorId][$placement->day] = max(0, $state['instructor_day_counts'][$event->instructorId][$placement->day] - 1);
-        }
-
         $duration = $this->durationMinutes($placement);
-        $state['instructor_weekly_minutes'][$event->instructorId] = max(0, (int) ($state['instructor_weekly_minutes'][$event->instructorId] ?? 0) - $duration);
+        foreach ($event->teacherIds() as $teacherId) {
+            unset($state['instructor_day_intervals'][$teacherId][$placement->day][$event->index]);
+            if (isset($state['instructor_day_counts'][$teacherId][$placement->day])) {
+                $state['instructor_day_counts'][$teacherId][$placement->day] = max(0, $state['instructor_day_counts'][$teacherId][$placement->day] - 1);
+            }
+            $state['instructor_weekly_minutes'][$teacherId] = max(0, (int) ($state['instructor_weekly_minutes'][$teacherId] ?? 0) - $this->loadMinutes($event, $teacherId, $duration));
+        }
 
         foreach ($this->bucketsOf($placement) as $bucket) {
             $state['slot_counts'][$bucket] = max(0, (int) ($state['slot_counts'][$bucket] ?? 0) - 1);
@@ -836,12 +871,9 @@ final class BacktrackingScheduler
         $state['assignments'][$index] = $placement;
         $state['assigned_keys'][$index] = $this->placementKey($placement);
         $state['assigned_count']++;
+        $state['hash'] ^= $this->zobrist($index, $placement);
 
         $state['room_day_intervals'][$placement->roomId][$placement->day][$index] = [
-            'start' => $placement->startMin,
-            'end' => $placement->endMin,
-        ];
-        $state['instructor_day_intervals'][$event->instructorId][$placement->day][$index] = [
             'start' => $placement->startMin,
             'end' => $placement->endMin,
         ];
@@ -850,8 +882,15 @@ final class BacktrackingScheduler
             'end' => $placement->endMin,
         ];
 
-        $state['instructor_day_counts'][$event->instructorId][$placement->day] = ((int) ($state['instructor_day_counts'][$event->instructorId][$placement->day] ?? 0)) + 1;
-        $state['instructor_weekly_minutes'][$event->instructorId] = ((int) ($state['instructor_weekly_minutes'][$event->instructorId] ?? 0)) + $this->durationMinutes($placement);
+        $duration = $this->durationMinutes($placement);
+        foreach ($event->teacherIds() as $teacherId) {
+            $state['instructor_day_intervals'][$teacherId][$placement->day][$index] = [
+                'start' => $placement->startMin,
+                'end' => $placement->endMin,
+            ];
+            $state['instructor_day_counts'][$teacherId][$placement->day] = ((int) ($state['instructor_day_counts'][$teacherId][$placement->day] ?? 0)) + 1;
+            $state['instructor_weekly_minutes'][$teacherId] = ((int) ($state['instructor_weekly_minutes'][$teacherId] ?? 0)) + $this->loadMinutes($event, $teacherId, $duration);
+        }
 
         foreach ($this->bucketsOf($placement) as $bucket) {
             $state['slot_counts'][$bucket] = ((int) ($state['slot_counts'][$bucket] ?? 0)) + 1;
@@ -863,8 +902,15 @@ final class BacktrackingScheduler
      */
     private function isCandidateFeasible(PlacementEvent $event, Placement $candidate, array $state): bool
     {
-        $this->candidateChecks++;
+        return $this->timeFeasible($event, $candidate, $state) && $this->roomFeasible($event, $candidate, $state);
+    }
 
+    /**
+     * What a place asks of its room: big enough, free then, not taken by
+     * another faculty's week, and no wall written about it in the way.
+     */
+    private function roomFeasible(PlacementEvent $event, Placement $candidate, array $state): bool
+    {
         if ($this->settings->isCapacityThresholdHard()) {
             $room = $this->roomById[$candidate->roomId] ?? null;
             if ($room === null) {
@@ -885,10 +931,33 @@ final class BacktrackingScheduler
             }
         }
 
+        if ($this->ctx->roomTakenElsewhere($candidate)) {
+            return false;
+        }
+
+        // Rules written about this teacher, room, course, department or
+        // college. The search has to ask the same question the final check
+        // will: without this, it would build a week around a closed window and
+        // only be told afterwards.
+        return ! $this->ctx->scoped()->forbidsCandidate($event, $candidate, $state['assignments'], $this->events);
+    }
+
+    /**
+     * What a start asks whatever the room: its teachers and its section free
+     * then, inside the teachers' open hours, and no teacher's day or week past
+     * its limit. The same for every room at one start, so a start that fails
+     * is passed over with all its rooms unweighed.
+     */
+    private function timeFeasible(PlacementEvent $event, Placement $candidate, array $state): bool
+    {
+        $this->candidateChecks++;
+
         if ($this->settings->isHardEnabled('no_instructor_overlap')) {
-            $instructorIntervals = $state['instructor_day_intervals'][$event->instructorId][$candidate->day] ?? [];
-            if ($this->overlapsAny($instructorIntervals, $candidate->startMin, $candidate->endMin)) {
-                return false;
+            foreach ($event->teacherIds() as $teacherId) {
+                $instructorIntervals = $state['instructor_day_intervals'][$teacherId][$candidate->day] ?? [];
+                if ($this->overlapsAny($instructorIntervals, $candidate->startMin, $candidate->endMin)) {
+                    return false;
+                }
             }
         }
 
@@ -900,34 +969,28 @@ final class BacktrackingScheduler
         }
 
         if ($this->settings->isHardEnabled('instructor_availability')
-            && ! $this->placementInsideInstructorAvailability($event->instructorId, $candidate)) {
+            && ! $this->insideEveryTeachersAvailability($event, $candidate)) {
             return false;
         }
 
-        if ($this->settings->isMaxDailyLecturesHardEnabled()) {
-            $currentDayCount = (int) ($state['instructor_day_counts'][$event->instructorId][$candidate->day] ?? 0);
-            if ($currentDayCount + 1 > max(1, $this->settings->maxDailyLectures())) {
-                return false;
-            }
-        }
-
-        $limits = $this->ctx->instructorWeeklyLoadLimitsByInstructorId[$event->instructorId] ?? null;
-        if (is_array($limits)) {
-            $maxHours = (int) ($limits['max'] ?? 0);
-            if ($maxHours > 0) {
-                $currentMinutes = (int) ($state['instructor_weekly_minutes'][$event->instructorId] ?? 0);
-                if (($currentMinutes + $this->durationMinutes($candidate)) > ($maxHours * 60)) {
+        foreach ($event->teacherIds() as $teacherId) {
+            if ($this->settings->isMaxDailyLecturesHardEnabled()) {
+                $currentDayCount = (int) ($state['instructor_day_counts'][$teacherId][$candidate->day] ?? 0);
+                if ($currentDayCount + 1 > max(1, $this->settings->maxDailyLectures())) {
                     return false;
                 }
             }
-        }
 
-        // Rules written about this teacher, room, course, department or
-        // college. The search has to ask the same question the final check
-        // will: without this, it would build a week around a closed window and
-        // only be told afterwards.
-        if ($this->ctx->scoped()->forbidsCandidate($event, $candidate, $state['assignments'], $this->events)) {
-            return false;
+            $limits = $this->ctx->instructorWeeklyLoadLimitsByInstructorId[$teacherId] ?? null;
+            if (is_array($limits)) {
+                $maxHours = (int) ($limits['max'] ?? 0);
+                if ($maxHours > 0) {
+                    $currentMinutes = (int) ($state['instructor_weekly_minutes'][$teacherId] ?? 0);
+                    if (($currentMinutes + $this->loadMinutes($event, $teacherId, $this->durationMinutes($candidate))) > ($maxHours * 60)) {
+                        return false;
+                    }
+                }
+            }
         }
 
         return true;
@@ -947,34 +1010,34 @@ final class BacktrackingScheduler
         return false;
     }
 
-    private function placementInsideInstructorAvailability(string $instructorId, Placement $placement): bool
+    /** A meeting fits only where every teacher on it is free. */
+    private function insideEveryTeachersAvailability(PlacementEvent $event, Placement $placement): bool
     {
-        $preferred = $this->ctx->instructorPreferredAvailabilityByInstructorId[$instructorId] ?? [];
-        $unavailable = $this->ctx->instructorUnavailableAvailabilityByInstructorId[$instructorId] ?? [];
-
-        foreach ($unavailable as $window) {
-            if ($window['day'] !== $placement->day) {
-                continue;
-            }
-            if (TimeUtil::intervalsOverlap($placement->startMin, $placement->endMin, $window['startMin'], $window['endMin'])) {
+        foreach ($event->teacherIds() as $teacherId) {
+            if (! $this->placementInsideInstructorAvailability($teacherId, $placement)) {
                 return false;
             }
         }
 
-        if ($preferred === []) {
-            return true;
+        return true;
+    }
+
+    /** The minutes of a meeting that count towards one teacher's load: their share of it. */
+    private function loadMinutes(PlacementEvent $event, string $teacherId, int $minutes): int
+    {
+        return (int) round($minutes * $event->shareOf($teacherId));
+    }
+
+    /** Same rule as HardConstraintValidator: only a closed time is out of bounds; a preferred one is tried first. */
+    private function placementInsideInstructorAvailability(string $instructorId, Placement $placement): bool
+    {
+        foreach ($this->ctx->instructorUnavailableAvailabilityByInstructorId[$instructorId] ?? [] as $window) {
+            if ($placement->meets($window)) {
+                return false;
+            }
         }
 
-        foreach ($preferred as $window) {
-            if ($window['day'] !== $placement->day) {
-                continue;
-            }
-            if ($window['startMin'] <= $placement->startMin && $window['endMin'] >= $placement->endMin) {
-                return true;
-            }
-        }
-
-        return false;
+        return true;
     }
 
     private function crudeBoundsFail(): ?string
@@ -1002,12 +1065,11 @@ final class BacktrackingScheduler
         $requiredMinutesByInstructor = [];
         foreach ($this->events as $event) {
             $placement = $state['assignments'][$event->index] ?? null;
-            if ($placement !== null) {
-                $requiredMinutesByInstructor[$event->instructorId] = ($requiredMinutesByInstructor[$event->instructorId] ?? 0) + $this->durationMinutes($placement);
-                continue;
-            }
             // Not yet placed, so it is worth however long it is.
-            $requiredMinutesByInstructor[$event->instructorId] = ($requiredMinutesByInstructor[$event->instructorId] ?? 0) + $event->duration($this->settings);
+            $minutes = $placement !== null ? $this->durationMinutes($placement) : $event->duration($this->settings);
+            foreach ($event->teacherIds() as $teacherId) {
+                $requiredMinutesByInstructor[$teacherId] = ($requiredMinutesByInstructor[$teacherId] ?? 0) + $this->loadMinutes($event, $teacherId, $minutes);
+            }
         }
 
         foreach ($requiredMinutesByInstructor as $instructorId => $requiredMinutes) {
@@ -1101,44 +1163,40 @@ final class BacktrackingScheduler
     /**
      * @param  array{assignments:array<int, Placement>,assigned_keys:array<int, string>,room_day_intervals:array<string, array<string, array<int, array{start:int,end:int}>>>,instructor_day_intervals:array<string, array<string, array<int, array{start:int,end:int}>>>,section_day_intervals:array<string, array<string, array<int, array{start:int,end:int}>>>,instructor_day_counts:array<string, array<string, int>>,instructor_weekly_minutes:array<string, int>,assigned_count:int}  $state
      */
-    private function buildStateKey(array $state, int $depth): string
+    private function buildStateKey(array $state, int $depth): ?int
     {
         if ($this->failedStateCacheMax < 1 || $depth < $this->failedStateCacheMinDepth) {
-            return '';
+            return null;
         }
 
-        if ($state['assigned_keys'] === []) {
-            return '';
-        }
-
-        $keys = $state['assigned_keys'];
-        ksort($keys);
-
-        $parts = [];
-        foreach ($keys as $idx => $value) {
-            $parts[] = $idx.'='.$value;
-        }
-
-        return implode(';', $parts);
+        return $state['assigned_count'] > 0 ? $state['hash'] : null;
     }
 
-    private function rememberFailedState(string $key): void
+    /**
+     * A random number for one lecture at one place, the same each time it is
+     * asked. A state's key is its lectures' numbers XOR-ed together, kept up
+     * to date as each is placed and taken back (Zobrist hashing): one step
+     * where writing the whole week out took thousands.
+     */
+    private function zobrist(int $index, Placement $placement): int
     {
-        if ($key === '' || isset($this->failedStateCache[$key])) {
+        return unpack('q', hash('xxh64', $index.'='.$this->placementKey($placement), true))[1];
+    }
+
+    private function rememberFailedState(int $key): void
+    {
+        if ($this->failedStateCacheMax < 1 || isset($this->failedStateCache[$key])) {
             return;
         }
 
-        $this->failedStateCache[$key] = true;
-        $this->failedStateQueue[] = $key;
-
-        if (count($this->failedStateQueue) <= $this->failedStateCacheMax) {
-            return;
-        }
-
-        $oldest = array_shift($this->failedStateQueue);
+        $slot = $this->failedStateNext;
+        $oldest = $this->failedStateRing[$slot] ?? null;
         if ($oldest !== null) {
             unset($this->failedStateCache[$oldest]);
         }
+        $this->failedStateRing[$slot] = $key;
+        $this->failedStateCache[$key] = true;
+        $this->failedStateNext = ($slot + 1) % $this->failedStateCacheMax;
     }
 
     /**
@@ -1160,6 +1218,8 @@ final class BacktrackingScheduler
             // "prefer the morning" turns a week into a wall at 08:00.
             'slot_counts' => [],
             'assigned_count' => 0,
+            // Every placed lecture's `zobrist()` number XOR-ed together.
+            'hash' => 0,
         ];
 
         foreach ($assignments as $index => $placement) {
@@ -1185,6 +1245,23 @@ final class BacktrackingScheduler
         return sprintf('%02d|%04d|%04d|%s', (int) $dayRank, $placement->startMin, $placement->endMin, $placement->roomId);
     }
 
+    /** A php.ini size ("512M", "2G", "-1") in bytes; 0 for no limit. */
+    private static function bytes(string $size): int
+    {
+        $size = trim($size);
+        if ($size === '' || $size === '-1') {
+            return 0;
+        }
+        $value = (int) $size;
+
+        return match (strtolower(substr($size, -1))) {
+            'g' => $value * 1024 ** 3,
+            'm' => $value * 1024 ** 2,
+            'k' => $value * 1024,
+            default => $value,
+        };
+    }
+
     private function setTermination(string $reason, ?string $detail = null): void
     {
         if ($this->terminationReason !== null) {
@@ -1203,6 +1280,11 @@ final class BacktrackingScheduler
         }
         if ($this->deadline > 0 && microtime(true) > $this->deadline) {
             $this->setTermination('max_seconds_exceeded');
+
+            return true;
+        }
+        if ($this->memoryCeiling > 0 && memory_get_usage() > $this->memoryCeiling) {
+            $this->setTermination('memory_exceeded');
 
             return true;
         }
@@ -1252,7 +1334,8 @@ final class BacktrackingScheduler
         $this->terminationDetail = null;
         $this->lastHardestUnscheduled = [];
         $this->failedStateCache = [];
-        $this->failedStateQueue = [];
+        $this->failedStateRing = [];
+        $this->failedStateNext = 0;
     }
 
     /**
@@ -1263,6 +1346,11 @@ final class BacktrackingScheduler
     {
         $rows = [];
 
+        // The places left are counted up to a few dozen: enough to tell the
+        // hardest lectures apart. Counted to the end, a term's thousand
+        // lectures left took five minutes after the search had stopped.
+        $enough = 64;
+        $done = 0;
         foreach ($this->nonFixedStaticOrder as $idx) {
             if (isset($state['assignments'][$idx])) {
                 continue;
@@ -1272,6 +1360,10 @@ final class BacktrackingScheduler
             if ($event === null) {
                 continue;
             }
+            if (++$done % 50 === 0 && $this->events !== []) {
+                // Where the search got to; the run can still be stopped here.
+                $this->report(0.15 + 0.75 * min(1.0, $this->maxDepth / count($this->events)));
+            }
 
             $rows[] = [
                 'event_index' => $idx,
@@ -1279,7 +1371,7 @@ final class BacktrackingScheduler
                 'section_id' => $event->courseSectionId,
                 'section_instructor_id' => $event->sectionInstructorId,
                 'instructor_id' => $event->instructorId,
-                'domain_count' => $this->countFeasibleCandidates($event, $state),
+                'domain_count' => $this->countFeasibleCandidates($event, $state, $enough),
                 'enrollment' => $event->enrollment,
                 'requires_lab' => $event->requiresLab,
             ];
@@ -1300,6 +1392,15 @@ final class BacktrackingScheduler
     }
 
     /**
+     * Each lecture in turn moved to the best of a sample of its places that
+     * the search's own checks allow, when that leaves the week better —
+     * meeting fewer lectures of its streams first, then costing less — until
+     * a pass changes nothing or its time is up.
+     *
+     * Moves are weighed by the `SoftLedger`, by what they change: this pass
+     * once scored the whole week for every place it tried, and on a term's
+     * week its six seconds came to a few dozen tries.
+     *
      * @param  array<int, Placement>  $assignments
      * @return array<int, Placement>
      */
@@ -1309,80 +1410,67 @@ final class BacktrackingScheduler
             return $assignments;
         }
 
-        // Its own budget: previously this pass could run until the whole solver
-        // deadline (minutes of CPU) re-scoring the full timetable for every try.
         $softDeadline = microtime(true) + self::SOFT_IMPROVE_MAX_SECONDS;
+        $ledger = new SoftLedger($this->settings, $this->events, $this->roomById, $this->gridCells, $this->ctx);
+        $ledger->load($assignments);
+        $state = $this->buildInitialState($assignments);
+        $this->phase = 'polish';
+        $this->polishBest = $ledger->total();
+        $polishStarted = microtime(true);
 
-        $best = $assignments;
-        $bestSoft = $this->softScorer->penalty($best, $this->events, $this->settings, $this->roomById, $this->gridCells, $this->ctx);
-        $state = $this->buildInitialState($best);
-
-        $changed = true;
-        $guard = 0;
-
-        while ($changed && $guard < 80) {
+        for ($pass = 0; $pass < 80; $pass++) {
             $changed = false;
-            $guard++;
-
-            foreach ($this->events as $event) {
-                if ($event->isFixed()) {
-                    continue;
+            foreach ($this->nonFixedStaticOrder as $index) {
+                if (microtime(true) > $softDeadline || $this->limitExceeded()) {
+                    break 2;
                 }
-
-                $orig = $state['assignments'][$event->index] ?? null;
-                if ($orig === null) {
+                $event = $this->eventByIndex[$index];
+                $orig = $state['assignments'][$index] ?? null;
+                $pool = $this->precomputedCandidates[$index] ?? null;
+                if ($orig === null || $pool === null || count($pool) < 2) {
                     continue;
                 }
 
                 $this->removeCandidate($event, $state);
-                $accepted = false;
-
-                // Candidates are pre-sorted best-first, so the head of the list is where gains are.
-                $tried = 0;
-                foreach ($this->precomputedCandidates[$event->index] ?? [] as $candidate) {
-                    if (++$tried > self::SOFT_IMPROVE_CANDIDATES) {
-                        break;
-                    }
-                    if (microtime(true) > $softDeadline || $this->limitExceeded()) {
-                        $this->storePlacementInState($event, $orig, $state);
-
-                        return $best;
-                    }
-                    if ($candidate->day === $orig->day && $candidate->startMin === $orig->startMin && $candidate->roomId === $orig->roomId) {
+                $best = null;
+                $bestMet = 0;
+                $bestDelta = -1e-9;
+                $last = count($pool) - 1;
+                for ($tried = 0; $tried < self::SOFT_IMPROVE_CANDIDATES; $tried++) {
+                    $candidate = $pool->at($this->rng->nextInt(0, $last));
+                    if ($candidate === $orig || ($this->ctx->relaxation?->adds($event, $orig, $candidate) ?? false)
+                        || ! $this->isCandidateFeasible($event, $candidate, $state)) {
                         continue;
                     }
-
-                    if (! $this->isCandidateFeasible($event, $candidate, $state)) {
+                    $met = $ledger->meetingsDelta($index, $candidate);
+                    if ($met > $bestMet) {
                         continue;
                     }
-
-                    $this->storePlacementInState($event, $candidate, $state);
-                    $trialAssignments = $state['assignments'];
-                    $soft = $this->softScorer->penalty($trialAssignments, $this->events, $this->settings, $this->roomById, $this->gridCells, $this->ctx);
-
-                    if ($soft < $bestSoft - 0.001) {
-                        $bestSoft = $soft;
-                        $best = $trialAssignments;
-                        $accepted = true;
-                        $changed = true;
-                        break;
+                    $delta = $ledger->delta($index, $candidate);
+                    if ($met < $bestMet || $delta < $bestDelta) {
+                        $best = $candidate;
+                        $bestMet = $met;
+                        $bestDelta = $delta;
                     }
-
-                    $this->removeCandidate($event, $state);
                 }
 
-                if (! $accepted) {
-                    $this->storePlacementInState($event, $orig, $state);
-                    continue;
+                if ($best !== null) {
+                    $ledger->move($index, $best);
+                    $this->polishBest = $ledger->total();
+                    $changed = true;
                 }
-
-                if ($accepted) {
-                    break;
-                }
+                $this->storePlacementInState($event, $best ?? $orig, $state);
+                $this->report(0.9 + 0.08 * min(1.0, (microtime(true) - $polishStarted) / max(0.001, $softDeadline - $polishStarted)));
+            }
+            if (! $changed) {
+                break;
             }
         }
 
-        return $best;
+        $improved = $state['assignments'];
+        ksort($improved);
+
+        return $improved;
     }
 
     private function tuningInt(string $key, int $default, int $min): int

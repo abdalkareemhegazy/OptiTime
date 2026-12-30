@@ -33,7 +33,7 @@ final class ScopedRule
         }
 
         return match ($this->scopeType) {
-            'instructor' => $event->instructorId === $this->scopeId,
+            'instructor' => in_array($this->scopeId, $event->teacherIds(), true),
             'room' => $placement->roomId === $this->scopeId,
             'course' => $event->courseId === $this->scopeId,
             'department' => $event->departmentId === $this->scopeId,

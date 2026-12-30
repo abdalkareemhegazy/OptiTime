@@ -129,12 +129,6 @@ final class TimeGrid
         return false;
     }
 
-    /** Whether the week has any room at all for a lecture of this length. */
-    public function hasRoomFor(int $durationMinutes): bool
-    {
-        return $this->cellsFor($durationMinutes) !== [];
-    }
-
     /**
      * The longest lecture the day can hold: the widest stretch between the
      * start of a legal start time and the next break or the end of the day.

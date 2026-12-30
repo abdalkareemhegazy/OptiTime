@@ -87,12 +87,6 @@ final class ScopedRuleCatalogue
         return in_array($scopeType, self::RULES[$key]['scopes'] ?? [], true);
     }
 
-    /** @return list<string> */
-    public static function scopesFor(string $key): array
-    {
-        return self::RULES[$key]['scopes'] ?? [];
-    }
-
     /**
      * The whole catalogue as the screens read it.
      *

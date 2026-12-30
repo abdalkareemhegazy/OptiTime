@@ -3,28 +3,35 @@
 namespace App\Scheduling;
 
 /**
- * Genetic search over placements (one placement per event).
+ * Genetic search over whole weeks, with every child settled by a short local
+ * search (a memetic algorithm, the kind that does best at timetabling).
  *
- * Performance notes — the fitness function is the hot path:
- *  - evaluations are cached per individual (elites and unchanged children are
- *    not re-scored) and skip building violation messages;
- *  - repair moves a violating event to the least-conflicting of a sample of
- *    its candidates instead of a random one, so it converges in far fewer
- *    full evaluations;
- *  - the population is seeded with a greedy, constraint-ordered timetable, so
- *    with elitism the result can never be worse than that seed;
- *  - the tail of the time budget polishes the winner with a local search that
- *    only accepts moves keeping every hard constraint satisfied.
+ *  1. The seed. The hardest lectures first, each to the snuggest free room at
+ *     the start the soft rules like best among a sample of the free ones —
+ *     weighed by the `SoftLedger`, so the week spreads over the day rather
+ *     than piling into its first hours — keeping the students the plans send
+ *     together apart where it can. What clashes is mended (`ConflictRepair`).
+ *  2. The first generation: the seed, shaken by a few moves and settled.
+ *  3. Evolution. Parents are picked by tournament; a child is one parent's
+ *     week taking the other's for whole teachers at a time, wherever that
+ *     fits; it is mutated by a few moves and settled by a short descent.
+ *     The best few go on unchanged.
+ *  4. Polish. The best week is annealed for what time is left.
+ *
+ * Every move is to a place that clashes with nothing (`Occupancy`) and that
+ * no scoped wall forbids, so a week that kept every hard rule keeps them, and
+ * no move adds a meeting of two lectures of one stream. Moves are weighed by
+ * what they change (`SoftLedger`), in hundredths of a millisecond, where a
+ * whole week's scoring takes fifty: the search that once spent seven minutes
+ * on a term's first generation alone now evolves it within its time.
  */
-final class GeneticScheduler
+final class GeneticScheduler implements TimetableEngine
 {
-    private const DEFAULT_PARENT_CONFLICT_FOCUS_PROBABILITY = 0.65;
-
-    private const DEFAULT_PARENT_CONFLICT_FOCUS_LIMIT = 32;
-
     private const DEFAULT_LARGE_EVENT_THRESHOLD = 120;
 
-    private const DEFAULT_VERY_LARGE_EVENT_THRESHOLD = 180;
+    private const DEFAULT_VERY_LARGE_EVENT_THRESHOLD = 400;
+
+    private const DEFAULT_HUGE_EVENT_THRESHOLD = 1200;
 
     private const DEFAULT_EARLY_STOP_STAGNATION_PATIENCE = 4;
 
@@ -32,17 +39,17 @@ final class GeneticScheduler
 
     private const DEFAULT_EARLY_STOP_LOW_GAIN_PATIENCE = 6;
 
-    /** Bounded so memory stays flat on long runs. */
-    private const EVAL_CACHE_LIMIT = 6000;
-
-    /** Candidates sampled when repair looks for the least-conflicting move. */
-    private const REPAIR_SAMPLE = 32;
-
-    /** Candidates tried per event in each polishing pass. */
-    private const POLISH_SAMPLE = 16;
-
     /** Share of the time budget kept for polishing the winner. */
     private const POLISH_TIME_SHARE = 0.15;
+
+    /** Share of what is left that mending a seed with clashes may take. */
+    private const MEND_SHARE = 0.3;
+
+    /** Free starts weighed by the ledger when the seed places a lecture. */
+    private const SEED_SAMPLE = 24;
+
+    /** Tries at a free place before a mutation gives a lecture up. */
+    private const MUTATION_TRIES = 6;
 
     private HardConstraintValidator $hardValidator;
 
@@ -56,17 +63,32 @@ final class GeneticScheduler
     /** @var array<int, RoomRef> */
     private array $rooms;
 
-    /** @var array<int, list<Placement>> */
+    /** @var array<int, CandidatePool> */
     private array $candidatePoolByEvent = [];
 
-    /** @var array<int, Placement> Memoised so repeated fallbacks reuse one object (stable cache keys). */
+    /** @var array<int, Placement> Memoised so repeated fallbacks reuse one object. */
     private array $bestEffortByEvent = [];
 
-    /** @var array<string, array{h:int,v:list<int>,s:?float,f:?float}> */
-    private array $evalCache = [];
+    /** @var list<int> the lectures a move can take somewhere else */
+    private array $movable = [];
 
-    /** @var callable|null fn(float $fraction): void */
+    /** @var array<string, list<int>> teacher => their movable lectures, crossed over together */
+    private array $byTeacher = [];
+
+    /** @var array<string, list<string>> a start's rooms, snuggest first */
+    private array $bySize = [];
+
+    /** @var callable|null fn(float, array): void */
     private $progressReporter = null;
+
+    /**
+     * What the run is doing, told with its progress (`TimetableEngine`):
+     * seeding, evolving (the generation, the leader's clashes and penalty),
+     * polishing (the best penalty yet).
+     *
+     * @var array{phase: string, hard?: int, best?: float, generation?: int}
+     */
+    private array $state = ['phase' => 'seed'];
 
     public function __construct(
         private ScheduleSettings $settings,
@@ -83,6 +105,8 @@ final class GeneticScheduler
         private int $elitism,
         ?int $seed,
         private ?TimeGrid $timeGrid = null,
+        /** @var array<int, CandidatePool>|null the places each lecture could go, when the caller has them already */
+        ?array $pools = null,
     ) {
         $this->timeGrid ??= TimeGrid::for($settings);
         $this->hardValidator = new HardConstraintValidator;
@@ -90,12 +114,17 @@ final class GeneticScheduler
         $this->rng = new SeededRandom($seed);
         $this->cells = $gridCells;
         $this->rooms = $rooms;
+        // The same places every engine is offered.
+        $this->candidatePoolByEvent = $pools ?? CandidatePools::build($settings, $events, $rooms, $this->timeGrid, $ctx);
         foreach ($this->events as $event) {
-            $this->candidatePoolByEvent[$event->index] = $this->buildCandidatePool($event);
+            if (! $event->isFixed() && count($this->poolOf($event->index)) > 1) {
+                $this->movable[] = $event->index;
+                $this->byTeacher[$event->instructorId][] = $event->index;
+            }
         }
     }
 
-    /** Receives progress as a fraction in [0, 1] once per generation. */
+    /** Receives progress as a fraction in [0, 1]. */
     public function setProgressReporter(?callable $reporter): void
     {
         $this->progressReporter = $reporter;
@@ -104,8 +133,9 @@ final class GeneticScheduler
     public function solve(): array
     {
         $startedAt = microtime(true);
-        $deadline = $startedAt + $this->maxSeconds;
-        $searchDeadline = $startedAt + $this->maxSeconds * (1 - self::POLISH_TIME_SHARE);
+        $budget = max(0.05, $this->maxSeconds);
+        $deadline = $startedAt + $budget;
+        $searchDeadline = $startedAt + $budget * (1 - self::POLISH_TIME_SHARE);
         $eventCount = count($this->events);
         $effectivePopulation = $this->effectivePopulation($eventCount);
         $effectiveGenerations = $this->effectiveGenerations($eventCount);
@@ -115,130 +145,118 @@ final class GeneticScheduler
             max(self::DEFAULT_EARLY_STOP_MIN_GENERATIONS, intdiv($effectiveGenerations, 10))
         );
 
-        $population = [$this->repair($this->greedyIndividual())];
-        while (count($population) < $effectivePopulation) {
-            $population[] = $this->repair($this->randomIndividual());
+        // 1. The seed, mended if it clashes.
+        $this->state = ['phase' => 'seed'];
+        $seed = $this->seedWeek();
+        $hard = $this->hardCount($seed);
+        if ($hard > 0 && microtime(true) < $searchDeadline) {
+            $repair = new ConflictRepair($this->settings, $this->events, $this->roomById, $this->ctx, $this->candidatePoolByEvent, $this->rng);
+            $mended = $repair->resolve($seed, microtime(true) + ($searchDeadline - microtime(true)) * self::MEND_SHARE);
+            $seed = $mended['assignments'];
+            $hard = $mended['hard'];
         }
-        $this->report(0.05);
+        $this->state = ['phase' => 'evolve', 'hard' => $hard, 'generation' => 0];
+        $this->report(0.15);
 
-        $best = $population[0];
-        $bestFitness = -INF;
-        $bestHard = PHP_INT_MAX;
-        $bestSoft = INF;
+        // 2. The first generation: the seed, shaken and settled.
+        $first = $this->individual($seed, $hard);
+        $population = [$first];
+        while (count($population) < $effectivePopulation && microtime(true) < $searchDeadline) {
+            $child = $this->copyOf($first);
+            $this->mutate($child, $this->shakeMoves(), $searchDeadline);
+            $this->improve($child, $this->improveTries(), $searchDeadline);
+            $population[] = $this->settled($child);
+            $this->report(0.15 + 0.05 * count($population) / $effectivePopulation);
+        }
+
+        // 3. Evolution.
+        $best = null;
         $gen = 0;
         $stagnation = 0;
         $lowGainStagnation = 0;
         $terminationReason = null;
-
-        while ($gen < $effectiveGenerations && microtime(true) < $searchDeadline) {
-            $scored = [];
-            $improvedInGeneration = false;
-            $materialSoftImprovementInGeneration = false;
-            foreach ($population as $ind) {
-                $score = $this->score($ind);
-                $scored[] = [
-                    'd' => $ind,
-                    'f' => $score['f'],
-                    'h' => $score['h'],
-                    's' => $score['s'],
-                    'violating_indexes' => $score['v'],
-                ];
-
-                if ($score['f'] > $bestFitness || ($score['f'] === $bestFitness && $score['h'] < $bestHard)) {
-                    $prevBestSoft = $bestSoft;
-                    $bestFitness = $score['f'];
-                    $best = $ind;
-                    $bestHard = $score['h'];
-                    $bestSoft = $score['s'];
-                    $improvedInGeneration = true;
-                    if (! is_finite($prevBestSoft) || (($prevBestSoft - $score['s']) > $this->materialSoftGainEpsilon($prevBestSoft))) {
-                        $materialSoftImprovementInGeneration = true;
-                    }
-                }
+        $evolutionStart = microtime(true);
+        while (true) {
+            usort($population, fn (array $a, array $b): int => $this->compare($a, $b));
+            $leader = $population[0];
+            $improved = $best === null || $this->compare($leader, $best) < 0;
+            $material = $best === null || $leader['hard'] < $best['hard']
+                || $leader['ledger']->meetings() < $best['ledger']->meetings()
+                || ($best['ledger']->total() - $leader['ledger']->total()) > $this->materialSoftGainEpsilon($best['ledger']->total());
+            if ($improved) {
+                $best = $leader;
             }
+            $this->state = ['phase' => 'evolve', 'hard' => $best['hard'], 'best' => round($best['ledger']->total(), 3), 'generation' => $gen];
+            $stagnation = $improved ? 0 : $stagnation + 1;
+            $lowGainStagnation = $material ? 0 : $lowGainStagnation + 1;
 
-            usort($scored, fn ($a, $b) => $b['f'] <=> $a['f']);
-
-            $stagnation = $improvedInGeneration ? 0 : ($stagnation + 1);
-            $lowGainStagnation = $materialSoftImprovementInGeneration ? 0 : ($lowGainStagnation + 1);
-            if ($bestHard === 0 && ($gen + 1) >= $minGenerationsBeforeStop) {
+            if ($gen >= $effectiveGenerations) {
+                $terminationReason = 'max_generations_reached';
+                break;
+            }
+            if (microtime(true) >= $searchDeadline) {
+                $terminationReason = 'max_seconds_exceeded';
+                break;
+            }
+            if ($best['hard'] === 0 && $gen + 1 >= $minGenerationsBeforeStop) {
                 if ($stagnation >= $stagnationPatience) {
                     $terminationReason = 'converged_stagnation';
-                    $gen++;
                     break;
                 }
                 if ($lowGainStagnation >= $this->lowGainPatience($eventCount)) {
                     $terminationReason = 'converged_low_gain';
-                    $gen++;
                     break;
                 }
             }
 
-            $next = [];
-            for ($e = 0; $e < $this->elitism && $e < count($scored); $e++) {
-                $next[] = $scored[$e]['d'];
+            $next = array_slice($population, 0, max(0, min($this->elitism, count($population))));
+            while (count($next) < $effectivePopulation && microtime(true) < $searchDeadline) {
+                $mother = $this->tournamentPick($population);
+                $father = $this->tournamentPick($population);
+                $child = $this->rng->nextFloat() < $this->crossoverRate
+                    ? $this->crossover($mother, $father, $searchDeadline)
+                    : $this->copyOf($mother);
+                $this->mutate($child, $this->mutationMoves(), $searchDeadline);
+                $this->improve($child, $this->improveTries(), $searchDeadline);
+                $next[] = $this->settled($child);
             }
-
-            while (count($next) < $effectivePopulation) {
-                $p1 = $this->tournamentPick($scored);
-                $p2 = $this->tournamentPick($scored);
-                $child = $p1['d'];
-                if ($this->rng->nextFloat() < $this->crossoverRate) {
-                    $child = $this->crossoverPlacements($p1['d'], $p2['d']);
-                }
-
-                $focusIndices = [];
-                if ($this->rng->nextFloat() < self::DEFAULT_PARENT_CONFLICT_FOCUS_PROBABILITY) {
-                    $focusIndices = $this->mergeFocusIndexes($p1['violating_indexes'] ?? [], $p2['violating_indexes'] ?? []);
-                }
-                $child = $this->mutatePlacements($child, $focusIndices);
-                $child = $this->repair($child, $focusIndices);
-                $next[] = $child;
+            if (count($next) < 2 && count($population) >= 2) {
+                // The clock ran out while breeding: the generation is not finished.
+                $terminationReason = 'max_seconds_exceeded';
+                break;
             }
-
             $population = $next;
             $gen++;
-            $this->report(0.05 + 0.85 * min(1, $gen / max(1, $effectiveGenerations)));
+            $share = ($searchDeadline - $evolutionStart) > 0
+                ? (microtime(true) - $evolutionStart) / ($searchDeadline - $evolutionStart)
+                : 1.0;
+            $this->report(0.2 + 0.65 * min(1.0, max($share, $gen / max(1, $effectiveGenerations))));
+        }
+        $best ??= $population[0];
+
+        // 4. Polish, when the week keeps every hard rule.
+        $assignments = $best['a'];
+        if ($best['hard'] === 0) {
+            $polishDeadline = min($deadline, microtime(true) + max(0.05, $budget * self::POLISH_TIME_SHARE));
+            $assignments = $this->polish($best, $polishDeadline);
         }
 
-        if ($terminationReason === null) {
-            $terminationReason = microtime(true) >= $searchDeadline
-                ? 'max_seconds_exceeded'
-                : ($gen >= $effectiveGenerations ? 'max_generations_reached' : 'completed');
-        }
-
-        if ($bestHard === 0) {
-            $polishDeadline = min($deadline, microtime(true) + max(0.5, $this->maxSeconds * self::POLISH_TIME_SHARE));
-            $best = $this->polish($best, $bestSoft, $polishDeadline);
-        }
-
-        // The winner is scored whatever happened above. `$bestFitness` and
-        // `$bestSoft` start life as -INF and INF so that the first individual
-        // always beats them, and on a problem big enough that the search never
-        // completes a generation — the initial population alone exhausting the
-        // time budget — nothing ever overwrote them. Those sentinels then left
-        // here as the reported score, and the job died writing them down,
-        // because JSON has no way to spell infinity. Scoring here unconditionally
-        // means what is returned is always a measurement of what is returned.
-        $score = $this->score($best);
-        $bestSoft = $score['s'];
-        $bestFitness = $score['f'];
+        // The winner, measured with the scorer and the validator themselves.
+        $soft = $this->softScorer->penalty($assignments, $this->events, $this->settings, $this->roomById, $this->cells, $this->ctx);
+        $final = $this->hardValidator->evaluate($assignments, $this->events, $this->settings, $this->roomById, $this->ctx);
         $this->report(0.99);
 
-        // Messages are only built once, for the winner.
-        $final = $this->hardValidator->evaluate($best, $this->events, $this->settings, $this->roomById, $this->ctx);
-
         return [
-            'assignments' => $best,
-            'fitness' => $bestFitness,
+            'assignments' => $assignments,
+            'fitness' => $this->fitnessFrom($final['count'], $soft),
             'hard_violations' => $final['count'],
             'hard_breakdown' => $final['by_constraint'],
             'hard_errors' => $final['errors'],
-            'soft_penalty' => $bestSoft,
+            'soft_penalty' => $soft,
             'generations' => $gen,
-            // No generation at all means the population was built and repaired
-            // but never evolved, so this is a feasible timetable that nothing
-            // improved. Worth saying rather than passing off as a search result.
+            // No generation at all means the first population was built but
+            // never evolved: a feasible week nothing improved on. Worth saying
+            // rather than passing off as a search result.
             'unoptimised' => $gen === 0,
             'termination_reason' => $terminationReason,
             'effective_population' => $effectivePopulation,
@@ -251,7 +269,7 @@ final class GeneticScheduler
     private function report(float $fraction): void
     {
         if ($this->progressReporter !== null) {
-            ($this->progressReporter)(max(0.0, min(1.0, $fraction)));
+            ($this->progressReporter)(max(0.0, min(1.0, $fraction)), $this->state);
         }
     }
 
@@ -260,141 +278,247 @@ final class GeneticScheduler
         return 1_000_000.0 - ($hard * 1_000_000.0) - $soft;
     }
 
-    /* ---- Evaluation with a per-individual cache ------------------------------------- */
+    /* ---- Individuals --------------------------------------------------------------------- */
 
     /**
-     * Placements come from shared candidate pools (or memoised fallbacks and
-     * fixed placements), so an individual is identified by its objects' ids.
+     * A week with its bookkeeping: who holds what and when, and the soft
+     * rules' account of it.
+     *
+     * @param  array<int, Placement>  $assignments
+     * @return array{a: array<int, Placement>, occ: Occupancy, ledger: SoftLedger, hard: int}
      */
-    private function signature(array $ind): string
+    private function individual(array $assignments, int $hard): array
     {
-        $ids = [];
-        foreach ($this->events as $event) {
-            $placement = $ind[$event->index] ?? null;
-            $ids[] = $placement === null ? 0 : spl_object_id($placement);
-        }
+        $ledger = new SoftLedger($this->settings, $this->events, $this->roomById, $this->cells, $this->ctx);
+        $ledger->load($assignments);
 
-        return implode(',', $ids);
-    }
-
-    /** @return array{h:int,v:list<int>,s:float,f:float} */
-    private function score(array $ind): array
-    {
-        $key = $this->signature($ind);
-        $cached = $this->evalCache[$key] ?? null;
-        if ($cached !== null && $cached['s'] !== null) {
-            return $cached;
-        }
-
-        if ($cached === null) {
-            $hardEval = $this->hardValidator->evaluate($ind, $this->events, $this->settings, $this->roomById, $this->ctx, false);
-            $cached = [
-                'h' => (int) $hardEval['count'],
-                'v' => $this->trimIndexes(array_map('intval', array_keys($hardEval['by_event'] ?? []))),
-                's' => null,
-                'f' => null,
-            ];
-        }
-
-        $soft = $this->softScorer->penalty($ind, $this->events, $this->settings, $this->roomById, $this->cells, $this->ctx);
-        $cached['s'] = $soft;
-        $cached['f'] = $this->fitnessFrom($cached['h'], $soft);
-        $this->remember($key, $cached);
-
-        return $cached;
-    }
-
-    private function remember(string $key, array $entry): void
-    {
-        if (count($this->evalCache) >= self::EVAL_CACHE_LIMIT) {
-            $this->evalCache = [];
-        }
-        $this->evalCache[$key] = $entry;
-    }
-
-    /* ---- Construction ---------------------------------------------------------------- */
-
-    private function randomIndividual(): array
-    {
-        $out = [];
-        foreach ($this->events as $event) {
-            if ($event->isFixed() && $event->fixed !== null) {
-                $out[$event->index] = $event->fixed;
-                continue;
-            }
-            $out[$event->index] = $this->randomLegalPlacement($event);
-        }
-
-        return $out;
+        return [
+            'a' => $assignments,
+            'occ' => Occupancy::of($this->settings, $this->events, $this->ctx, $assignments),
+            'ledger' => $ledger,
+            'hard' => $hard,
+        ];
     }
 
     /**
-     * Most-constrained events first, each given its best-ranked candidate that
-     * clashes with nothing placed so far (or the least-clashing one).
+     * Another individual to change, the original left as it was. Its arrays
+     * are shared until they are written to, so a copy costs what it changes.
+     *
+     * @param  array{a: array<int, Placement>, occ: Occupancy, ledger: SoftLedger, hard: int}  $individual
+     * @return array{a: array<int, Placement>, occ: Occupancy, ledger: SoftLedger, hard: int}
      */
-    private function greedyIndividual(): array
+    private function copyOf(array $individual): array
     {
-        $out = [];
+        return [
+            'a' => $individual['a'],
+            'occ' => clone $individual['occ'],
+            'ledger' => clone $individual['ledger'],
+            'hard' => $individual['hard'],
+        ];
+    }
+
+    /**
+     * A child of a week with clashes is counted again: the moves only ever go
+     * to free places, so one that keeps every rule stays that way, but one
+     * that did not may have mended some.
+     */
+    private function settled(array $individual): array
+    {
+        if ($individual['hard'] > 0) {
+            $individual['hard'] = $this->hardCount($individual['a']);
+        }
+
+        return $individual;
+    }
+
+    /** Fewer clashes first, then fewer meetings of a stream, then the lower penalty. */
+    private function compare(array $a, array $b): int
+    {
+        return [$a['hard'], $a['ledger']->meetings(), $a['ledger']->total()]
+            <=> [$b['hard'], $b['ledger']->meetings(), $b['ledger']->total()];
+    }
+
+    /** @param array<int, Placement> $assignments */
+    private function hardCount(array $assignments): int
+    {
+        return (int) $this->hardValidator->evaluate($assignments, $this->events, $this->settings, $this->roomById, $this->ctx, false)['count'];
+    }
+
+    /* ---- 1. The seed ---------------------------------------------------------------------- */
+
+    /**
+     * The hardest lectures first — the fewest places to go, the biggest, the
+     * labs, the busiest teachers, the longest — each to its best free place.
+     *
+     * @return array<int, Placement>
+     */
+    private function seedWeek(): array
+    {
+        $assignments = [];
         $open = [];
+        $lecturesOf = [];
+        foreach ($this->events as $event) {
+            foreach ($event->teacherIds() as $teacherId) {
+                $lecturesOf[$teacherId] = ($lecturesOf[$teacherId] ?? 0) + 1;
+            }
+        }
         foreach ($this->events as $event) {
             if ($event->isFixed() && $event->fixed !== null) {
-                $out[$event->index] = $event->fixed;
+                $assignments[$event->index] = $event->fixed;
+            } elseif ($this->poolOf($event->index)->isEmpty()) {
+                $assignments[$event->index] = $this->bestEffortPlacement($event);
             } else {
                 $open[] = $event;
             }
         }
-        usort($open, fn (PlacementEvent $a, PlacementEvent $b) => [count($this->candidatePoolByEvent[$a->index] ?? []), $a->index]
-            <=> [count($this->candidatePoolByEvent[$b->index] ?? []), $b->index]);
+        $busiest = static fn (PlacementEvent $event): int => max(array_map(
+            static fn (string $id) => $lecturesOf[$id] ?? 0,
+            $event->teacherIds(),
+        ));
+        usort($open, fn (PlacementEvent $a, PlacementEvent $b) => [
+            count($this->poolOf($a->index)), -$a->enrollment, -(int) $a->requiresLab,
+            -$busiest($a), -$a->duration($this->settings), $a->index,
+        ] <=> [
+            count($this->poolOf($b->index)), -$b->enrollment, -(int) $b->requiresLab,
+            -$busiest($b), -$b->duration($this->settings), $b->index,
+        ]);
 
-        $occupancy = $this->occupancy($out, -1);
-        foreach ($open as $event) {
-            $chosen = null;
-            $bestConflicts = PHP_INT_MAX;
-            foreach ($this->rankedPool($event) as $candidate) {
-                $conflicts = $this->conflictsFor($event, $candidate, $occupancy);
-                if ($conflicts < $bestConflicts) {
-                    $chosen = $candidate;
-                    $bestConflicts = $conflicts;
-                    if ($conflicts === 0) {
-                        break;
-                    }
+        $occupancy = Occupancy::of($this->settings, $this->events, $this->ctx, $assignments);
+        $ledger = new SoftLedger($this->settings, $this->events, $this->roomById, $this->cells, $this->ctx);
+        $ledger->load($assignments);
+        $total = max(1, count($open));
+        foreach ($open as $done => $event) {
+            $chosen = $this->seedPlace($event, $occupancy, $ledger, $assignments);
+            $assignments[$event->index] = $chosen;
+            $occupancy->add($event, $chosen);
+            $ledger->place($event->index, $chosen);
+            if ($done % 50 === 0) {
+                $this->report(0.15 * $done / $total);
+            }
+        }
+        ksort($assignments);
+
+        return $assignments;
+    }
+
+    /**
+     * Its best free place: at each start that clashes with nothing, the
+     * snuggest free room (one it does not overfill, if the room size is a
+     * wish); of those, the ones that meet fewest lectures of its streams; of
+     * those, a sample weighed by the ledger. With no free place at all, the
+     * least clashing one, for the mending to deal with.
+     *
+     * @param  array<int, Placement>  $assignments
+     */
+    private function seedPlace(PlacementEvent $event, Occupancy $occupancy, SoftLedger $ledger, array $assignments): Placement
+    {
+        $pool = $this->poolOf($event->index);
+        $free = [];
+        foreach (array_keys($pool->cells()) as $c) {
+            $rooms = $this->roomsBySize($pool->roomsAt($c));
+            if ($occupancy->timeClashes($event, $pool->place($c, $rooms[0])) > 0) {
+                continue;
+            }
+            $snug = null;
+            foreach ($rooms as $roomId) {
+                $candidate = $pool->place($c, $roomId);
+                if ($occupancy->roomClashes($event, $candidate) > 0) {
+                    continue;
+                }
+                $snug ??= $candidate;
+                if (! $this->overfills($event, $roomId)) {
+                    $snug = $candidate;
+                    break;
                 }
             }
-            $chosen ??= $this->bestEffortPlacement($event);
-            $out[$event->index] = $chosen;
-            $this->occupy($occupancy, $event, $chosen);
+            if ($snug !== null) {
+                $free[] = $snug;
+            }
         }
-        ksort($out);
+        if ($free === []) {
+            return $this->leastClashing($event, $occupancy);
+        }
 
-        return $out;
+        if ($event->streams !== [] && count($free) > 1) {
+            $met = [];
+            foreach ($free as $k => $candidate) {
+                $met[$k] = $ledger->placeMeetings($event->index, $candidate);
+            }
+            $fewest = min($met);
+            $free = array_values(array_filter($free, fn (Placement $candidate, int $k) => $met[$k] === $fewest, ARRAY_FILTER_USE_BOTH));
+        }
+
+        $sample = count($free) <= self::SEED_SAMPLE ? $free : $this->pick($free, self::SEED_SAMPLE);
+        $costs = [];
+        foreach ($sample as $k => $candidate) {
+            $costs[$k] = $ledger->placeCost($event->index, $candidate) + $this->rng->nextFloat() * 1e-6;
+        }
+        asort($costs);
+        foreach (array_keys($costs) as $k) {
+            if (! $this->ctx->scoped()->forbidsCandidate($event, $sample[$k], $assignments, $this->events)) {
+                return $sample[$k];
+            }
+        }
+
+        return $sample[array_key_first($costs)];
     }
 
-    /** @return list<Placement> the event's candidates, best soft ordering first */
-    private function rankedPool(PlacementEvent $event): array
+    /** Whether a room is fuller with the lecture than the settings wish rooms to be. */
+    private function overfills(PlacementEvent $event, string $roomId): bool
     {
-        $entries = [];
-        foreach ($this->candidatePoolByEvent[$event->index] ?? [] as $placement) {
-            $entries[] = [
-                $this->softScorer->candidateValueOrderingScore($event, $placement, $this->settings, $this->cells, $this->ctx),
-                $placement->day,
-                $placement->startMin,
-                $placement->roomId,
-                $placement,
-            ];
-        }
-        usort($entries, static fn (array $a, array $b) => [$a[0], $a[1], $a[2], $a[3]] <=> [$b[0], $b[1], $b[2], $b[3]]);
+        $capacity = $this->roomById[$roomId]->capacity ?? 0;
 
-        return array_column($entries, 4);
+        return $capacity > 0 && $event->enrollment / $capacity > $this->settings->capacityThreshold();
     }
 
-    private function randomLegalPlacement(PlacementEvent $event): Placement
+    /**
+     * A start's rooms, the smallest first, so a lecture takes the snuggest
+     * room that fits and leaves the big halls to the big sections.
+     *
+     * @param  list<string>  $roomIds
+     * @return list<string>
+     */
+    private function roomsBySize(array $roomIds): array
     {
-        $pool = $this->candidatePoolByEvent[$event->index] ?? [];
-        if ($pool !== []) {
-            return $pool[$this->rng->nextInt(0, count($pool) - 1)];
+        $key = implode(',', $roomIds);
+        if (! isset($this->bySize[$key])) {
+            $sorted = $roomIds;
+            usort($sorted, fn (string $a, string $b) => [$this->roomById[$a]->capacity ?? PHP_INT_MAX, $a]
+                <=> [$this->roomById[$b]->capacity ?? PHP_INT_MAX, $b]);
+            $this->bySize[$key] = $sorted;
         }
 
-        return $this->bestEffortPlacement($event);
+        return $this->bySize[$key];
+    }
+
+    /** The least clashing place, the first in the pool's order among equals. */
+    private function leastClashing(PlacementEvent $event, Occupancy $occupancy): Placement
+    {
+        $pool = $this->poolOf($event->index);
+        $least = PHP_INT_MAX;
+        $best = null;
+        foreach (array_keys($pool->cells()) as $c) {
+            $rooms = $pool->roomsAt($c);
+            $time = $occupancy->timeClashes($event, $pool->place($c, $rooms[0]));
+            if ($time >= $least) {
+                continue;
+            }
+            foreach ($rooms as $roomId) {
+                $candidate = $pool->place($c, $roomId);
+                $clashes = $time + $occupancy->roomClashes($event, $candidate);
+                if ($clashes < $least) {
+                    $least = $clashes;
+                    $best = $candidate;
+                }
+            }
+        }
+
+        return $best ?? $this->bestEffortPlacement($event);
+    }
+
+    private function poolOf(int $index): CandidatePool
+    {
+        return $this->candidatePoolByEvent[$index] ?? CandidatePool::empty();
     }
 
     private function bestEffortPlacement(PlacementEvent $event): Placement
@@ -409,6 +533,10 @@ final class GeneticScheduler
         $bestRoom = null;
         $bestCap = -1;
         foreach ($this->rooms as $room) {
+            // Another college's room is not on offer, as anywhere else.
+            if ($room->facultyId !== null && $event->facultyId !== null && $room->facultyId !== $event->facultyId) {
+                continue;
+            }
             if (! $this->settings->isRoomAllowedForCourse($event->courseId, $room->id)) {
                 continue;
             }
@@ -430,248 +558,121 @@ final class GeneticScheduler
         return $this->bestEffortByEvent[$event->index] = Placement::fromGridCell($cell, ($bestRoom ?? $this->rooms[0])->id);
     }
 
-    /* ---- Conflict bookkeeping used by repair, seeding and polishing ------------------- */
+    /* ---- Moves ------------------------------------------------------------------------------- */
 
     /**
-     * Counts of room / instructor / section use per slot, and lectures per
-     * instructor per day, for every placed event except $skipIndex.
+     * Moves a lecture there if the place clashes with nothing, no wall forbids
+     * it and it meets no more lectures of its streams — and, when only a
+     * better week will do, if the week is the better for it.
      */
-    private function occupancy(array $assignments, int $skipIndex): array
+    private function tryMove(array &$individual, int $index, Placement $to, bool $onlyBetter): bool
     {
-        $occupancy = ['room' => [], 'instructor' => [], 'section' => [], 'daily' => []];
-        foreach ($assignments as $index => $placement) {
-            if ($index === $skipIndex) {
-                continue;
-            }
-            $event = $this->events[$index] ?? null;
-            if ($event !== null) {
-                $this->occupy($occupancy, $event, $placement);
-            }
+        $current = $individual['a'][$index] ?? null;
+        if ($current === null || $current === $to) {
+            return false;
         }
+        $event = $this->events[$index];
+        // Never into a place that bends the rule let bend, from one that does not.
+        if ($this->ctx->relaxation?->adds($event, $current, $to)) {
+            return false;
+        }
+        $occupancy = $individual['occ'];
+        $ledger = $individual['ledger'];
+        $occupancy->remove($event, $current);
+        $meetings = $ledger->meetingsDelta($index, $to);
+        if ($meetings > 0 || $occupancy->clashes($event, $to) > 0) {
+            $occupancy->add($event, $current);
 
-        return $occupancy;
+            return false;
+        }
+        if ($onlyBetter && $meetings === 0 && $ledger->delta($index, $to) >= -1e-9) {
+            $occupancy->add($event, $current);
+
+            return false;
+        }
+        if ($this->ctx->scoped()->forbidsCandidate($event, $to, $individual['a'], $this->events)) {
+            $occupancy->add($event, $current);
+
+            return false;
+        }
+        $ledger->move($index, $to);
+        $occupancy->add($event, $to);
+        $individual['a'][$index] = $to;
+
+        return true;
     }
 
-    private function occupy(array &$occupancy, PlacementEvent $event, Placement $placement): void
+    /** A few lectures moved to free places at random. */
+    private function mutate(array &$individual, int $moves, float $deadline): void
     {
-        $slot = $placement->day.'|'.$placement->startMin;
-        $occupancy['room'][$slot.'|'.$placement->roomId] = ($occupancy['room'][$slot.'|'.$placement->roomId] ?? 0) + 1;
-        $occupancy['instructor'][$slot.'|'.$event->instructorId] = ($occupancy['instructor'][$slot.'|'.$event->instructorId] ?? 0) + 1;
-        $occupancy['section'][$slot.'|'.$event->courseSectionId] = ($occupancy['section'][$slot.'|'.$event->courseSectionId] ?? 0) + 1;
-        $occupancy['daily'][$event->instructorId.'|'.$placement->day] = ($occupancy['daily'][$event->instructorId.'|'.$placement->day] ?? 0) + 1;
-    }
-
-    /** Estimated hard clashes if $event took $candidate (exactness is left to the validator). */
-    private function conflictsFor(PlacementEvent $event, Placement $candidate, array $occupancy): int
-    {
-        $slot = $candidate->day.'|'.$candidate->startMin;
-        $conflicts = ($occupancy['room'][$slot.'|'.$candidate->roomId] ?? 0)
-            + ($occupancy['instructor'][$slot.'|'.$event->instructorId] ?? 0)
-            + ($occupancy['section'][$slot.'|'.$event->courseSectionId] ?? 0);
-
-        if ($this->settings->isMaxDailyLecturesHardEnabled()) {
-            $maxPerDay = max(1, $this->settings->maxDailyLectures());
-            if ((($occupancy['daily'][$event->instructorId.'|'.$candidate->day] ?? 0) + 1) > $maxPerDay) {
-                $conflicts++;
+        if ($this->movable === []) {
+            return;
+        }
+        for ($m = 0; $m < $moves; $m++) {
+            if (($m & 15) === 15 && microtime(true) >= $deadline) {
+                return;
             }
-        }
-
-        return $conflicts;
-    }
-
-    private function leastConflictPlacement(PlacementEvent $event, array $assignments): Placement
-    {
-        $pool = $this->candidatePoolByEvent[$event->index] ?? [];
-        if ($pool === []) {
-            return $this->bestEffortPlacement($event);
-        }
-
-        $occupancy = $this->occupancy($assignments, $event->index);
-        $size = count($pool);
-        $best = null;
-        $bestConflicts = PHP_INT_MAX;
-        for ($k = 0, $samples = min(self::REPAIR_SAMPLE, $size); $k < $samples; $k++) {
-            $candidate = $pool[$this->rng->nextInt(0, $size - 1)];
-            $conflicts = $this->conflictsFor($event, $candidate, $occupancy);
-            if ($conflicts < $bestConflicts) {
-                $best = $candidate;
-                $bestConflicts = $conflicts;
-                if ($conflicts === 0) {
+            $index = $this->movable[$this->rng->nextInt(0, count($this->movable) - 1)];
+            $pool = $this->poolOf($index);
+            for ($try = 0; $try < self::MUTATION_TRIES; $try++) {
+                if ($this->tryMove($individual, $index, $pool->at($this->rng->nextInt(0, count($pool) - 1)), false)) {
                     break;
                 }
             }
         }
-
-        return $best ?? $this->randomLegalPlacement($event);
     }
 
-    /* ---- Repair / variation ------------------------------------------------------------ */
+    /** A short descent: lectures moved to free places that leave the week better. */
+    private function improve(array &$individual, int $tries, float $deadline): void
+    {
+        if ($this->movable === []) {
+            return;
+        }
+        $last = count($this->movable) - 1;
+        for ($t = 0; $t < $tries; $t++) {
+            if (($t & 255) === 255 && microtime(true) >= $deadline) {
+                return;
+            }
+            $index = $this->movable[$this->rng->nextInt(0, $last)];
+            $pool = $this->poolOf($index);
+            $this->tryMove($individual, $index, $pool->at($this->rng->nextInt(0, count($pool) - 1)), true);
+        }
+    }
 
     /**
-     * @param  list<int>  $priorityIndexes
+     * One parent's week taking the other's for whole teachers at a time — a
+     * teacher's lectures keep their order among themselves — wherever the
+     * other parent's place for a lecture is free in the child.
      */
-    private function repair(array $assignments, array $priorityIndexes = []): array
+    private function crossover(array $mother, array $father, float $deadline): array
     {
-        $eventCount = count($this->events);
-        $maxIter = max(24, min(180, (int) floor($eventCount * 1.4)));
-        $priority = $this->trimIndexes(array_map('intval', $priorityIndexes));
-        $stuck = 0;
-        $lastHard = null;
-
-        $hardEval = $this->hardValidator->evaluate($assignments, $this->events, $this->settings, $this->roomById, $this->ctx, false);
-        for ($iter = 0; $iter < $maxIter; $iter++) {
-            $hardCount = (int) ($hardEval['count'] ?? 0);
-            if ($hardCount === 0) {
+        $child = $this->copyOf($mother);
+        $checked = 0;
+        foreach ($this->byTeacher as $indexes) {
+            if ($this->rng->nextFloat() >= 0.5) {
+                continue;
+            }
+            foreach ($indexes as $index) {
+                $theirs = $father['a'][$index] ?? null;
+                if ($theirs !== null && $theirs !== $child['a'][$index]) {
+                    $this->tryMove($child, $index, $theirs, false);
+                }
+            }
+            if ((++$checked & 31) === 0 && microtime(true) >= $deadline) {
                 break;
             }
-
-            $violatingIndexes = array_map('intval', array_keys($hardEval['by_event'] ?? []));
-            $focusPool = $this->mergeFocusIndexes($priority, $violatingIndexes);
-
-            if ($violatingIndexes !== []) {
-                $candidatePool = $focusPool !== [] ? $focusPool : $violatingIndexes;
-                $pick = $candidatePool[$this->rng->nextInt(0, count($candidatePool) - 1)];
-            } else {
-                $pick = $this->rng->nextInt(0, max(0, count($this->events) - 1));
-            }
-
-            $event = $this->events[$pick] ?? null;
-            if ($event === null || $event->isFixed()) {
-                continue;
-            }
-
-            $assignments[$pick] = $this->leastConflictPlacement($event, $assignments);
-            $hardEval = $this->hardValidator->evaluate($assignments, $this->events, $this->settings, $this->roomById, $this->ctx, false);
-
-            if ($lastHard !== null && $hardCount >= $lastHard) {
-                $stuck++;
-                if ($stuck >= 12) {
-                    break;
-                }
-            } else {
-                $stuck = 0;
-            }
-            $lastHard = $hardCount;
-        }
-
-        // The last evaluation matches the returned timetable; keep it for scoring.
-        $key = $this->signature($assignments);
-        if (! isset($this->evalCache[$key])) {
-            $this->remember($key, [
-                'h' => (int) ($hardEval['count'] ?? 0),
-                'v' => $this->trimIndexes(array_map('intval', array_keys($hardEval['by_event'] ?? []))),
-                's' => null,
-                'f' => null,
-            ]);
-        }
-
-        return $assignments;
-    }
-
-    /**
-     * First-improvement local search on the soft penalty. A move is only kept
-     * when the full validator still reports zero hard violations.
-     */
-    private function polish(array $best, float $bestSoft, float $deadline): array
-    {
-        $improved = true;
-        while ($improved && microtime(true) < $deadline) {
-            $improved = false;
-            foreach ($this->events as $event) {
-                if (microtime(true) >= $deadline) {
-                    break 2;
-                }
-                if ($event->isFixed()) {
-                    continue;
-                }
-                $pool = $this->candidatePoolByEvent[$event->index] ?? [];
-                $size = count($pool);
-                if ($size < 2) {
-                    continue;
-                }
-
-                $occupancy = $this->occupancy($best, $event->index);
-                for ($k = 0; $k < self::POLISH_SAMPLE; $k++) {
-                    $candidate = $pool[$this->rng->nextInt(0, $size - 1)];
-                    if ($candidate === ($best[$event->index] ?? null) || $this->conflictsFor($event, $candidate, $occupancy) > 0) {
-                        continue;
-                    }
-
-                    $trial = $best;
-                    $trial[$event->index] = $candidate;
-                    $soft = $this->softScorer->penalty($trial, $this->events, $this->settings, $this->roomById, $this->cells, $this->ctx);
-                    if ($soft >= $bestSoft - 0.001) {
-                        continue;
-                    }
-                    if ($this->hardValidator->evaluate($trial, $this->events, $this->settings, $this->roomById, $this->ctx, false)['count'] !== 0) {
-                        continue;
-                    }
-
-                    $best = $trial;
-                    $bestSoft = $soft;
-                    $improved = true;
-                    break;
-                }
-            }
-        }
-
-        return $best;
-    }
-
-    private function crossoverPlacements(array $a, array $b): array
-    {
-        $child = [];
-        foreach ($this->events as $event) {
-            $i = $event->index;
-            if ($event->isFixed() && $event->fixed !== null) {
-                $child[$i] = $event->fixed;
-                continue;
-            }
-            $child[$i] = ($this->rng->nextFloat() < 0.5) ? ($a[$i] ?? $b[$i]) : ($b[$i] ?? $a[$i]);
         }
 
         return $child;
     }
 
-    /**
-     * @param  list<int>  $focusIndexes
-     */
-    private function mutatePlacements(array $ind, array $focusIndexes = []): array
+    private function tournamentPick(array $population): array
     {
-        $focusSet = [];
-        foreach ($focusIndexes as $idx) {
-            $focusSet[(int) $idx] = true;
-        }
-
-        $eventCount = count($this->events);
-        $effectiveMutationRate = $eventCount > 180 ? min(0.08, $this->mutationRate * 1.8) : $this->mutationRate;
-        foreach ($this->events as $event) {
-            if ($event->isFixed()) {
-                continue;
-            }
-
-            $prob = $effectiveMutationRate;
-            if (isset($focusSet[$event->index])) {
-                $prob = max($prob, min(0.75, ($effectiveMutationRate * 4) + 0.08));
-            }
-
-            if ($this->rng->nextFloat() < $prob) {
-                $ind[$event->index] = $this->randomLegalPlacement($event);
-            }
-        }
-
-        return $ind;
-    }
-
-    private function tournamentPick(array $scored): array
-    {
-        $best = $scored[0];
-        $bestF = $scored[0]['f'];
-        $maxIdx = max(0, count($scored) - 1);
-        for ($t = 0; $t < 3; $t++) {
-            $pick = $scored[$this->rng->nextInt(0, $maxIdx)];
-            if ($pick['f'] > $bestF) {
-                $bestF = $pick['f'];
+        $last = max(0, count($population) - 1);
+        $best = $population[$this->rng->nextInt(0, $last)];
+        for ($t = 0; $t < 2; $t++) {
+            $pick = $population[$this->rng->nextInt(0, $last)];
+            if ($this->compare($pick, $best) < 0) {
                 $best = $pick;
             }
         }
@@ -679,79 +680,125 @@ final class GeneticScheduler
         return $best;
     }
 
-    private function buildCandidatePool(PlacementEvent $event): array
+    /* ---- 4. Polish -------------------------------------------------------------------------- */
+
+    /**
+     * Simulated annealing over free places: a move that leaves the week better
+     * is kept, one that leaves it worse now and then, less often as the search
+     * cools, so it does not settle in the first dip. The best week seen is the
+     * one handed back.
+     *
+     * @return array<int, Placement>
+     */
+    private function polish(array $individual, float $deadline): array
     {
-        $pool = [];
-        $withinAvailability = [];
-        $checkAvailability = $this->settings->isHardEnabled('instructor_availability');
-        foreach ($this->timeGrid->cellsFor($event->duration($this->settings)) as $cell) {
-            foreach ($this->rooms as $room) {
-                if (! $this->settings->isRoomAllowedForCourse($event->courseId, $room->id)) {
-                    continue;
+        $individual = $this->copyOf($individual);
+        $best = $individual['a'];
+        if ($this->movable === [] || microtime(true) >= $deadline) {
+            return $best;
+        }
+        $ledger = $individual['ledger'];
+        $occupancy = $individual['occ'];
+        $bestSoft = $ledger->total();
+        $this->state = ['phase' => 'polish', 'hard' => 0, 'best' => round($bestSoft, 3)];
+        $hot = max(0.01, $this->typicalWorsening($individual) / 1.2);
+        $cold = $hot * 0.001;
+        $started = microtime(true);
+        $span = max(0.001, $deadline - $started);
+        $temperature = $hot;
+        $last = count($this->movable) - 1;
+
+        for ($move = 0; ; $move++) {
+            if (($move & 127) === 0) {
+                $now = microtime(true);
+                if ($now >= $deadline) {
+                    break;
                 }
-                if ($this->settings->isHardEnabled('room_status_available') && strtolower($room->status) !== 'available') {
-                    continue;
-                }
-                if ($this->settings->isHardEnabled('room_capacity') && $event->enrollment > $room->capacity) {
-                    continue;
-                }
-                if ($this->settings->isCapacityThresholdHard() && $room->capacity > 0) {
-                    $ratio = $event->enrollment / $room->capacity;
-                    if ($ratio > $this->settings->capacityThreshold()) {
-                        continue;
-                    }
-                }
-                if ($this->settings->isHardEnabled('lab_for_lab') && $event->requiresLab && ! $room->isLab) {
-                    continue;
-                }
-                $placement = Placement::fromGridCell($cell, $room->id);
-                $pool[] = $placement;
-                if ($checkAvailability && $this->insideInstructorAvailability($event->instructorId, $placement)) {
-                    $withinAvailability[] = $placement;
-                }
+                $temperature = $hot * ($cold / $hot) ** (($now - $started) / $span);
+                $this->report(0.85 + 0.13 * ($now - $started) / $span);
+            }
+            $index = $this->movable[$this->rng->nextInt(0, $last)];
+            $event = $this->events[$index];
+            $pool = $this->poolOf($index);
+            $to = $pool->at($this->rng->nextInt(0, count($pool) - 1));
+            $current = $individual['a'][$index];
+            if ($to === $current || $this->ctx->relaxation?->adds($event, $current, $to)) {
+                continue;
+            }
+            $occupancy->remove($event, $current);
+            if ($occupancy->clashes($event, $to) > 0 || $ledger->meetingsDelta($index, $to) > 0) {
+                $occupancy->add($event, $current);
+
+                continue;
+            }
+            $delta = $ledger->delta($index, $to);
+            if (($delta > 0 && $this->rng->nextFloat() >= exp(-$delta / $temperature))
+                || $this->ctx->scoped()->forbidsCandidate($event, $to, $individual['a'], $this->events)) {
+                $occupancy->add($event, $current);
+
+                continue;
+            }
+            $ledger->move($index, $to);
+            $occupancy->add($event, $to);
+            $individual['a'][$index] = $to;
+            if ($ledger->total() < $bestSoft - 1e-9) {
+                $bestSoft = $ledger->total();
+                $best = $individual['a'];
+                $this->state['best'] = round($bestSoft, 3);
             }
         }
 
-        // Prefer slots the instructor can actually teach; fall back to the full
-        // pool if availability rules out everything (the validator still reports it).
-        return $checkAvailability && $withinAvailability !== [] ? $withinAvailability : $pool;
+        return $best;
     }
 
-    /** Same rule as HardConstraintValidator::placementInsideInstructorAvailability(). */
-    private function insideInstructorAvailability(string $instructorId, Placement $placement): bool
+    /** What a move to a free place typically costs when it costs anything: the polish's first heat. */
+    private function typicalWorsening(array $individual): float
     {
-        foreach ($this->ctx->instructorUnavailableAvailabilityByInstructorId[$instructorId] ?? [] as $window) {
-            if ($window['day'] === $placement->day
-                && TimeUtil::intervalsOverlap($placement->startMin, $placement->endMin, $window['startMin'], $window['endMin'])) {
-                return false;
+        $worse = [];
+        $last = count($this->movable) - 1;
+        for ($k = 0; $k < 400 && count($worse) < 60; $k++) {
+            $index = $this->movable[$this->rng->nextInt(0, $last)];
+            $event = $this->events[$index];
+            $pool = $this->poolOf($index);
+            $to = $pool->at($this->rng->nextInt(0, count($pool) - 1));
+            $current = $individual['a'][$index];
+            if ($to === $current) {
+                continue;
+            }
+            $individual['occ']->remove($event, $current);
+            $clear = $individual['occ']->clashes($event, $to) === 0;
+            $individual['occ']->add($event, $current);
+            if ($clear) {
+                $delta = $individual['ledger']->delta($index, $to);
+                if ($delta > 0) {
+                    $worse[] = $delta;
+                }
             }
         }
-
-        $preferred = $this->ctx->instructorPreferredAvailabilityByInstructorId[$instructorId] ?? [];
-        if ($preferred === []) {
-            return true;
+        if ($worse === []) {
+            return 1.0;
         }
-        foreach ($preferred as $window) {
-            if ($window['day'] === $placement->day && $window['startMin'] <= $placement->startMin && $window['endMin'] >= $placement->endMin) {
-                return true;
-            }
-        }
+        sort($worse);
 
-        return false;
+        return $worse[intdiv(count($worse), 2)];
     }
+
+    /* ---- Sizes, by the size of the week ------------------------------------------------------- */
 
     private function effectivePopulation(int $eventCount): int
     {
         $cap = $this->populationSize;
-        if ($eventCount > self::DEFAULT_VERY_LARGE_EVENT_THRESHOLD) {
-            $cap = min($cap, 32);
+        if ($eventCount > self::DEFAULT_HUGE_EVENT_THRESHOLD) {
+            $cap = min($cap, 12);
+        } elseif ($eventCount > self::DEFAULT_VERY_LARGE_EVENT_THRESHOLD) {
+            $cap = min($cap, 16);
         } elseif ($eventCount > self::DEFAULT_LARGE_EVENT_THRESHOLD) {
-            $cap = min($cap, 36);
+            $cap = min($cap, 24);
         } else {
-            $cap = min($cap, 48);
+            $cap = min($cap, 32);
         }
 
-        return max(20, $cap);
+        return max(6, $cap);
     }
 
     private function effectiveGenerations(int $eventCount): int
@@ -784,39 +831,43 @@ final class GeneticScheduler
         return self::DEFAULT_EARLY_STOP_LOW_GAIN_PATIENCE;
     }
 
+    /** Moves that shake the seed into each of the first generation's other weeks. */
+    private function shakeMoves(): int
+    {
+        return max(2, min(300, (int) round(count($this->movable) * 0.1)));
+    }
+
+    /** Moves a child is mutated by: the configured rate, within reason for a large week. */
+    private function mutationMoves(): int
+    {
+        return max(1, min(40, (int) round(count($this->movable) * $this->mutationRate)));
+    }
+
+    /** Tries a child's descent makes: more for a bigger week, within what a generation can afford. */
+    private function improveTries(): int
+    {
+        return max(150, min(6000, 2 * count($this->movable)));
+    }
+
     private function materialSoftGainEpsilon(float $softPenalty): float
     {
         return max(0.5, abs($softPenalty) * 0.0025);
     }
 
     /**
-     * @param  list<int>  $left
-     * @param  list<int>  $right
-     * @return list<int>
+     * @template T
+     *
+     * @param  list<T>  $items
+     * @return list<T>
      */
-    private function mergeFocusIndexes(array $left, array $right): array
+    private function pick(array $items, int $size): array
     {
-        $merged = [];
-        foreach ($left as $idx) {
-            $merged[(int) $idx] = true;
-        }
-        foreach ($right as $idx) {
-            $merged[(int) $idx] = true;
+        $last = count($items) - 1;
+        $out = [];
+        for ($k = 0; $k < $size; $k++) {
+            $out[] = $items[$this->rng->nextInt(0, $last)];
         }
 
-        return $this->trimIndexes(array_map('intval', array_keys($merged)));
-    }
-
-    /**
-     * @param  list<int>  $indexes
-     * @return list<int>
-     */
-    private function trimIndexes(array $indexes): array
-    {
-        if (count($indexes) <= self::DEFAULT_PARENT_CONFLICT_FOCUS_LIMIT) {
-            return array_values($indexes);
-        }
-
-        return array_slice(array_values($indexes), 0, self::DEFAULT_PARENT_CONFLICT_FOCUS_LIMIT);
+        return $out;
     }
 }
