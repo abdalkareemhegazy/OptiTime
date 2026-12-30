@@ -104,8 +104,8 @@ const longestLecture = computed(
   border-radius: 6px;
   background: linear-gradient(140deg, #d1fae5, #6ee7b7);
   color: #065f46;
-  font-size: 0.58rem;
-  font-weight: 800;
+  font-size: var(--ot-t-2xs);
+  font-weight: 600;
   animation: slot-in 420ms var(--ot-ease-out) backwards;
 }
 
@@ -136,7 +136,7 @@ const longestLecture = computed(
   margin: 0;
   padding: 10px;
   font-size: var(--ot-t-xs);
-  font-weight: 700;
+  font-weight: 600;
   color: #be123c;
 }
 
@@ -145,7 +145,7 @@ const longestLecture = computed(
   flex-wrap: wrap;
   gap: 6px 14px;
   margin: 0;
-  font-size: 0.66rem;
+  font-size: var(--ot-t-2xs);
   color: var(--ot-text-muted);
 }
 
@@ -192,13 +192,13 @@ const longestLecture = computed(
 
 .wp__facts strong {
   font-size: var(--ot-t-md);
-  font-weight: 900;
+  font-weight: 700;
   color: var(--ot-text);
   font-variant-numeric: tabular-nums;
 }
 
 .wp__facts span {
-  font-size: 0.62rem;
+  font-size: var(--ot-t-2xs);
   color: var(--ot-text-faint);
 }
 

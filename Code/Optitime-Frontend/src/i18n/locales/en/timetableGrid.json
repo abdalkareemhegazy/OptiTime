@@ -1,0 +1,130 @@
+{
+  "pages": {
+    "coordinatorWeeklySchedule": {
+      "grid": {
+        "label": "Timetable board",
+        "lens": "How to read it",
+        "lenses": {
+          "days": "Days",
+          "rooms": "Rooms",
+          "teachers": "Teachers",
+          "week": "Calendar"
+        },
+        "dayView": "Days",
+        "daysCorner": "Day",
+        "wholeWeek": "Whole week",
+        "today": "Today",
+        "showDay": "Show this day alone",
+        "showWeek": "Show the whole week",
+        "lecturesZero": "No lectures",
+        "lectures": "{count} lectures",
+        "lecturesOne": "One lecture",
+        "lecturesTwo": "Two lectures",
+        "lecturesMany": "{count} lectures",
+        "hours": "{count} h",
+        "break": "Break",
+        "together": "{count} lectures in this stretch",
+        "togetherOne": "One lecture in this stretch",
+        "togetherTwo": "Two lectures in this stretch",
+        "togetherMany": "{count} lectures in this stretch",
+        "remove": "Remove the lecture",
+        "drop": {
+          "clash": "Clashes here",
+          "closed": "A time its teacher closed",
+          "blocked": "Does not fit here",
+          "self": "Where it is now"
+        },
+        "heat": "Busy hours",
+        "heatHint": "Shade each step of the day by how many lectures it holds",
+        "compact": "Compact",
+        "compactHint": "Shrink the hours to see the whole day",
+        "legend": "What the marks mean",
+        "marks": {
+          "clash": "Clash",
+          "locked": "Locked",
+          "alternate": "Every other week",
+          "lab": "Lab",
+          "notes": "Open comments",
+          "newShort": "New",
+          "odd": "Held in the odd weeks",
+          "even": "Held in the even weeks",
+          "now": "On now",
+          "nowShort": "Now",
+          "fresh": "New in the proposal",
+          "break": "Break",
+          "bends": "Bends: {rule}"
+        },
+        "weeksShort": {
+          "odd": "Odd",
+          "even": "Even"
+        },
+        "weeksName": {
+          "every": "Every week",
+          "odd": "Odd weeks",
+          "even": "Even weeks"
+        },
+        "by": {
+          "room": "Room",
+          "teacher": "Teacher"
+        },
+        "rows": {
+          "room": "{count} rooms",
+          "roomOne": "One room",
+          "roomTwo": "Two rooms",
+          "roomMany": "{count} rooms",
+          "roomHundred": "{count} rooms",
+          "teacher": "{count} teachers",
+          "teacherOne": "One teacher",
+          "teacherTwo": "Two teachers",
+          "teacherMany": "{count} teachers",
+          "teacherHundred": "{count} teachers"
+        },
+        "seats": "{count} seats",
+        "seatsOne": "One seat",
+        "seatsTwo": "Two seats",
+        "seatsMany": "{count} seats",
+        "seatsHundred": "{count} seats",
+        "busy": "{hours} h of lectures",
+        "free": "No lectures this day",
+        "noRows": {
+          "room": "No rooms in this week yet.",
+          "teacher": "No teachers in this week yet."
+        },
+        "rowClash": {
+          "room": "Two lectures in the room at the same time",
+          "teacher": "Two lectures for the teacher at the same time"
+        },
+        "hint": "Read the week room by room, teacher by teacher, or as a calendar. Drag a lecture to another time, day or room, and where it would land says what the move would do before you let go. Click it for its details, and click a day's name to show that day alone.",
+        "reviewHint": "This is a proposed week: move its lectures as you like before you add it to the version.",
+        "byHandHint": "Build the week yourself: click an empty time on any day to add a lecture there; on a room's row, that room is chosen. To remove a lecture, show its day and click its ×.",
+        "usage": "In use {percent}% of its open time",
+        "idleShow": "Show empty rooms ({count})",
+        "idleHide": "Hide empty rooms",
+        "subject": {
+          "label": "Show",
+          "all": "All lectures",
+          "teachers": "Teachers",
+          "rooms": "Rooms",
+          "cohorts": "Cohorts",
+          "hint": "Many lectures run at once: pick a teacher or a room to see one week clearly."
+        },
+        "types": {
+          "theory": "Lecture",
+          "lab": "Lab",
+          "tutorial": "Tutorial"
+        },
+        "agenda": {
+          "empty": "No lectures on this day."
+        },
+        "showFewer": "Show fewer",
+        "moreThatDay": "{count} more lectures this day · show them",
+        "moreThatDayOne": "1 more lecture this day · show it",
+        "moreThatDayTwo": "2 more lectures this day · show them",
+        "moreThatDayMany": "{count} more lectures this day · show them",
+        "crowdedWeek": "Many lectures in this week run at the same times, more than a day’s column holds side by side. It reads more clearly day by day.",
+        "readByDay": "Read it by day",
+        "cornerTime": "Time"
+      }
+    }
+  }
+}

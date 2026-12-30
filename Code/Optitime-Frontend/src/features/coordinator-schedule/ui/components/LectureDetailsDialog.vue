@@ -37,7 +37,16 @@
         </div>
         <div class="fact">
           <dt><i class="bi bi-door-open" aria-hidden="true"></i>{{ t(`${KEY}.room`) }}</dt>
-          <dd>{{ lecture.room_name || '—' }}</dd>
+          <dd>
+            {{ lecture.room_name || '—' }}
+            <small v-if="todayChange" class="ld__today" :class="`is-${todayChange.decision}`">
+              {{
+                todayChange.decision === 'moved'
+                  ? t(`${KEY}.roomReport.todayMoved`, { room: todayChange.decision_room?.code })
+                  : t(`${KEY}.roomReport.todayCancelled`)
+              }}
+            </small>
+          </dd>
         </div>
         <div class="fact">
           <dt>
@@ -68,7 +77,7 @@
             <span class="asked__type" :class="`is-${request.type}`">
               {{ t(`pages.instructorLectureRequests.types.${request.type}`) }}
             </span>
-            <span class="asked__date">{{ sayDate(request.requested_date, locale) }}</span>
+            <span class="asked__date">{{ sayDate(request.requested_date) }}</span>
             <span v-if="request.proposal" class="asked__time" dir="ltr">{{
               request.proposal.time
             }}</span>
@@ -79,7 +88,100 @@
         </ul>
       </section>
 
+      <!-- Problems with its room, and what the coordinator decided -->
+      <section v-if="roomReports.length" class="ld__asked">
+        <h3 class="ld__heading">
+          <i class="bi bi-exclamation-diamond" aria-hidden="true"></i>
+          {{ t(`${KEY}.roomReportsTitle`) }}
+        </h3>
+        <ul class="asked">
+          <li
+            v-for="report in roomReports"
+            :key="report.id"
+            class="asked__row asked__row--report"
+            :class="`is-${report.decision || 'none'}`"
+          >
+            <span class="asked__top">
+              <span class="asked__date">{{ sayDate(report.session_date) }}</span>
+              <span class="asked__what">{{ report.title }}</span>
+              <span class="asked__status" :class="`is-${decisionTone(report)}`">
+                {{ decisionLabel(report) }}
+              </span>
+            </span>
+            <span v-if="decisionLine(report)" class="asked__answer">
+              <i :class="decisionIcon(report)" aria-hidden="true"></i>
+              {{ decisionLine(report) }}
+            </span>
+            <span v-if="report.decision_note" class="asked__note"
+              >«{{ report.decision_note }}»</span
+            >
+          </li>
+        </ul>
+      </section>
+
+      <!-- Resources asked for this lecture, and the answers -->
+      <section v-if="resourceRequests.length" class="ld__asked">
+        <h3 class="ld__heading">
+          <i class="bi bi-box-seam" aria-hidden="true"></i>
+          {{ t(`${KEY}.resourcesTitle`) }}
+        </h3>
+        <ul class="asked">
+          <li
+            v-for="request in resourceRequests"
+            :key="request.id"
+            class="asked__row asked__row--report"
+            :class="`is-${request.status}`"
+          >
+            <span class="asked__top">
+              <span class="asked__what">
+                <i :class="request.what.icon" aria-hidden="true"></i>
+                {{ request.what.title }}
+              </span>
+              <span class="asked__status" :class="`is-${resourceTone(request.status)}`">
+                {{ t(`pages.resourceRequests.statuses.${request.status}`) }}
+              </span>
+            </span>
+            <span class="asked__answer">
+              <i class="bi bi-calendar3-week" aria-hidden="true"></i>
+              {{ request.datesLine }}
+            </span>
+            <span v-if="request.givenRoom" class="asked__answer">
+              <i class="bi bi-door-open-fill" aria-hidden="true"></i>
+              {{ t(`${KEY}.resourceGivenRoom`, { room: request.givenRoom.code }) }}
+            </span>
+            <span v-if="request.units.length" class="asked__answer">
+              <i class="bi bi-upc-scan" aria-hidden="true"></i>
+              {{ t(`${KEY}.resourceGivenUnits`, { count: request.units.length }) }}
+            </span>
+          </li>
+        </ul>
+      </section>
+
       <!-- What a teacher can do about it -->
+      <button
+        v-if="canRequestResource"
+        type="button"
+        class="act act--resource"
+        @click="$emit('request-resource', lecture)"
+      >
+        <span class="act__icon"><i class="bi bi-box-seam" aria-hidden="true"></i></span>
+        <span class="act__text">
+          <b>{{ t(`${KEY}.actions.requestResource`) }}</b>
+          <small>{{ t(`${KEY}.actions.requestResourceHint`) }}</small>
+        </span>
+      </button>
+      <button
+        v-if="canReportRoom && lecture.room_id"
+        type="button"
+        class="act act--room"
+        @click="$emit('report-room', lecture)"
+      >
+        <span class="act__icon"><i class="bi bi-exclamation-diamond" aria-hidden="true"></i></span>
+        <span class="act__text">
+          <b>{{ t(`${KEY}.actions.reportRoom`) }}</b>
+          <small>{{ t(`${KEY}.actions.reportRoomHint`) }}</small>
+        </span>
+      </button>
       <div v-if="canRequestApology || canRequestMakeup" class="ld__actions">
         <button
           v-if="canRequestApology"
@@ -162,16 +264,15 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AppDialog from '@/components/common/AppDialog.vue'
 import AppSearchField from '@/components/common/AppSearchField.vue'
-import {
-  comingSittings,
-  sayDate,
-  clockMinutes,
-} from '@/features/coordinator-schedule/lib/requestDates'
+import { comingSittings } from '@/features/coordinator-schedule/lib/requestDates'
 import {
   courseHue,
   durationLabel,
   initials,
 } from '@/features/coordinator-schedule/lib/scheduleBoard'
+import { localName } from '@/lib/names'
+import { toMinutes, toYmd } from '@/lib/clock'
+import { sayDate } from '@/lib/formats'
 
 const KEY = 'pages.coordinatorWeeklySchedule.details'
 const STUDENTS_SHOWN = 12
@@ -192,11 +293,19 @@ const props = defineProps({
   isCurrent: { type: Boolean, default: false },
   /** Requests the teacher has already made about this lecture. */
   requests: { type: Array, default: () => [] },
+  /** Off unless the teacher may report a problem with the room. */
+  canReportRoom: { type: Boolean, default: false },
+  /** The teacher's reports on this lecture's room, the newest first. */
+  roomReports: { type: Array, default: () => [] },
+  /** Off unless the teacher may ask for resources. */
+  canRequestResource: { type: Boolean, default: false },
+  /** Resources asked for this lecture, decorated for display. */
+  resourceRequests: { type: Array, default: () => [] },
 })
 
-defineEmits(['close', 'request-apology', 'request-makeup'])
+defineEmits(['close', 'request-apology', 'request-makeup', 'report-room', 'request-resource'])
 
-const { t, locale } = useI18n()
+const { t } = useI18n()
 const query = ref('')
 const showAll = ref(false)
 
@@ -207,8 +316,8 @@ const hue = computed(() =>
 const isLab = computed(() => `${props.lecture?.section_type || ''}` === 'lab')
 
 const length = computed(() => {
-  const from = clockMinutes(props.lecture?.start)
-  const to = clockMinutes(props.lecture?.end)
+  const from = toMinutes(props.lecture?.start)
+  const to = toMinutes(props.lecture?.end)
   return Number.isFinite(from) && Number.isFinite(to) && to > from
     ? durationLabel(to - from, t)
     : ''
@@ -217,11 +326,22 @@ const length = computed(() => {
 /** When it next meets, from tomorrow — or today, if today is its day. */
 const nextSitting = computed(() => {
   if (!props.lecture?.day) return ''
-  const [first] = comingSittings(props.lecture.day, props.semester, {
+  // A sitting called off is not the next one: an approved apology, or a
+  // sitting the coordinator cancelled after a problem with its room.
+  const off = new Set([
+    ...props.requests
+      .filter((request) => request.type === 'apology' && request.status === 'approved')
+      .map((request) => request.requested_date),
+    ...props.roomReports
+      .filter((report) => report.decision === 'cancelled')
+      .map((report) => report.session_date),
+  ])
+  const first = comingSittings(props.lecture.day, props.semester, {
     now: new Date(Date.now() - 24 * 60 * 60 * 1000),
-    limit: 1,
-  })
-  return first ? sayDate(first, locale.value) : ''
+    limit: off.size + 1,
+    weeks: props.lecture.week_pattern,
+  }).find((date) => !off.has(date))
+  return first ? sayDate(first) : ''
 })
 
 const filteredStudents = computed(() => {
@@ -242,6 +362,72 @@ const shownStudents = computed(() =>
 
 function initialsOf(name) {
   return initials(name) || '·'
+}
+
+/* ---- A report on the room, as its teacher reads it ------------------------------- */
+
+const ACTIVE = ['open', 'in_progress']
+
+/** Today's sitting moved or cancelled after a problem with the room. */
+const todayChange = computed(() => {
+  const today = toYmd()
+  return (
+    props.roomReports.find(
+      (report) => report.session_date === today && ['moved', 'cancelled'].includes(report.decision),
+    ) ?? null
+  )
+})
+
+function roomLabel(room) {
+  if (!room) return ''
+  return [room.code, localName(room)].filter(Boolean).join(' · ')
+}
+
+/** waiting, moved, cancelled, kept, or where the fault stands. */
+function decisionLabel(report) {
+  if (report.decision === 'pending') return t(`${KEY}.roomReport.pending`)
+  if (report.decision) return t(`${KEY}.roomReport.${report.decision}`)
+  return t(`${KEY}.roomReport.${ACTIVE.includes(report.status) ? 'inHand' : 'closed'}`)
+}
+
+function resourceTone(status) {
+  if (status === 'approved' || status === 'fulfilled') return 'approved'
+  if (status === 'rejected') return 'rejected'
+  return status === 'pending' ? 'pending' : 'none'
+}
+
+function decisionTone(report) {
+  if (report.decision === 'pending') return 'pending'
+  if (report.decision === 'cancelled') return 'rejected'
+  if (report.decision === 'moved' || report.decision === 'kept') return 'approved'
+  return 'none'
+}
+
+function decisionIcon(report) {
+  return (
+    {
+      moved: 'bi bi-arrow-left-right',
+      cancelled: 'bi bi-x-octagon',
+      kept: 'bi bi-check2-circle',
+      pending: 'bi bi-hourglass-split',
+    }[report.decision] || 'bi bi-tools'
+  )
+}
+
+/** What to do now, in a sentence. */
+function decisionLine(report) {
+  switch (report.decision) {
+    case 'moved':
+      return t(`${KEY}.roomReport.movedLine`, { room: roomLabel(report.decision_room) })
+    case 'cancelled':
+      return t(`${KEY}.roomReport.cancelledLine`)
+    case 'kept':
+      return t(`${KEY}.roomReport.keptLine`, { room: roomLabel(report.room) })
+    case 'pending':
+      return t(`${KEY}.roomReport.pendingLine`)
+    default:
+      return ''
+  }
 }
 
 watch(
@@ -297,9 +483,9 @@ watch(
 
 .ld__course {
   margin: 0;
-  font-size: 1.05rem;
-  font-weight: 800;
-  line-height: 1.4;
+  font-size: var(--ot-t-md);
+  font-weight: 600;
+  line-height: var(--ot-lh-tight);
 }
 
 .ld__sub {
@@ -307,8 +493,8 @@ watch(
   flex-wrap: wrap;
   gap: 4px 10px;
   margin: 0;
-  font-size: 0.78rem;
-  font-weight: 700;
+  font-size: var(--ot-t-sm);
+  font-weight: 600;
   color: hsl(var(--h) 38% 36%);
 }
 
@@ -333,8 +519,8 @@ watch(
   gap: 6px;
   padding: 2px 9px;
   border-radius: var(--ot-r-pill);
-  font-size: 0.66rem;
-  font-weight: 800;
+  font-size: var(--ot-t-2xs);
+  font-weight: 600;
   white-space: nowrap;
 }
 
@@ -385,8 +571,8 @@ watch(
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 0.7rem;
-  font-weight: 700;
+  font-size: var(--ot-t-xs);
+  font-weight: 600;
   color: var(--ot-text-soft);
 }
 
@@ -396,8 +582,8 @@ watch(
   align-items: baseline;
   gap: 4px 8px;
   margin: 0;
-  font-size: 0.86rem;
-  font-weight: 800;
+  font-size: var(--ot-t-sm);
+  font-weight: 600;
   color: var(--ot-text);
 }
 
@@ -405,13 +591,23 @@ watch(
   font-variant-numeric: tabular-nums;
 }
 
+.fact dd .ld__today {
+  background: color-mix(in srgb, #0891b2 14%, transparent);
+  color: #0e7490;
+}
+
+.fact dd .ld__today.is-cancelled {
+  background: #fff1f2;
+  color: #9f1239;
+}
+
 .fact dd small {
   padding: 0 7px;
   border-radius: var(--ot-r-pill);
   background: color-mix(in srgb, var(--ot-brand-500) 10%, transparent);
   color: var(--ot-brand-700, #4a32cf);
-  font-size: 0.66rem;
-  font-weight: 800;
+  font-size: var(--ot-t-2xs);
+  font-weight: 600;
 }
 
 /* ---- Already asked ------------------------------------------------------------ */
@@ -421,8 +617,8 @@ watch(
   align-items: center;
   gap: 7px;
   margin: 0;
-  font-size: 0.82rem;
-  font-weight: 800;
+  font-size: var(--ot-t-sm);
+  font-weight: 600;
   color: var(--ot-text);
 }
 
@@ -448,16 +644,61 @@ watch(
   border-radius: var(--ot-r-md);
   border: 1px solid var(--ot-border);
   background: var(--ot-surface);
-  font-size: 0.78rem;
-  font-weight: 700;
+  font-size: var(--ot-t-sm);
+  font-weight: 600;
+}
+
+.asked__row--report {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 5px;
+}
+
+.asked__row--report.is-pending {
+  border-color: color-mix(in srgb, var(--ot-danger) 35%, var(--ot-border));
+}
+
+.asked__top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+
+.asked__what {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.asked__answer {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  color: var(--ot-text);
+  overflow-wrap: anywhere;
+}
+
+.asked__note {
+  color: var(--ot-text-soft);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.asked__status.is-pending {
+  background: color-mix(in srgb, var(--ot-danger) 12%, transparent);
+  color: #be123c;
 }
 
 .asked__type,
 .asked__status {
   padding: 1px 8px;
   border-radius: var(--ot-r-pill);
-  font-size: 0.66rem;
-  font-weight: 800;
+  font-size: var(--ot-t-2xs);
+  font-weight: 600;
 }
 
 .asked__type.is-apology {
@@ -523,6 +764,39 @@ watch(
   box-shadow: 0 12px 22px -16px rgba(159, 18, 57, 0.5);
 }
 
+/* Asking for a resource, and reporting the room, stand on their own lines. */
+.act--resource {
+  width: 100%;
+  border-color: color-mix(in srgb, #0d9488 40%, var(--ot-border));
+  background: linear-gradient(120deg, #f0fdfa, var(--ot-surface) 70%);
+}
+
+.act--resource .act__icon {
+  background: #ccfbf1;
+  color: #0f766e;
+}
+
+.act--resource:hover {
+  border-color: #0d9488;
+  box-shadow: 0 12px 22px -16px rgba(15, 118, 110, 0.55);
+}
+
+.act--room {
+  width: 100%;
+  border-color: color-mix(in srgb, #f59e0b 45%, var(--ot-border));
+  background: linear-gradient(120deg, #fffbeb, var(--ot-surface) 70%);
+}
+
+.act--room .act__icon {
+  background: #fef3c7;
+  color: #b45309;
+}
+
+.act--room:hover {
+  border-color: #f59e0b;
+  box-shadow: 0 12px 22px -16px rgba(180, 83, 9, 0.55);
+}
+
 .act--makeup:hover {
   border-color: var(--ot-brand-500);
   box-shadow: 0 12px 22px -16px rgba(109, 94, 252, 0.6);
@@ -557,15 +831,15 @@ watch(
 }
 
 .act__text b {
-  font-size: 0.86rem;
-  font-weight: 800;
+  font-size: var(--ot-t-sm);
+  font-weight: 600;
 }
 
 .act__text small {
-  font-size: 0.72rem;
+  font-size: var(--ot-t-xs);
   font-weight: 600;
   color: var(--ot-text-soft);
-  line-height: 1.5;
+  line-height: var(--ot-lh-snug);
 }
 
 /* ---- Who is in it ----------------------------------------------------------------- */
@@ -588,7 +862,7 @@ watch(
   padding: 0 7px;
   border-radius: var(--ot-r-pill);
   background: var(--ot-surface-2);
-  font-size: 0.7rem;
+  font-size: var(--ot-t-xs);
   text-align: center;
 }
 
@@ -601,7 +875,7 @@ watch(
   padding: 12px;
   border-radius: var(--ot-r-md);
   background: var(--ot-surface-2);
-  font-size: 0.8rem;
+  font-size: var(--ot-t-sm);
   color: var(--ot-text-soft);
 }
 
@@ -623,7 +897,7 @@ watch(
   border-radius: var(--ot-r-md);
   border: 1px solid var(--ot-border);
   background: var(--ot-surface);
-  font-size: 0.78rem;
+  font-size: var(--ot-t-sm);
 }
 
 .person__avatar {
@@ -635,8 +909,8 @@ watch(
   border-radius: 50%;
   background: hsl(var(--h) 70% 90%);
   color: var(--ink);
-  font-size: 0.66rem;
-  font-weight: 800;
+  font-size: var(--ot-t-2xs);
+  font-weight: 600;
 }
 
 .person__name {
@@ -645,13 +919,13 @@ watch(
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .person__number,
 .person__year {
   flex: none;
-  font-size: 0.68rem;
+  font-size: var(--ot-t-xs);
   color: var(--ot-text-soft);
   font-variant-numeric: tabular-nums;
 }
@@ -664,8 +938,8 @@ watch(
   background: transparent;
   color: var(--ot-text-soft);
   font: inherit;
-  font-size: 0.76rem;
-  font-weight: 700;
+  font-size: var(--ot-t-xs);
+  font-weight: 600;
   cursor: pointer;
 }
 

@@ -53,9 +53,7 @@
             <option v-if="rule.orphaned && rule.scope_id" :value="rule.scope_id">
               {{ t(`${KEY}.missingThing`) }}
             </option>
-            <option v-for="thing in things" :key="thing.id" :value="thing.id">
-              {{ thing.label }}
-            </option>
+            <GroupedOptions :groups="thingGroups" />
           </select>
         </span>
       </label>
@@ -232,6 +230,8 @@
  */
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
+import GroupedOptions from '@/components/common/GroupedOptions.vue'
+import { useOptionGroups } from '@/lib/useOptionGroups'
 import { RULE_ICONS, SCOPE_ICONS, WEEK_DAYS } from '@/features/constraints/lib/scopedRules'
 
 const KEY = 'pages.constraintsManagement.scoped'
@@ -240,7 +240,7 @@ const props = defineProps({
   rule: { type: Object, required: true },
   /** The server's catalogue: which rules exist and what each may be about. */
   catalogue: { type: Object, default: () => ({}) },
-  /** [{ id, label }] of the kind of thing this rule is about. */
+  /** [{ id, label, heading }] of the kind of thing this rule is about. */
   things: { type: Array, default: () => [] },
   issue: { type: String, default: '' },
   disabled: { type: Boolean, default: false },
@@ -249,6 +249,16 @@ const props = defineProps({
 const emit = defineEmits(['update', 'value', 'remove'])
 
 const { t } = useI18n()
+const { groupChoices } = useOptionGroups()
+
+/** Under what each belongs to (a department's college, a room's building…), as every list shows them. */
+const thingGroups = computed(() =>
+  groupChoices(props.things, {
+    value: (thing) => thing.id,
+    label: (thing) => thing.label,
+    heading: (thing) => thing.heading,
+  }),
+)
 
 const ruleKeys = computed(() => Object.keys(props.catalogue))
 
@@ -383,7 +393,7 @@ const sentence = computed(() => {
 }
 
 .srr__label {
-  font-size: 0.66rem;
+  font-size: var(--ot-t-2xs);
   font-weight: 700;
   color: var(--ot-text-faint);
 }
@@ -438,7 +448,7 @@ const sentence = computed(() => {
   background: var(--ot-surface-2);
   color: var(--ot-text-muted);
   font: inherit;
-  font-size: 0.7rem;
+  font-size: var(--ot-t-xs);
   font-weight: 700;
   cursor: pointer;
   transition:
@@ -478,7 +488,7 @@ const sentence = computed(() => {
   background: transparent;
   color: var(--ot-text-muted);
   font: inherit;
-  font-size: 0.72rem;
+  font-size: var(--ot-t-xs);
   font-weight: 700;
   cursor: pointer;
   transition:
@@ -496,7 +506,7 @@ const sentence = computed(() => {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  font-size: 0.72rem;
+  font-size: var(--ot-t-xs);
   color: var(--ot-text-muted);
 }
 
@@ -509,7 +519,7 @@ const sentence = computed(() => {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 0.72rem;
+  font-size: var(--ot-t-xs);
   color: var(--ot-text-muted);
   cursor: pointer;
 }
@@ -540,8 +550,8 @@ const sentence = computed(() => {
 .srr__says,
 .srr__issue {
   margin: 0;
-  font-size: 0.72rem;
-  line-height: 1.5;
+  font-size: var(--ot-t-xs);
+  line-height: var(--ot-lh-snug);
 }
 
 .srr__says {

@@ -18,6 +18,31 @@
         </span>
       </span>
 
+      <!-- Hybrid: a week built block by block, a clash mended, the cost falling -->
+      <svg v-else-if="value === 'hybrid'" class="hyb" viewBox="0 0 160 64">
+        <g class="hyb__grid">
+          <rect
+            v-for="(cell, n) in HYBRID_CELLS"
+            :key="n"
+            class="hyb__cell"
+            :class="{ 'hyb__cell--clash': n === 5 }"
+            :x="cell[0]"
+            :y="cell[1]"
+            width="16"
+            height="11"
+            rx="3"
+            :style="{ '--i': n }"
+          />
+        </g>
+        <polyline class="hyb__track" points="96,10 108,20 118,24 128,40 138,44 150,54" />
+        <polyline
+          class="hyb__curve"
+          points="96,10 108,20 118,24 128,40 138,44 150,54"
+          pathLength="1"
+        />
+        <circle class="hyb__dot" cx="150" cy="54" r="3.5" />
+      </svg>
+
       <!-- Backtracking: a search tree that hits a dead end and steps back -->
       <svg v-else class="tree" viewBox="0 0 160 64">
         <path class="tree__edge e1" d="M12 32 L52 14" pathLength="1" />
@@ -40,11 +65,9 @@
 
     <span class="algo__body">
       <span class="algo__title">
-        <i
-          :class="value === 'backtracking' ? 'bi bi-signpost-split' : 'bi bi-diagram-3'"
-          aria-hidden="true"
-        ></i>
+        <i :class="ICONS[value] || 'bi bi-diagram-3'" aria-hidden="true"></i>
         {{ title }}
+        <span v-if="recommended" class="algo__badge">{{ recommended }}</span>
         <span class="algo__check" aria-hidden="true"><i class="bi bi-check-lg"></i></span>
       </span>
       <span class="algo__desc">{{ description }}</span>
@@ -57,8 +80,21 @@
 </template>
 
 <script setup>
+const ICONS = {
+  genetic: 'bi bi-diagram-3',
+  backtracking: 'bi bi-signpost-split',
+  hybrid: 'bi bi-stars',
+}
+
+/** Where the hybrid's picture puts its blocks: a small week of four days and three hours. */
+const HYBRID_CELLS = [0, 1, 2, 3].flatMap((col) =>
+  [0, 1, 2].map((row) => [8 + col * 20, 8 + row * 17]),
+)
+
 defineProps({
   value: { type: String, required: true },
+  /** A badge beside the title, such as "recommended". */
+  recommended: { type: String, default: '' },
   title: { type: String, required: true },
   description: { type: String, default: '' },
   bestForLabel: { type: String, default: '' },
@@ -409,11 +445,145 @@ html[dir='rtl'] .tree {
 
 .algo__title {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   font-size: var(--ot-t-sm);
-  font-weight: 800;
+  font-weight: 600;
   color: var(--ot-text);
+}
+
+.algo__badge {
+  padding: 1px 8px;
+  border-radius: var(--ot-r-pill);
+  background: linear-gradient(120deg, var(--ot-brand-500), var(--ot-violet));
+  color: #fff;
+  font-size: var(--ot-t-2xs);
+  font-weight: 600;
+}
+
+/* ---- Hybrid: build, mend, polish ----------------------------------------------------------- */
+
+.hyb {
+  width: 100%;
+  height: 100%;
+}
+
+/* The week's outline is always there; the blocks fill it in, one by one. */
+.hyb__cell {
+  fill: color-mix(in srgb, var(--ot-brand-500) 22%, transparent);
+  stroke: var(--ot-brand-400);
+  stroke-width: 1;
+  opacity: 0.3;
+  animation: hyb-fill 4.8s var(--ot-ease) infinite;
+  animation-delay: calc(var(--i) * 0.14s);
+}
+
+.hyb__track {
+  fill: none;
+  stroke: var(--ot-brand-500);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0.16;
+}
+
+.hyb__cell--clash {
+  animation-name: hyb-clash;
+}
+
+.hyb__curve {
+  fill: none;
+  stroke: var(--ot-brand-500);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: hyb-curve 4.8s var(--ot-ease) infinite;
+}
+
+.hyb__dot {
+  fill: #10b981;
+  opacity: 0;
+  animation: hyb-dot 4.8s var(--ot-ease) infinite;
+}
+
+@keyframes hyb-fill {
+  0%,
+  6% {
+    opacity: 0.3;
+    transform: translateY(-4px);
+  }
+
+  16%,
+  92% {
+    opacity: 1;
+    transform: none;
+  }
+
+  100% {
+    opacity: 0.3;
+  }
+}
+
+@keyframes hyb-clash {
+  0%,
+  6% {
+    opacity: 0.3;
+  }
+
+  16%,
+  40% {
+    opacity: 1;
+    fill: color-mix(in srgb, #f43f5e 40%, transparent);
+    stroke: #f43f5e;
+  }
+
+  52%,
+  92% {
+    opacity: 1;
+    fill: color-mix(in srgb, #10b981 35%, transparent);
+    stroke: #10b981;
+  }
+
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes hyb-curve {
+  0%,
+  45% {
+    stroke-dashoffset: 1;
+  }
+
+  80%,
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes hyb-dot {
+  0%,
+  78% {
+    opacity: 0;
+  }
+
+  86%,
+  100% {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hyb__cell,
+  .hyb__curve,
+  .hyb__dot {
+    animation: none;
+    opacity: 1;
+    stroke-dashoffset: 0;
+  }
 }
 
 .algo__title > i {
@@ -451,13 +621,13 @@ html[dir='rtl'] .tree {
 }
 
 .algo__best {
-  font-size: 0.7rem;
+  font-size: var(--ot-t-xs);
   line-height: var(--ot-lh-snug);
   color: var(--ot-text-muted);
 }
 
 .algo__best b {
   color: var(--ot-brand-700);
-  font-weight: 800;
+  font-weight: 600;
 }
 </style>

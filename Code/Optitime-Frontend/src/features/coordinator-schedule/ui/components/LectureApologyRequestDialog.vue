@@ -21,7 +21,7 @@
             :aria-checked="requestDate === date ? 'true' : 'false'"
             @click="requestDate = date"
           >
-            <span class="chip__main">{{ sayDate(date, locale) }}</span>
+            <span class="chip__main">{{ sayDate(date) }}</span>
             <small v-if="index === 0" class="chip__tag">{{ t(`${KEY}.apology.next`) }}</small>
           </button>
           <button
@@ -88,11 +88,16 @@
       </p>
 
       <div class="rq__actions">
-        <AppButton variant="outline" type="button" @click="$emit('close')">
+        <AppButton type="button" @click="$emit('close')">
           {{ t('common.actions.cancel') }}
         </AppButton>
-        <AppButton type="button" :disabled="!canSubmit || busy" @click="submit">
-          <i class="bi bi-send" aria-hidden="true"></i>
+        <AppButton
+          variant="primary"
+          type="button"
+          :disabled="!canSubmit || busy"
+          icon="bi bi-send"
+          @click="submit"
+        >
           {{ t(`${KEY}.actions.submit`) }}
         </AppButton>
       </div>
@@ -113,8 +118,9 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AppButton from '@/components/common/AppButton.vue'
 import AppDialog from '@/components/common/AppDialog.vue'
-import { comingSittings, sayDate } from '@/features/coordinator-schedule/lib/requestDates'
+import { comingSittings } from '@/features/coordinator-schedule/lib/requestDates'
 import RequestLectureCard from '@/features/coordinator-schedule/ui/components/RequestLectureCard.vue'
+import { sayDate } from '@/lib/formats'
 
 const KEY = 'pages.instructorWeeklySchedule.requests'
 
@@ -136,7 +142,7 @@ const props = defineProps({
 })
 
 const emit = defineEmits(['close', 'submit'])
-const { t, locale } = useI18n()
+const { t } = useI18n()
 
 const requestDate = ref('')
 const reasonCode = ref('')
@@ -144,8 +150,11 @@ const note = ref('')
 const thenMakeup = ref(false)
 const showAll = ref(false)
 
+// A lecture held every other week sits in its own weeks only (Phase 6, step 6).
 const sittings = computed(() =>
-  props.lecture ? comingSittings(props.lecture.day, props.semester) : [],
+  props.lecture
+    ? comingSittings(props.lecture.day, props.semester, { weeks: props.lecture.week_pattern })
+    : [],
 )
 const shownSittings = computed(() => (showAll.value ? sittings.value : sittings.value.slice(0, 6)))
 
@@ -205,8 +214,8 @@ function submit() {
   align-items: center;
   gap: 6px;
   padding: 0;
-  font-size: 0.8rem;
-  font-weight: 800;
+  font-size: var(--ot-t-sm);
+  font-weight: 600;
   color: var(--ot-text);
 }
 
@@ -228,8 +237,8 @@ function submit() {
   background: var(--ot-surface);
   color: var(--ot-text);
   font: inherit;
-  font-size: 0.8rem;
-  font-weight: 700;
+  font-size: var(--ot-t-sm);
+  font-weight: 600;
   cursor: pointer;
   transition:
     border-color var(--ot-d-fast) var(--ot-ease),
@@ -260,7 +269,7 @@ function submit() {
   padding: 0 6px;
   border-radius: var(--ot-r-pill);
   background: color-mix(in srgb, currentColor 16%, transparent);
-  font-size: 0.62rem;
+  font-size: var(--ot-t-2xs);
 }
 
 .chip--more {
@@ -273,7 +282,7 @@ function submit() {
   padding: 10px 12px;
   border-radius: var(--ot-r-md);
   background: var(--ot-surface-2);
-  font-size: 0.8rem;
+  font-size: var(--ot-t-sm);
   color: var(--ot-text-soft);
 }
 
@@ -286,7 +295,7 @@ function submit() {
   background: var(--ot-surface);
   color: var(--ot-text);
   font: inherit;
-  font-size: 0.85rem;
+  font-size: var(--ot-t-sm);
   resize: vertical;
 }
 
@@ -303,8 +312,8 @@ function submit() {
   padding: 10px 12px;
   border-radius: var(--ot-r-md);
   background: color-mix(in srgb, var(--ot-brand-500) 7%, transparent);
-  font-size: 0.8rem;
-  font-weight: 700;
+  font-size: var(--ot-t-sm);
+  font-weight: 600;
   color: var(--ot-brand-700, #4a32cf);
   cursor: pointer;
 }
@@ -314,8 +323,8 @@ function submit() {
   align-items: center;
   gap: 6px;
   margin: 0;
-  font-size: 0.8rem;
-  font-weight: 700;
+  font-size: var(--ot-t-sm);
+  font-weight: 600;
   color: #be123c;
 }
 

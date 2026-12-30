@@ -1,0 +1,970 @@
+/*
+ * A person's own week (the teacher's and the student's timetable): a deep
+ * hero with the week standing up in 3D and a live capsule for what is on now,
+ * glass panels over the page's canvas, and lecture cards in each subject's
+ * colour. Tokens from assets/tokens.css throughout.
+ */
+
+.mw-page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  padding-bottom: 24px;
+}
+
+/* ---- The hero ----------------------------------------------------------------------- */
+
+.mw-hero {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 24px 26px 20px;
+  overflow: hidden;
+  border-radius: var(--ot-r-2xl, 26px);
+  background:
+    radial-gradient(120% 140% at 0% 0%, rgba(45, 212, 191, 0.32), transparent 55%),
+    radial-gradient(90% 120% at 100% 100%, rgba(129, 140, 248, 0.45), transparent 60%),
+    linear-gradient(135deg, #1e1b4b 0%, #312e81 45%, #0f766e 100%);
+  color: #f8fafc;
+  box-shadow: 0 30px 60px -36px rgba(30, 27, 75, 0.85);
+  isolation: isolate;
+}
+
+.mw-hero::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.05) 1px, transparent 1px);
+  background-size: 34px 34px;
+  mask-image: radial-gradient(120% 90% at 30% 20%, #000, transparent 75%);
+}
+
+.mw-hero__top {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 18px 28px;
+}
+
+.mw-hero__text {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.mw-eyebrow {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  align-self: flex-start;
+  padding: 5px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: var(--ot-r-pill);
+  background: rgba(255, 255, 255, 0.08);
+  font-size: var(--ot-t-xs);
+  font-weight: 600;
+  color: rgba(241, 245, 249, 0.92);
+  backdrop-filter: blur(8px);
+}
+
+.mw-title {
+  margin: 0;
+  font-size: clamp(1.5rem, 2.6vw, 2.1rem);
+  font-weight: 700;
+  line-height: var(--ot-lh-tight);
+  letter-spacing: var(--ot-track-tight);
+}
+
+.mw-subtitle {
+  max-width: 62ch;
+  margin: 0;
+  font-size: var(--ot-t-sm);
+  font-weight: 600;
+  line-height: var(--ot-lh-base);
+  color: rgba(226, 232, 240, 0.86);
+}
+
+/* The week switcher: one capsule, the way back and on at its ends; the dates
+   slide the way the week moved, and a thin line runs under them while it loads. */
+.mw-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.mw-switch {
+  position: relative;
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) 40px;
+  align-items: center;
+  gap: 4px;
+  width: min(100%, 320px);
+  padding: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: var(--ot-r-pill);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.04)),
+    rgba(15, 23, 42, 0.34);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    0 16px 30px -20px rgba(15, 23, 42, 0.9);
+  backdrop-filter: blur(12px);
+}
+
+.mw-switch__step {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+  cursor: pointer;
+  transition:
+    background var(--ot-d-fast) var(--ot-ease),
+    transform var(--ot-d-fast) var(--ot-ease);
+}
+
+.mw-switch__step:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.26);
+}
+
+.mw-switch__step:active:not(:disabled) {
+  transform: scale(0.9);
+}
+
+.mw-switch__step:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+.mw-switch__step:focus-visible,
+.mw-nav__today:focus-visible {
+  outline: none;
+  box-shadow: var(--ot-ring);
+}
+
+html[dir='rtl'] .mw-switch__step i {
+  transform: scaleX(-1);
+}
+
+.mw-switch__label {
+  position: relative;
+  display: grid;
+  min-width: 0;
+  overflow: hidden;
+  text-align: center;
+}
+
+.mw-switch__text {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  min-width: 0;
+  padding: 2px 4px;
+}
+
+.mw-switch__text b {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: var(--ot-t-base);
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mw-switch__text small {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--ot-t-2xs);
+  font-weight: 600;
+  color: rgba(226, 232, 240, 0.8);
+  white-space: nowrap;
+}
+
+.mw-switch__text small.is-now {
+  color: #5eead4;
+}
+
+.mw-switch__text small.is-now::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #5eead4;
+  box-shadow: 0 0 0 3px rgba(94, 234, 212, 0.22);
+  animation: ot-blink 2s ease-in-out infinite;
+}
+
+.mw-switch__load {
+  position: absolute;
+  inset-inline: 20%;
+  bottom: 0;
+  height: 2px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, transparent, #5eead4, transparent);
+  opacity: 0;
+  transition: opacity var(--ot-d-fast) var(--ot-ease);
+}
+
+.mw-switch.is-busy .mw-switch__load {
+  opacity: 1;
+  animation: mw-load 0.9s ease-in-out infinite alternate;
+}
+
+@keyframes mw-load {
+  from {
+    transform: translateX(-55%);
+  }
+  to {
+    transform: translateX(55%);
+  }
+}
+
+.mw-slide-next-enter-active,
+.mw-slide-next-leave-active,
+.mw-slide-prev-enter-active,
+.mw-slide-prev-leave-active {
+  transition:
+    opacity 160ms var(--ot-ease),
+    transform 220ms var(--ot-ease-out);
+}
+
+.mw-slide-next-enter-from,
+.mw-slide-prev-leave-to {
+  opacity: 0;
+  transform: translateX(18px);
+}
+
+.mw-slide-next-leave-to,
+.mw-slide-prev-enter-from {
+  opacity: 0;
+  transform: translateX(-18px);
+}
+
+html[dir='rtl'] .mw-slide-next-enter-from,
+html[dir='rtl'] .mw-slide-prev-leave-to {
+  transform: translateX(-18px);
+}
+
+html[dir='rtl'] .mw-slide-next-leave-to,
+html[dir='rtl'] .mw-slide-prev-enter-from {
+  transform: translateX(18px);
+}
+
+.mw-nav__more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.mw-nav__today {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 0 14px;
+  border: 1px solid rgba(94, 234, 212, 0.45);
+  border-radius: var(--ot-r-pill);
+  background: rgba(94, 234, 212, 0.14);
+  font: inherit;
+  font-size: var(--ot-t-xs);
+  font-weight: 600;
+  color: #ccfbf1;
+  cursor: pointer;
+  transition: background var(--ot-d-fast) var(--ot-ease);
+}
+
+.mw-nav__today:hover {
+  background: rgba(94, 234, 212, 0.24);
+}
+
+.mw-pop-enter-active,
+.mw-pop-leave-active {
+  transition:
+    opacity 180ms var(--ot-ease),
+    transform 180ms var(--ot-ease-out);
+}
+
+.mw-pop-enter-from,
+.mw-pop-leave-to {
+  opacity: 0;
+  transform: scale(0.9);
+}
+
+/* The week standing up: a column for each day, as tall as its hours. Each bar is
+   a front, a side and a top, skewed so the three meet at the bar's corner (a side
+   10px deep rising 8px: skewY(-38.66deg); a top 8px high leaning 10px: skewX(-51.34deg)). */
+.mw-skyline {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  width: 250px;
+  height: 140px;
+  padding-bottom: 14px;
+  transform: perspective(700px) rotateX(10deg) rotateY(-14deg);
+  animation: mw-sway 8s ease-in-out infinite alternate;
+}
+
+@keyframes mw-sway {
+  to {
+    transform: perspective(700px) rotateX(6deg) rotateY(-4deg);
+  }
+}
+
+.mw-skyline__row {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: flex-end;
+  gap: 18px;
+  direction: ltr;
+}
+
+.mw-skyline__floor {
+  position: absolute;
+  bottom: 6px;
+  left: 10px;
+  right: 10px;
+  height: 22px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(15, 23, 42, 0.45), transparent);
+  filter: blur(2px);
+}
+
+.mw-bar {
+  position: relative;
+  width: 24px;
+  height: var(--h);
+  transform-origin: bottom;
+  animation: mw-rise 0.9s var(--ot-ease-out) both;
+  animation-delay: calc(var(--i) * 90ms);
+}
+
+@keyframes mw-rise {
+  from {
+    transform: scaleY(0.05);
+  }
+}
+
+.mw-bar__front {
+  position: absolute;
+  inset: 0;
+  border-radius: 2px 2px 0 0;
+  background: linear-gradient(180deg, hsl(var(--hue) 85% 72%), hsl(var(--hue) 70% 50%));
+}
+
+.mw-bar__side {
+  position: absolute;
+  top: 0;
+  left: 100%;
+  width: 10px;
+  height: 100%;
+  transform-origin: 0 0;
+  transform: skewY(-38.66deg);
+  background: linear-gradient(180deg, hsl(var(--hue) 65% 46%), hsl(var(--hue) 70% 30%));
+}
+
+.mw-bar__top {
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  width: 100%;
+  height: 8px;
+  transform-origin: 0 100%;
+  transform: skewX(-51.34deg);
+  background: hsl(var(--hue) 90% 84%);
+}
+
+.mw-bar.is-empty .mw-bar__front {
+  background: rgba(255, 255, 255, 0.22);
+}
+
+.mw-bar.is-empty .mw-bar__side {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.mw-bar.is-empty .mw-bar__top {
+  background: rgba(255, 255, 255, 0.32);
+}
+
+.mw-bar.is-today .mw-bar__front {
+  box-shadow:
+    0 0 0 2px #fff,
+    0 0 26px 6px rgba(94, 234, 212, 0.55);
+}
+
+/* What is on now, or next */
+.mw-live {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  padding: 12px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: var(--ot-r-xl);
+  background: rgba(15, 23, 42, 0.32);
+  backdrop-filter: blur(12px);
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  transition:
+    transform var(--ot-d-fast) var(--ot-ease),
+    background var(--ot-d-fast) var(--ot-ease);
+}
+
+.mw-live:hover {
+  transform: translateY(-2px);
+  background: rgba(15, 23, 42, 0.42);
+}
+
+.mw-live:focus-visible {
+  outline: none;
+  box-shadow: var(--ot-ring);
+}
+
+.mw-live__ring {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 62px;
+  height: 62px;
+  border-radius: 50%;
+  background: conic-gradient(#5eead4 calc(var(--p) * 1%), rgba(255, 255, 255, 0.14) 0);
+}
+
+.mw-live__ring::after {
+  content: '';
+  position: absolute;
+  inset: 6px;
+  border-radius: 50%;
+  background: #1e1b4b;
+}
+
+.mw-live__ring i,
+.mw-live__ring b {
+  position: relative;
+  z-index: 1;
+}
+
+.mw-live__ring i {
+  font-size: var(--ot-t-lg);
+  color: #5eead4;
+}
+
+.mw-live__ring b {
+  font-family: var(--ot-font-en);
+  font-size: var(--ot-t-sm);
+  font-weight: 700;
+}
+
+.mw-live.is-now .mw-live__ring {
+  animation: mw-pulse 2.4s ease-in-out infinite;
+}
+
+@keyframes mw-pulse {
+  50% {
+    box-shadow: 0 0 0 8px rgba(94, 234, 212, 0.16);
+  }
+}
+
+.mw-live__flag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--ot-t-xs);
+  font-weight: 700;
+  letter-spacing: var(--ot-track-wide);
+  color: #5eead4;
+}
+
+.mw-live__name {
+  display: block;
+  overflow: hidden;
+  font-size: var(--ot-t-base);
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mw-live__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  font-size: var(--ot-t-xs);
+  font-weight: 600;
+  color: rgba(226, 232, 240, 0.82);
+}
+
+/* The week's figures */
+.mw-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 10px;
+}
+
+.mw-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 12px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: var(--ot-r-lg);
+  background: rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(10px);
+  animation: ot-rise 0.6s var(--ot-ease-out) both;
+  animation-delay: calc(var(--s, 0) * 70ms);
+}
+
+.mw-stat__label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--ot-t-xs);
+  font-weight: 600;
+  color: rgba(241, 245, 249, 0.78);
+}
+
+.mw-stat__value {
+  font-family: var(--ot-font-en);
+  font-size: var(--ot-t-xl);
+  font-weight: 700;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.mw-stat__value small {
+  margin-inline-start: 4px;
+  font-size: var(--ot-t-xs);
+  font-weight: 600;
+  opacity: 0.8;
+}
+
+.mw-stat__note {
+  font-size: var(--ot-t-2xs);
+  font-weight: 600;
+  color: rgba(226, 232, 240, 0.72);
+}
+
+.mw-stat.is-warn {
+  border-color: rgba(251, 191, 36, 0.55);
+  background: rgba(251, 191, 36, 0.14);
+}
+
+/* Short notices under the title: a holiday, exams, a lecture called off */
+.mw-notices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.mw-notice {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 4px 12px;
+  border-radius: var(--ot-r-pill);
+  background: rgba(255, 255, 255, 0.12);
+  font-size: var(--ot-t-xs);
+  font-weight: 600;
+  line-height: var(--ot-lh-base);
+  color: #fff;
+}
+
+.mw-notice.is-warn {
+  background: rgba(251, 191, 36, 0.22);
+  color: #fef3c7;
+}
+
+.mw-notice.is-bad {
+  background: rgba(244, 63, 94, 0.24);
+  color: #ffe4e6;
+}
+
+.mw-notice.is-good {
+  background: rgba(16, 185, 129, 0.24);
+  color: #d1fae5;
+}
+
+/* ---- Panels --------------------------------------------------------------------------- */
+
+.mw-panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding: 16px 18px;
+  border: 1px solid color-mix(in srgb, var(--ot-border-soft) 70%, transparent);
+  border-radius: var(--ot-r-xl);
+  background:
+    radial-gradient(
+      120% 90% at 100% 0%,
+      color-mix(in srgb, var(--ot-brand-100) 40%, transparent),
+      transparent 60%
+    ),
+    var(--ot-glass-strong, color-mix(in srgb, var(--ot-surface) 88%, transparent));
+  box-shadow: var(--ot-shadow-sm);
+  backdrop-filter: blur(10px);
+}
+
+.mw-panel__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+}
+
+.mw-panel__title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: var(--ot-t-base);
+  font-weight: 700;
+  color: var(--ot-text);
+}
+
+.mw-panel__title i {
+  color: var(--ot-brand-500);
+}
+
+.mw-panel__hint {
+  margin: 0;
+  font-size: var(--ot-t-xs);
+  font-weight: 600;
+  line-height: var(--ot-lh-base);
+  color: var(--ot-text-muted);
+}
+
+/* ---- The page under the hero: the week, and the subjects beside it ---------------------- */
+
+.mw-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  align-items: start;
+  gap: 16px;
+  min-width: 0;
+}
+
+.mw-main {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.mw-side {
+  position: sticky;
+  top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+/* The grid on a wide screen, the day by day list on a narrow one. */
+.mw-only-narrow {
+  display: none;
+}
+
+.mw-flag {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 14px;
+  border: 1px solid color-mix(in srgb, var(--ot-brand-200, #c7d2fe) 80%, transparent);
+  border-radius: var(--ot-r-lg);
+  background: color-mix(in srgb, var(--ot-brand-100) 45%, var(--ot-surface));
+  font-size: var(--ot-t-sm);
+  font-weight: 600;
+  line-height: var(--ot-lh-base);
+  color: var(--ot-brand-700);
+}
+
+.mw-flag i {
+  margin-top: 3px;
+}
+
+.mw-pdf {
+  border-color: rgba(255, 255, 255, 0.24) !important;
+  background: rgba(255, 255, 255, 0.1) !important;
+  color: #fff !important;
+}
+
+/* In the export dialog: a subscription, which keeps a calendar up to date by itself. */
+.mw-sub {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px dashed color-mix(in srgb, var(--ot-brand-500) 40%, var(--ot-border));
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--ot-brand-500) 6%, var(--ot-surface));
+}
+
+.mw-sub__icon {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  background: linear-gradient(140deg, var(--ot-brand-400), var(--ot-brand-700));
+  color: #fff;
+  font-size: var(--ot-t-md);
+}
+
+.mw-sub__text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.mw-sub__text b {
+  font-size: var(--ot-t-sm);
+  font-weight: 700;
+  color: var(--ot-text);
+}
+
+.mw-sub__text small {
+  font-size: var(--ot-t-xs);
+  line-height: var(--ot-lh-snug);
+  color: var(--ot-text-muted);
+}
+
+.mw-sub__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 0 14px;
+  border: 1px solid var(--ot-brand-400);
+  border-radius: var(--ot-r-pill);
+  background: var(--ot-surface);
+  font: inherit;
+  font-size: var(--ot-t-sm);
+  font-weight: 600;
+  color: var(--ot-brand-700, #4a32cf);
+  cursor: pointer;
+}
+
+.mw-sub__btn:hover {
+  background: var(--ot-brand-50);
+}
+
+.mw-sub__btn:focus-visible {
+  outline: none;
+  box-shadow: var(--ot-ring);
+}
+
+@media (max-width: 520px) {
+  .mw-sub {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .mw-sub__btn {
+    grid-column: 1 / -1;
+    justify-content: center;
+  }
+}
+
+.mw-wait {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: 16px;
+}
+
+.mw-wait__main {
+  height: 560px;
+}
+
+.mw-wait__side {
+  height: 380px;
+}
+
+.mw-swap-enter-active,
+.mw-swap-leave-active {
+  transition:
+    opacity var(--ot-d-base) var(--ot-ease),
+    transform var(--ot-d-base) var(--ot-ease);
+}
+
+.mw-swap-enter-from,
+.mw-swap-leave-to {
+  opacity: 0;
+  transform: translateY(8px);
+}
+
+@media (max-width: 1180px) {
+  .mw-layout,
+  .mw-wait {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .mw-side {
+    position: static;
+  }
+}
+
+@media (max-width: 900px) {
+  .mw-only-wide {
+    display: none;
+  }
+
+  .mw-only-narrow {
+    display: flex;
+  }
+}
+
+/* ---- Empty and waiting states ---------------------------------------------------------- */
+
+.mw-empty {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 36px 20px;
+  text-align: center;
+}
+
+.mw-empty__icon {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 20px;
+  background: linear-gradient(
+    135deg,
+    var(--ot-brand-100),
+    color-mix(in srgb, #99f6e4 60%, transparent)
+  );
+  font-size: var(--ot-t-xl);
+  color: var(--ot-brand-700);
+  transform: perspective(300px) rotateX(12deg);
+  box-shadow: 0 14px 30px -14px rgba(79, 70, 229, 0.5);
+}
+
+.mw-empty h2 {
+  margin: 0;
+  font-size: var(--ot-t-base);
+  font-weight: 700;
+}
+
+.mw-empty p {
+  max-width: 52ch;
+  margin: 0;
+  font-size: var(--ot-t-sm);
+  font-weight: 600;
+  line-height: var(--ot-lh-base);
+  color: var(--ot-text-muted);
+}
+
+.mw-skel {
+  border-radius: var(--ot-r-xl);
+  background: linear-gradient(
+    90deg,
+    var(--ot-surface-3) 0%,
+    var(--ot-surface-2) 50%,
+    var(--ot-surface-3) 100%
+  );
+  background-size: 200% 100%;
+  animation: ot-shimmer 1.2s var(--ot-ease) infinite;
+}
+
+/* ---- Phones -------------------------------------------------------------------------- */
+
+@media (max-width: 900px) {
+  .mw-hero__top {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .mw-skyline {
+    display: none;
+  }
+}
+
+@media (max-width: 720px) {
+  .mw-hero {
+    padding: 18px 16px 16px;
+    gap: 14px;
+    border-radius: var(--ot-r-xl);
+  }
+
+  .mw-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  /* The switcher across the phone, what goes with it shared evenly under it. */
+  .mw-nav {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .mw-switch {
+    width: 100%;
+    grid-template-columns: 44px minmax(0, 1fr) 44px;
+  }
+
+  .mw-switch__step {
+    width: 44px;
+    height: 44px;
+  }
+
+  .mw-nav__more {
+    display: grid;
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+  }
+
+  .mw-nav__more > * {
+    justify-content: center;
+    width: 100%;
+  }
+
+  .mw-panel {
+    padding: 14px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mw-skyline,
+  .mw-bar,
+  .mw-stat,
+  .mw-live.is-now .mw-live__ring,
+  .mw-skel,
+  .mw-switch__text small.is-now::before,
+  .mw-switch.is-busy .mw-switch__load {
+    animation: none;
+  }
+
+  .mw-slide-next-enter-active,
+  .mw-slide-next-leave-active,
+  .mw-slide-prev-enter-active,
+  .mw-slide-prev-leave-active,
+  .mw-pop-enter-active,
+  .mw-pop-leave-active {
+    transition: none;
+  }
+}

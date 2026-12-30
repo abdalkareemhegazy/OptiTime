@@ -1,0 +1,167 @@
+{
+  "pages": {
+    "coordinatorWeeklySchedule": {
+      "version": {
+        "term": "Term",
+        "pickTerm": "The term the timetable is built for",
+        "termRunning": "{name} (running)"
+      },
+      "board": {
+        "table": {
+          "weeks": {
+            "odd": "Odd weeks",
+            "even": "Even weeks"
+          },
+          "locked": "Locked",
+          "dropClosed": "A time its teacher closed"
+        }
+      },
+      "inspector": {
+        "meetingTitle": "The meeting",
+        "length": "Length",
+        "weeksTitle": "Weeks",
+        "weeks": {
+          "every": "Every week",
+          "odd": "Odd weeks",
+          "even": "Even weeks"
+        },
+        "weeksHint": "Two meetings in alternate weeks never meet: an odd-week lab and an even-week lab can share a room at the same hour.",
+        "lock": "Lock it in place",
+        "unlock": "Unlock it",
+        "lockHint": "A new generation keeps it where it is and places the rest of the week around it.",
+        "lockedHint": "Locked: it is not moved by hand or by a generation. Unlock it to move it.",
+        "lockedNoMove": "This lecture is locked; unlock it first to move it."
+      },
+      "addLecture": {
+        "weeks": "Weeks"
+      },
+      "toasts": {
+        "resizeNoRoom": "The rest of the day has no room for that length: it runs into a break or past the end of the day.",
+        "lectureLocked": "Lecture locked: a new generation keeps it where it is.",
+        "lectureUnlocked": "Lecture unlocked."
+      },
+      "publishDialog": {
+        "problems": {
+          "reasons": {
+            "room_taken_elsewhere": "{count} lectures in a room another faculty uses at the same time.",
+            "scoped": "{count} breaches of rules set for a teacher, room, course or department."
+          }
+        }
+      },
+      "rules": {
+        "room_exists": "Its room no longer exists.",
+        "working_hours": "Outside the teaching day or in a break.",
+        "instructor_availability": "At a time its teacher closed for the term.",
+        "room_status_available": "Its room is out of service.",
+        "room_taken_elsewhere": "Another faculty's timetable holds its room then.",
+        "room_capacity": "Its room is smaller than its section.",
+        "capacity_threshold": "It fills its room beyond the allowed share.",
+        "lab_for_lab": "A lab session outside a lab.",
+        "max_daily_lectures": "Its teacher has more lectures that day than allowed.",
+        "instructor_max_weekly_load": "A teacher goes over their weekly maximum.",
+        "no_instructor_overlap": "Its teacher is in another lecture at the same time.",
+        "no_room_overlap": "Its room holds another lecture at the same time.",
+        "no_section_overlap": "Its section has another lecture at the same time.",
+        "room_turnaround": "Its room has too little time to turn around before or after it.",
+        "session_payload": "What it is built from no longer adds up: its course, section or teacher.",
+        "required_sessions": "Sections without their meetings.",
+        "settings_prerequisites": "The scheduling rules are incomplete.",
+        "scoped": "It breaks a rule set for a teacher, room, course or department.",
+        "other": "It breaks a hard rule."
+      },
+      "unplaced": {
+        "title": "Still to place",
+        "closedHint": "Sections whose meetings are not all on the week",
+        "summary": "{meetings} in {sections} not placed yet",
+        "meetings": "{count} meetings",
+        "meetingsOne": "One meeting",
+        "meetingsTwo": "Two meetings",
+        "meetingsMany": "{count} meetings",
+        "sections": "{count} sections",
+        "sectionsOne": "one section",
+        "sectionsTwo": "two sections",
+        "sectionsMany": "{count} sections",
+        "seats": "{count} seats",
+        "seatsOne": "one seat",
+        "seatsTwo": "two seats",
+        "seatsMany": "{count} seats",
+        "allPlaced": "Every section in this scope has all its meetings on the week.",
+        "loading": "Reading the sections and the meetings they need…",
+        "failed": "The sections still to place could not be read.",
+        "failedShort": "Could not be read",
+        "retry": "Try again",
+        "search": "Search by course, section or teacher",
+        "kind": "Kind",
+        "kinds": {
+          "all": "All",
+          "theory": "Theory",
+          "lab": "Lab",
+          "tutorial": "Tutorial"
+        },
+        "noMatch": "No section matches.",
+        "section": "Section {name}",
+        "meetingHint": "Drag it onto a cell of the week, or choose it to set its day, time and room.",
+        "hint": "Drag a meeting onto a cell of the table and it is placed there in a free room that seats its section, or choose it to set its day, time and room yourself.",
+        "pickRoom": "No free room seats its section then; choose the room yourself.",
+        "placed": "Placed in {room}.",
+        "placedClash": "Placed in {room}, but it clashes there: see its mark on the table.",
+        "proposal": "The run put it on {day} in {room}",
+        "proposalBends": "by bending {rule}",
+        "placeThere": "Place it there",
+        "placedProposal": "Placed where the run put it. If what forced the bend still holds, it shows as a clash and cannot be saved until it is settled."
+      },
+      "check": {
+        "checking": "The server is checking the week as it stands on the board…",
+        "clean": "The server checked the week as it stands on the board: no hard rule broken.",
+        "failed": "The server check could not run just now; the board's own checks still apply.",
+        "problems": "The server found {count} problems in the week:",
+        "problemsOne": "The server found one problem in the week:",
+        "problemsTwo": "The server found two problems in the week:",
+        "problemsMany": "The server found {count} problems in the week:",
+        "better": "Soft rules: {amount} better",
+        "worse": "Soft rules: {amount} worse"
+      },
+      "generation": {
+        "failed": {
+          "locked": "{count} locked lectures break a hard rule among themselves, so nothing was placed around them. Move one or unlock it, then generate again.",
+          "lockedOne": "A locked lecture breaks a hard rule, so nothing was placed around it. Move it or unlock it, then generate again.",
+          "lockedTwo": "Two locked lectures break a hard rule, so nothing was placed around them. Move one or unlock it, then generate again.",
+          "lockedMany": "{count} locked lectures break a hard rule among themselves, so nothing was placed around them. Move one or unlock it, then generate again.",
+          "keptOne": "A lecture kept from the board breaks a hard rule, so nothing was placed around it. Choose What is missing or wrong, then generate again.",
+          "keptTwo": "Two lectures kept from the board break a hard rule, so nothing was placed around them. Choose What is missing or wrong, then generate again.",
+          "kept": "{count} lectures kept from the board break a hard rule among themselves, so nothing was placed around them. Choose What is missing or wrong, then generate again.",
+          "keptMany": "{count} lectures kept from the board break a hard rule among themselves, so nothing was placed around them. Choose What is missing or wrong, then generate again."
+        }
+      }
+    },
+    "instructorWeeklySchedule": {
+      "requests": {
+        "errors": {
+          "offWeek": "This lecture is not held that week: it runs every other week.",
+          "calledOff": "That lecture is already called off or moved to another date."
+        }
+      },
+      "roomProblem": {
+        "errors": {
+          "off_week": "The lecture is not held that week: it runs every other week."
+        }
+      }
+    },
+    "instructorLectureRequests": {
+      "errors": {
+        "offWeek": "The lecture is not held that week: it runs every other week.",
+        "calledOff": "That lecture is already called off or moved to another date."
+      }
+    },
+    "timetableVersions": {
+      "compare": {
+        "summary": {
+          "weeks": "Weeks"
+        },
+        "fields": {
+          "weeks": "Weeks"
+        }
+      }
+    }
+  }
+}

@@ -1,29 +1,26 @@
 <template>
   <div class="be" role="status">
-    <div class="be__art" aria-hidden="true">
-      <span class="be__ghost be__ghost--a"><b></b><i></i></span>
-      <span class="be__ghost be__ghost--b"><b></b><i></i></span>
-      <span class="be__ghost be__ghost--c"><b></b><i></i></span>
-      <span class="be__spark be__spark--1"></span>
-      <span class="be__spark be__spark--2"></span>
-      <span class="be__spark be__spark--3"></span>
+    <div class="be__card">
+      <div class="be__art" aria-hidden="true">
+        <span class="be__ghost be__ghost--a"><b></b><i></i></span>
+        <span class="be__ghost be__ghost--b"><b></b><i></i></span>
+        <span class="be__ghost be__ghost--c"><b></b><i></i></span>
+        <span class="be__spark be__spark--1"></span>
+        <span class="be__spark be__spark--2"></span>
+        <span class="be__spark be__spark--3"></span>
+      </div>
+      <h3 class="be__title">{{ t('pages.coordinatorWeeklySchedule.board.emptyTitle') }}</h3>
+      <p class="be__text">{{ t('pages.coordinatorWeeklySchedule.board.emptyText') }}</p>
+      <AppButton v-if="canGenerate" icon="bi bi-magic" variant="primary" @click="$emit('generate')">
+        {{ t('pages.coordinatorWeeklySchedule.actions.generateFirst') }}
+      </AppButton>
     </div>
-    <h3 class="be__title">{{ t('pages.coordinatorWeeklySchedule.board.emptyTitle') }}</h3>
-    <p class="be__text">{{ t('pages.coordinatorWeeklySchedule.board.emptyText') }}</p>
-    <AppActionButton
-      v-if="canGenerate"
-      icon="bi bi-magic"
-      variant="primary"
-      @click="$emit('generate')"
-    >
-      {{ t('pages.coordinatorWeeklySchedule.actions.generateFirst') }}
-    </AppActionButton>
   </div>
 </template>
 
 <script setup>
 import { useI18n } from 'vue-i18n'
-import AppActionButton from '@/components/common/AppActionButton.vue'
+import AppButton from '@/components/common/AppButton.vue'
 
 defineProps({
   canGenerate: { type: Boolean, default: false },
@@ -35,41 +32,40 @@ const { t } = useI18n()
 </script>
 
 <style scoped>
+/* The empty table stays in sight around it; the message is a card over its middle. */
 .be {
   position: absolute;
   inset: 0;
   z-index: 5;
   display: grid;
-  place-content: center;
-  justify-items: center;
-  gap: 10px;
+  place-items: center;
   padding: 24px;
-  text-align: center;
-  background: radial-gradient(
-    circle at 50% 45%,
-    color-mix(in srgb, var(--ot-surface) 94%, transparent) 30%,
-    transparent 75%
-  );
-  animation: be-in 700ms var(--ot-ease-out) both;
+  pointer-events: none;
 }
 
-@keyframes be-in {
-  0% {
-    opacity: 0;
-    transform: translateY(12px);
-  }
-  100% {
-    opacity: 1;
-    transform: none;
-  }
+.be__card {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  width: min(420px, 100%);
+  padding: 22px 26px 24px;
+  border: 1px solid var(--ot-border);
+  border-radius: 20px;
+  background: var(--ot-surface);
+  box-shadow:
+    0 24px 48px -28px rgba(15, 23, 42, 0.35),
+    0 2px 6px -2px rgba(15, 23, 42, 0.08);
+  text-align: center;
+  pointer-events: auto;
+  animation: ot-rise 700ms var(--ot-ease-out) both;
 }
 
 /* Three session blocks drift in formation, waiting to be placed. */
 .be__art {
   position: relative;
   width: 220px;
-  height: 120px;
-  margin-bottom: 8px;
+  height: 112px;
+  margin-bottom: 4px;
 }
 
 .be__ghost {
@@ -178,8 +174,8 @@ const { t } = useI18n()
 .be__title {
   margin: 0;
   font-size: var(--ot-t-md);
-  font-weight: 800;
-  letter-spacing: -0.02em;
+  font-weight: 600;
+  letter-spacing: var(--ot-track-tight);
   color: var(--ot-text);
 }
 

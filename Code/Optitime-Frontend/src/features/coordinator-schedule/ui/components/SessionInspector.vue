@@ -1,14 +1,20 @@
 <template>
-  <Teleport to="body">
+  <Teleport to="body" :disabled="inline">
     <transition name="scrim">
-      <div v-if="session" class="ins-scrim" aria-hidden="true" @click="$emit('close')"></div>
+      <div
+        v-if="session && !inline"
+        class="ins-scrim"
+        aria-hidden="true"
+        @click="$emit('close')"
+      ></div>
     </transition>
 
-    <transition name="drawer">
+    <transition :name="inline ? '' : 'drawer'">
       <aside
         v-if="session"
         :key="session.id"
         class="ins"
+        :class="{ 'is-inline': inline }"
         role="dialog"
         aria-modal="false"
         :aria-label="session.course_code"
@@ -44,7 +50,22 @@
                 <i class="bi bi-calendar-week" aria-hidden="true"></i
                 >{{ t('pages.coordinatorWeeklySchedule.inspector.when') }}
               </dt>
-              <dd>{{ details.dayLabel }} · {{ session.start }}–{{ session.end }}</dd>
+              <dd>
+                <span>
+                  {{ details.dayLabel }} ·
+                  <span dir="ltr">{{ session.start }}–{{ session.end }}</span>
+                </span>
+                <small v-if="weeks !== 'every' || session.is_locked" class="ins__marks">
+                  <span v-if="weeks !== 'every'" class="ins__mark">
+                    <i class="bi bi-calendar2-range" aria-hidden="true"></i>
+                    {{ t(`pages.coordinatorWeeklySchedule.board.table.weeks.${weeks}`) }}
+                  </span>
+                  <span v-if="session.is_locked" class="ins__mark is-lock">
+                    <i class="bi bi-lock-fill" aria-hidden="true"></i>
+                    {{ t('pages.coordinatorWeeklySchedule.board.table.locked') }}
+                  </span>
+                </small>
+              </dd>
             </div>
             <div class="fact" style="--f: 1">
               <dt>
@@ -93,7 +114,7 @@
               <i class="bi bi-shield-exclamation" aria-hidden="true"></i>
               {{ t('pages.coordinatorWeeklySchedule.inspector.conflicts') }}
             </h3>
-            <ul v-if="clashes.length || inConflict" class="ins__clashes">
+            <ul v-if="clashes.length || inConflict || shownRules.length" class="ins__clashes">
               <li
                 v-for="(clash, index) in clashes"
                 :key="`${clash.type}-${clash.other.id}-${index}`"
@@ -114,7 +135,12 @@
                   }}
                 </span>
               </li>
-              <li v-if="inConflict && !clashes.length" class="clash">
+              <!-- What the server's check of the unsaved week found (Phase 6, step 6). -->
+              <li v-for="rule in shownRules" :key="rule.code" class="clash is-server">
+                <i :class="rule.icon" aria-hidden="true"></i>
+                <span>{{ rule.text }}</span>
+              </li>
+              <li v-if="inConflict && !clashes.length && !shownRules.length" class="clash">
                 <i class="bi bi-exclamation-circle" aria-hidden="true"></i>
                 <span>{{ t('pages.coordinatorWeeklySchedule.inspector.otherConflict') }}</span>
               </li>
@@ -125,13 +151,78 @@
             </p>
           </section>
 
+          <!-- What the page adds about this lecture: the studio's suggested places. -->
+          <slot name="assist"></slot>
+
+          <!-- The meeting: each its own length, its weeks, locked or not (Phase 6, step 6) -->
+          <section v-if="adjustable" class="ins__section">
+            <h3 class="ins__h">
+              <i class="bi bi-sliders" aria-hidden="true"></i>
+              {{ t(`${I}.meetingTitle`) }}
+            </h3>
+            <div class="meet">
+              <label class="move__field">
+                <span>{{ t(`${I}.length`) }}</span>
+                <select
+                  class="move__select"
+                  :value="lectureMinutes"
+                  :disabled="session.is_locked"
+                  @change="$emit('resize', Number($event.target.value))"
+                >
+                  <option v-for="minutes in lengths" :key="minutes" :value="minutes">
+                    {{ durationLabel(minutes, t) }} ·
+                    {{ timeRange(session.start, endIfMovedTo(session.start, minutes)) }}
+                  </option>
+                </select>
+              </label>
+              <div class="move__field">
+                <span id="ins-weeks">{{ t(`${I}.weeksTitle`) }}</span>
+                <div class="weeks" role="group" aria-labelledby="ins-weeks">
+                  <button
+                    v-for="pattern in WEEK_PATTERNS"
+                    :key="pattern"
+                    type="button"
+                    class="weeks__btn"
+                    :class="{ 'is-on': weeks === pattern }"
+                    :aria-pressed="weeks === pattern ? 'true' : 'false'"
+                    :disabled="session.is_locked"
+                    @click="weeks === pattern || $emit('weeks', pattern)"
+                  >
+                    {{ t(`${I}.weeks.${pattern}`) }}
+                  </button>
+                </div>
+              </div>
+            </div>
+            <p class="ins__muted">{{ t(`${I}.weeksHint`) }}</p>
+            <button
+              type="button"
+              class="lock"
+              :class="{ 'is-on': session.is_locked }"
+              :aria-pressed="session.is_locked ? 'true' : 'false'"
+              @click="$emit('lock', !session.is_locked)"
+            >
+              <i
+                :class="session.is_locked ? 'bi bi-lock-fill' : 'bi bi-unlock'"
+                aria-hidden="true"
+              ></i>
+              <span class="lock__text">
+                <b>{{ session.is_locked ? t(`${I}.unlock`) : t(`${I}.lock`) }}</b>
+                <small>{{ session.is_locked ? t(`${I}.lockedHint`) : t(`${I}.lockHint`) }}</small>
+              </span>
+            </button>
+          </section>
+
           <!-- Move -->
           <section v-if="editable" class="ins__section">
             <h3 class="ins__h">
               <i class="bi bi-arrows-move" aria-hidden="true"></i>
               {{ t('pages.coordinatorWeeklySchedule.inspector.moveTitle') }}
             </h3>
-            <div class="move">
+            <p v-if="session.is_locked" class="ins__muted is-locked">
+              <i class="bi bi-lock-fill" aria-hidden="true"></i>
+              {{ t(`${I}.lockedNoMove`) }}
+            </p>
+            <div v-else class="move">
               <label class="move__field">
                 <span>{{ t('pages.coordinatorWeeklySchedule.details.day') }}</span>
                 <select v-model="moveDay" class="move__select">
@@ -144,11 +235,11 @@
                 <span>{{ t('pages.coordinatorWeeklySchedule.details.time') }}</span>
                 <select v-model="moveStart" class="move__select">
                   <option v-for="slot in openSlots" :key="slot.start" :value="slot.start">
-                    {{ slot.start }}–{{ endIfMovedTo(slot.start) }}
+                    {{ timeRange(slot.start, endIfMovedTo(slot.start)) }}
                   </option>
                 </select>
               </label>
-              <AppActionButton
+              <AppButton
                 class="move__go"
                 :disabled="moveVerdict === 'self' || moveVerdict === 'blocked'"
                 icon="bi bi-arrow-right-circle"
@@ -156,13 +247,13 @@
                 @click="$emit('move', { day: moveDay, start: moveStart })"
               >
                 {{ t('pages.coordinatorWeeklySchedule.actions.move') }}
-              </AppActionButton>
+              </AppButton>
             </div>
             <transition name="fade">
               <p
-                v-if="moveVerdict === 'ok' || moveVerdict === 'clash'"
+                v-if="!session.is_locked && ['ok', 'clash', 'closed'].includes(moveVerdict)"
                 class="move__verdict"
-                :class="`is-${moveVerdict}`"
+                :class="`is-${moveVerdict === 'closed' ? 'clash' : moveVerdict}`"
               >
                 <i
                   :class="moveVerdict === 'ok' ? 'bi bi-check-circle-fill' : 'bi bi-x-octagon-fill'"
@@ -171,7 +262,9 @@
                 {{
                   moveVerdict === 'ok'
                     ? t('pages.coordinatorWeeklySchedule.board.dropOk')
-                    : t('pages.coordinatorWeeklySchedule.board.dropClash')
+                    : moveVerdict === 'closed'
+                      ? t('pages.coordinatorWeeklySchedule.board.table.dropClosed')
+                      : t('pages.coordinatorWeeklySchedule.board.dropClash')
                 }}
               </p>
             </transition>
@@ -204,7 +297,7 @@
             <h3 class="ins__h">
               <i class="bi bi-people" aria-hidden="true"></i>
               {{ t('pages.coordinatorWeeklySchedule.inspector.students') }}
-              <span class="ins__count">{{ students.length }}</span>
+              <span class="ins__count">{{ session?.students_count ?? students.length }}</span>
             </h3>
             <template v-if="students.length">
               <label class="search">
@@ -234,8 +327,12 @@
                 </li>
               </ul>
             </template>
-            <p v-else class="ins__muted">
-              {{ t('pages.coordinatorWeeklySchedule.inspector.noStudents') }}
+            <p v-else class="ins__muted" :aria-busy="studentsLoading">
+              {{
+                t(
+                  `pages.coordinatorWeeklySchedule.inspector.${studentsLoading ? 'studentsLoading' : 'noStudents'}`,
+                )
+              }}
             </p>
           </section>
         </div>
@@ -247,24 +344,53 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import AppActionButton from '@/components/common/AppActionButton.vue'
-import { initials, toMinutes, toTime } from '@/features/coordinator-schedule/lib/scheduleBoard'
+import AppButton from '@/components/common/AppButton.vue'
+import {
+  dayIsOpen,
+  durationLabel,
+  initials,
+} from '@/features/coordinator-schedule/lib/scheduleBoard'
+import { normalizeWeeks, WEEK_PATTERNS } from '@/features/coordinator-schedule/lib/weekPattern'
+import { toMinutes, toTime } from '@/lib/clock'
+
+const I = 'pages.coordinatorWeeklySchedule.inspector'
+
+/** How each of the server's rules is marked. */
+const RULE_ICONS = {
+  instructor_availability: 'bi bi-person-lock',
+  room_taken_elsewhere: 'bi bi-building-exclamation',
+  no_room_overlap: 'bi bi-door-closed',
+  no_instructor_overlap: 'bi bi-person-exclamation',
+  no_section_overlap: 'bi bi-people',
+}
 
 const props = defineProps({
   session: { type: Object, default: null },
+  /** Inside a page's own panel (the timetable studio) rather than a drawer over the page. */
+  inline: { type: Boolean, default: false },
   /** { hue, dayLabel, sectionName, sectionType, sectionCapacity, roomCapacity } */
   details: { type: Object, default: () => ({}) },
   clashes: { type: Array, default: () => [] },
   inConflict: { type: Boolean, default: false },
   students: { type: Array, default: () => [] },
+  /** Their names are on the way; how many is known at once. */
+  studentsLoading: { type: Boolean, default: false },
   days: { type: Array, default: () => [] },
   slots: { type: Array, default: () => [] },
   editable: { type: Boolean, default: false },
-  /** (day, start) => 'ok' | 'clash' | 'blocked' | 'self' */
+  /** Its length, weeks and lock may be changed: the week being built, not a generated proposal. */
+  adjustable: { type: Boolean, default: false },
+  /** (day, start) => 'ok' | 'clash' | 'closed' | 'blocked' | 'self' */
   predict: { type: Function, default: () => 'ok' },
+  /** The day's open stretches, by day: a longer lecture has to stay inside one. */
+  dayWindows: { type: Object, default: () => ({}) },
+  /** The grid's step: a lecture's length is a number of steps. */
+  stepMinutes: { type: Number, default: 30 },
+  /** What the server's check found wrong with it: [{ code, text }] (Phase 6, step 6). */
+  rules: { type: Array, default: () => [] },
 })
 
-defineEmits(['close', 'move', 'focus'])
+defineEmits(['close', 'move', 'focus', 'resize', 'weeks', 'lock'])
 
 const { t } = useI18n()
 
@@ -281,11 +407,56 @@ const lectureMinutes = computed(() => {
  * moves, so a three-hour lecture offered at 13:00 ends at 16:00 — not at the
  * end of the half-hour step.
  */
-function endIfMovedTo(start) {
+function endIfMovedTo(start, minutes = lectureMinutes.value) {
   const from = toMinutes(start)
-  if (!Number.isFinite(from) || !lectureMinutes.value) return start
-  return toTime(from + lectureMinutes.value)
+  if (!Number.isFinite(from) || !minutes) return start
+  return toTime(from + minutes)
 }
+
+/**
+ * A stretch of time for a native list, which takes no markup: isolated as
+ * left-to-right text, so an Arabic page shows 08:00–16:00 and not 16:00–08:00.
+ */
+function timeRange(start, end) {
+  return `\u2066${start}–${end}\u2069`
+}
+
+/** Which weeks it is held in. */
+const weeks = computed(() => normalizeWeeks(props.session?.week_pattern))
+
+/**
+ * The lengths it may take from where it starts: whole steps of the grid that
+ * end before the day does, clear of the breaks and inside the day's open
+ * stretch. Its own length is always among them.
+ */
+const lengths = computed(() => {
+  const session = props.session
+  const from = toMinutes(session?.start)
+  const step = Math.max(5, Number(props.stepMinutes) || 30)
+  const last = props.slots.length ? toMinutes(props.slots[props.slots.length - 1].end) : NaN
+  const out = new Set()
+  if (Number.isFinite(from) && Number.isFinite(last)) {
+    for (let minutes = step; from + minutes <= last && minutes <= 8 * 60; minutes += step) {
+      const to = from + minutes
+      const hitsBreak = props.slots.some(
+        (slot) => slot.blocked && toMinutes(slot.start) < to && from < toMinutes(slot.end),
+      )
+      if (hitsBreak || !dayIsOpen(props.dayWindows, session.day, from, to)) break
+      out.add(minutes)
+    }
+  }
+  if (lectureMinutes.value) out.add(lectureMinutes.value)
+  return [...out].sort((a, b) => a - b)
+})
+
+/** The server's findings, less the clashes the board already names. */
+const shownRules = computed(() => {
+  const named = new Set(props.clashes.map((clash) => clash.type))
+  return props.rules
+    .filter((rule) => !(rule.code === 'no_room_overlap' && named.has('room')))
+    .filter((rule) => !(rule.code === 'no_instructor_overlap' && named.has('instructor')))
+    .map((rule) => ({ ...rule, icon: RULE_ICONS[rule.code] ?? 'bi bi-shield-exclamation' }))
+})
 
 const moveDay = ref('')
 const moveStart = ref('')
@@ -341,6 +512,26 @@ const filteredStudents = computed(() => {
   overflow: hidden;
 }
 
+/* Inside the studio's panel: part of the page, not over it. The panel is
+   what scrolls there: a scrolling body of its own would have nothing to
+   scroll, and would hold the wheel from the panel all the same. */
+.ins.is-inline .ins__body {
+  overflow: visible;
+  overscroll-behavior: auto;
+}
+
+.ins.is-inline {
+  position: relative;
+  top: auto;
+  bottom: auto;
+  inset-inline-end: auto;
+  z-index: auto;
+  width: 100%;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
 /* ---- Header --------------------------------------------------------------------- */
 
 .ins__head {
@@ -377,8 +568,8 @@ html[dir='rtl'] .ins__band {
   align-items: center;
   gap: 8px;
   font-size: var(--ot-t-xs);
-  font-weight: 800;
-  letter-spacing: 0.06em;
+  font-weight: 600;
+  letter-spacing: var(--ot-track-wide);
   color: var(--ink);
 }
 
@@ -386,16 +577,16 @@ html[dir='rtl'] .ins__band {
   padding: 1px 7px;
   border-radius: var(--ot-r-pill);
   background: hsl(var(--h) 70% 90%);
-  font-size: 0.6rem;
+  font-size: var(--ot-t-2xs);
   text-transform: uppercase;
 }
 
 .ins__name {
   margin: 4px 0 0;
   font-size: var(--ot-t-md);
-  font-weight: 800;
-  line-height: 1.25;
-  letter-spacing: -0.02em;
+  font-weight: 600;
+  line-height: var(--ot-lh-tight);
+  letter-spacing: var(--ot-track-tight);
   color: var(--ot-text);
 }
 
@@ -446,19 +637,8 @@ html[dir='rtl'] .ins__band {
   align-items: baseline;
   padding: 12px 20px;
   border-bottom: 1px solid var(--ot-border-soft);
-  animation: rise 460ms var(--ot-ease-out) backwards;
+  animation: ot-settle 460ms var(--ot-ease-out) backwards;
   animation-delay: calc(120ms + var(--f) * 50ms);
-}
-
-@keyframes rise {
-  0% {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-  100% {
-    opacity: 1;
-    transform: none;
-  }
 }
 
 .fact dt {
@@ -466,7 +646,7 @@ html[dir='rtl'] .ins__band {
   align-items: center;
   gap: 7px;
   font-size: var(--ot-t-xs);
-  font-weight: 700;
+  font-weight: 600;
   color: var(--ot-text-muted);
 }
 
@@ -479,12 +659,12 @@ html[dir='rtl'] .ins__band {
   gap: 1px;
   margin: 0;
   font-size: var(--ot-t-sm);
-  font-weight: 700;
+  font-weight: 600;
   color: var(--ot-text);
 }
 
 .fact dd small {
-  font-size: 0.7rem;
+  font-size: var(--ot-t-xs);
   font-weight: 600;
   color: var(--ot-text-faint);
 }
@@ -501,9 +681,9 @@ html[dir='rtl'] .ins__band {
   align-items: center;
   gap: 8px;
   margin: 0;
-  font-size: 0.66rem;
-  font-weight: 800;
-  letter-spacing: 0.12em;
+  font-size: var(--ot-t-2xs);
+  font-weight: 600;
+  letter-spacing: var(--ot-track-wide);
   text-transform: uppercase;
   color: var(--ot-text-faint);
 }
@@ -536,7 +716,7 @@ html[dir='rtl'] .ins__band {
   background: color-mix(in srgb, var(--ot-danger) 8%, var(--ot-surface));
   color: #9f1239;
   font-size: var(--ot-t-xs);
-  font-weight: 700;
+  font-weight: 600;
   line-height: var(--ot-lh-snug);
 }
 
@@ -546,7 +726,7 @@ html[dir='rtl'] .ins__band {
   gap: 8px;
   margin: 0;
   font-size: var(--ot-t-xs);
-  font-weight: 700;
+  font-weight: 600;
   color: #047857;
 }
 
@@ -554,6 +734,152 @@ html[dir='rtl'] .ins__band {
   margin: 0;
   font-size: var(--ot-t-xs);
   line-height: var(--ot-lh-base);
+  color: var(--ot-text-muted);
+}
+
+.ins__marks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.ins__mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 8px;
+  border-radius: var(--ot-r-pill);
+  background: color-mix(in srgb, #0ea5e9 13%, var(--ot-surface));
+  color: #075985;
+  font-weight: 600;
+}
+
+.ins__mark.is-lock {
+  background: color-mix(in srgb, #7c3aed 14%, var(--ot-surface));
+  color: #5b21b6;
+}
+
+.clash.is-server {
+  background: color-mix(in srgb, var(--ot-amber) 12%, var(--ot-surface));
+  color: #92400e;
+}
+
+.ins__muted.is-locked {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #5b21b6;
+  font-weight: 600;
+}
+
+/* ---- The meeting ----------------------------------------------------------------- */
+
+/* One under the other: the drawer is narrow, and three weeks need their words. */
+.meet {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+
+.weeks {
+  display: flex;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--ot-surface-2);
+  border: 1px solid var(--ot-border);
+}
+
+.weeks__btn {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 32px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  font: inherit;
+  font-size: var(--ot-t-xs);
+  font-weight: 600;
+  color: var(--ot-text-soft);
+  cursor: pointer;
+  transition:
+    background var(--ot-d-fast) var(--ot-ease),
+    color var(--ot-d-fast) var(--ot-ease);
+}
+
+.weeks__btn.is-on {
+  background: var(--ot-surface);
+  color: #075985;
+  box-shadow: 0 2px 8px -3px rgba(14, 116, 144, 0.35);
+}
+
+.weeks__btn:focus-visible {
+  outline: none;
+  box-shadow: var(--ot-ring);
+}
+
+.weeks__btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.lock {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px dashed color-mix(in srgb, #7c3aed 40%, var(--ot-border));
+  border-radius: 12px;
+  background: var(--ot-surface);
+  font: inherit;
+  color: var(--ot-text);
+  text-align: start;
+  cursor: pointer;
+  transition:
+    background var(--ot-d-fast) var(--ot-ease),
+    border-color var(--ot-d-fast) var(--ot-ease);
+}
+
+.lock > i {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: color-mix(in srgb, #7c3aed 12%, var(--ot-surface));
+  color: #6d28d9;
+  font-size: 15px;
+}
+
+.lock.is-on {
+  border-style: solid;
+  background: color-mix(in srgb, #7c3aed 8%, var(--ot-surface));
+}
+
+.lock:focus-visible {
+  outline: none;
+  box-shadow: var(--ot-ring);
+}
+
+.lock__text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.lock__text b {
+  font-size: var(--ot-t-sm);
+  font-weight: 600;
+}
+
+.lock__text small {
+  font-size: var(--ot-t-xs);
+  font-weight: 600;
+  line-height: var(--ot-lh-snug);
   color: var(--ot-text-muted);
 }
 
@@ -570,12 +896,14 @@ html[dir='rtl'] .ins__band {
   display: grid;
   gap: 4px;
   min-width: 0;
-  font-size: 0.68rem;
-  font-weight: 700;
+  font-size: var(--ot-t-xs);
+  font-weight: 600;
   color: var(--ot-text-muted);
 }
 
 .move__select {
+  width: 100%;
+  min-width: 0;
   height: 40px;
   padding: 0 10px;
   border-radius: 10px;
@@ -583,7 +911,7 @@ html[dir='rtl'] .ins__band {
   background: var(--ot-surface);
   font: inherit;
   font-size: var(--ot-t-sm);
-  font-weight: 700;
+  font-weight: 600;
   color: var(--ot-text);
   cursor: pointer;
 }
@@ -594,13 +922,22 @@ html[dir='rtl'] .ins__band {
   box-shadow: var(--ot-ring);
 }
 
+/* In the studio's narrow panel the button has a line of its own. */
+.ins.is-inline .move {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.ins.is-inline .move__go {
+  grid-column: 1 / -1;
+}
+
 .move__verdict {
   display: flex;
   align-items: center;
   gap: 7px;
   margin: 0;
   font-size: var(--ot-t-xs);
-  font-weight: 800;
+  font-weight: 600;
 }
 
 .move__verdict.is-ok {
@@ -629,7 +966,7 @@ html[dir='rtl'] .ins__band {
   background: var(--ot-surface);
   font: inherit;
   font-size: var(--ot-t-sm);
-  font-weight: 700;
+  font-weight: 600;
   color: var(--ot-text);
   text-align: start;
   cursor: pointer;
@@ -716,8 +1053,8 @@ html[dir='rtl'] .focus__btn:hover {
   border-radius: 50%;
   background: var(--tint);
   color: var(--ink);
-  font-size: 0.64rem;
-  font-weight: 800;
+  font-size: var(--ot-t-2xs);
+  font-weight: 600;
 }
 
 .student__text {
@@ -728,7 +1065,7 @@ html[dir='rtl'] .focus__btn:hover {
 
 .student__text b {
   font-size: var(--ot-t-xs);
-  font-weight: 700;
+  font-weight: 600;
   color: var(--ot-text);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -736,7 +1073,7 @@ html[dir='rtl'] .focus__btn:hover {
 }
 
 .student__text small {
-  font-size: 0.68rem;
+  font-size: var(--ot-t-xs);
   color: var(--ot-text-faint);
 }
 
@@ -748,8 +1085,8 @@ html[dir='rtl'] .focus__btn:hover {
   border-radius: 7px;
   background: var(--ot-surface-3);
   color: var(--ot-text-muted);
-  font-size: 0.7rem;
-  font-weight: 800;
+  font-size: var(--ot-t-xs);
+  font-weight: 600;
 }
 
 /* ---- Motion ---------------------------------------------------------------------- */
@@ -807,7 +1144,7 @@ html[dir='rtl'] .drawer-leave-to {
     background: rgba(12, 14, 38, 0.4);
   }
 
-  .ins {
+  .ins:not(.is-inline) {
     top: auto;
     bottom: 0;
     inset-inline: 0;

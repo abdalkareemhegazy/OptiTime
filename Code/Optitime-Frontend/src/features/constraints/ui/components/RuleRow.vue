@@ -152,7 +152,7 @@ const icon = computed(() => ICONS[props.rule.key] ?? 'bi bi-sliders')
   gap: 7px;
   margin: 0;
   font-size: var(--ot-t-sm);
-  font-weight: 800;
+  font-weight: 600;
   color: var(--ot-text);
 }
 
@@ -161,15 +161,15 @@ const icon = computed(() => ICONS[props.rule.key] ?? 'bi bi-sliders')
   border-radius: var(--ot-r-pill);
   background: color-mix(in srgb, var(--ot-amber) 16%, transparent);
   color: #92400e;
-  font-size: 0.58rem;
-  font-weight: 800;
+  font-size: var(--ot-t-2xs);
+  font-weight: 600;
 }
 
 .rule__what {
   margin: 0;
   font-size: var(--ot-t-xs);
   color: var(--ot-text-muted);
-  line-height: 1.5;
+  line-height: var(--ot-lh-snug);
 }
 
 .rule__limit {
@@ -177,8 +177,8 @@ const icon = computed(() => ICONS[props.rule.key] ?? 'bi bi-sliders')
   align-items: center;
   gap: 5px;
   margin: 2px 0 0;
-  font-size: 0.64rem;
-  font-weight: 700;
+  font-size: var(--ot-t-2xs);
+  font-weight: 600;
   color: var(--ot-text-faint);
 }
 
@@ -237,13 +237,13 @@ const icon = computed(() => ICONS[props.rule.key] ?? 'bi bi-sliders')
 
 .weight__value b {
   font-size: var(--ot-t-sm);
-  font-weight: 900;
+  font-weight: 700;
   color: var(--ot-text);
   font-variant-numeric: tabular-nums;
 }
 
 .weight__value small {
-  font-size: 0.52rem;
+  font-size: var(--ot-t-2xs);
   color: var(--ot-text-faint);
 }
 

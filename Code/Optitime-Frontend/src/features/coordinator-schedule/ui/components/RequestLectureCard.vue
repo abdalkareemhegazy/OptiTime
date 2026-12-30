@@ -68,9 +68,9 @@ const hue = computed(() =>
 
 .rl__course {
   margin: 0;
-  font-size: 0.95rem;
-  font-weight: 800;
-  line-height: 1.4;
+  font-size: var(--ot-t-base);
+  font-weight: 600;
+  line-height: var(--ot-lh-tight);
 }
 
 .rl__meta {
@@ -78,7 +78,7 @@ const hue = computed(() =>
   flex-wrap: wrap;
   gap: 4px 14px;
   margin: 0;
-  font-size: 0.76rem;
+  font-size: var(--ot-t-xs);
   font-weight: 600;
   color: hsl(var(--h) 38% 34%);
 }
@@ -90,7 +90,7 @@ const hue = computed(() =>
 }
 
 .rl__meta b {
-  font-weight: 800;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 </style>
