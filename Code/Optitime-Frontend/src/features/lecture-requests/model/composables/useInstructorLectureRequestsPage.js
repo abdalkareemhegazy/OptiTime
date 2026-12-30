@@ -11,6 +11,7 @@ import {
 } from '@/features/lecture-requests/lib/lectureRequests'
 import { useLectureRequestsStore } from '@/features/lecture-requests/model/stores/lectureRequests.store'
 import { useAuthStore } from '@/store/auth.store'
+import { dateFormat } from '@/lib/formats'
 
 const KEY = 'pages.instructorLectureRequests'
 
@@ -96,23 +97,23 @@ export function useInstructorLectureRequestsPage() {
   function dateLabel(value) {
     const date = new Date(`${value}T00:00:00`)
     if (Number.isNaN(date.getTime())) return value || '—'
-    return date.toLocaleDateString(locale.value === 'ar' ? 'ar-SY' : 'en-GB', {
+    return dateFormat(locale.value, {
       weekday: 'short',
       day: 'numeric',
       month: 'short',
       year: 'numeric',
-    })
+    }).format(date)
   }
 
   function reviewedLabel(row) {
     if (!row.reviewed_at) return ''
     const date = new Date(row.reviewed_at)
     if (Number.isNaN(date.getTime())) return ''
-    return date.toLocaleDateString(locale.value === 'ar' ? 'ar-SY' : 'en-GB', {
+    return dateFormat(locale.value, {
       day: 'numeric',
       month: 'short',
       year: 'numeric',
-    })
+    }).format(date)
   }
 
   function dayLabel(day) {
