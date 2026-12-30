@@ -1,0 +1,142 @@
+{
+  "pages": {
+    "substitutes": {
+      "title": "البدلاء",
+      "subtitle": "محاضرات المدرّسين الغائبين في أيامها: من يدرّس كل واحدة منها، والمرشحون مرتّبين بالأنسب.",
+      "stats": {
+        "needed": "تحتاج إلى بديل",
+        "proposed": "اقتُرح لها بديل",
+        "confirmed": "بديل مؤكد",
+        "this_week": "هذا الأسبوع",
+        "leaves": "في إجازة اليوم"
+      },
+      "statesLabel": "حالة البديل",
+      "states": {
+        "open": "بانتظار التأكيد",
+        "needed": "تحتاج إلى بديل",
+        "proposed": "اقتُرح لها بديل",
+        "confirmed": "مؤكدة",
+        "cancelled": "منتهية",
+        "all": "الكل"
+      },
+      "search": "بحث بالمقرر أو المدرّس",
+      "leaveFilter": "محاضرات إجازة {name} ({dates})",
+      "leaveFilterPlain": "محاضرات إجازة واحدة",
+      "clearLeave": "عرض الكل",
+      "leaveLine": "{type}: {from} – {to}",
+      "leaveTypes": {
+        "annual": "إجازة سنوية",
+        "sick": "إجازة مرضية",
+        "official": "مهمة رسمية",
+        "conference": "مؤتمر علمي",
+        "personal": "إجازة شخصية",
+        "other": "إجازة أخرى"
+      },
+      "dayCount": "المحاضرات: {n}",
+      "state": {
+        "needed": "تحتاج إلى بديل",
+        "proposed": "اقتراح: {name}",
+        "confirmed": "بتدريس {name}",
+        "cancelled": "انتهت"
+      },
+      "cancelReasons": {
+        "coordinator": "سُحب البديل",
+        "leave_cancelled": "سُحبت الإجازة",
+        "not_needed": "لم تعد مطلوبة",
+        "called_off": "أُلغيت المحاضرة",
+        "sitting_changed": "نُقلت المحاضرة",
+        "replaced": "استُبدل البديل"
+      },
+      "empty": {
+        "open": {
+          "title": "لا محاضرات بانتظار بديل",
+          "text": "لكل محاضرة من محاضرات المدرّسين الغائبين من يدرّسها."
+        },
+        "other": {
+          "title": "لا شيء هنا",
+          "text": "لا محاضرات بهذه الحالة."
+        }
+      },
+      "notReady": {
+        "title": "لم تُحدَّث قاعدة البيانات بعد",
+        "text": "تظهر البدلاء بعد تشغيل التحديثات."
+      },
+      "errors": {
+        "title": "تعذّر تحميل البدلاء"
+      },
+      "retry": "إعادة المحاولة",
+      "panel": {
+        "title": "محاضرة",
+        "eyebrow": "من يدرّسها",
+        "close": "إغلاق",
+        "now": {
+          "none": "لا يجري ترتيب بديل لهذه المحاضرة.",
+          "needed": "تنتظر هذه المحاضرة بديلًا.",
+          "proposed": "اقتراح: {name}، بانتظار التأكيد.",
+          "confirmed": "بتدريس {name} في هذا اليوم.",
+          "cancelled": "انتهى هذا التكليف."
+        },
+        "confirm": "تأكيد",
+        "withdraw": "سحب البديل",
+        "withdrawNote": "سبب السحب (اختياري)",
+        "withdrawSend": "تأكيد السحب",
+        "markNeeded": "وضعها بانتظار بديل",
+        "callOff": "إلغاء المحاضرة بدلًا من ذلك",
+        "locked": {
+          "past": "انتهت هذه المحاضرة.",
+          "being_laid": "يجري تحديث مواعيد هذا الفصل.",
+          "term_closed": "الفصل مغلق.",
+          "gone": "لم تعد هذه المحاضرة موجودة."
+        },
+        "candidates": "المرشحون للتدريس",
+        "count": "المرشحون: {n}",
+        "leftOut": {
+          "busy": "في محاضرة حينها: {n}",
+          "on_leave": "غائبون في هذا اليوم: {n}",
+          "unavailable": "غير متاحين حينها: {n}"
+        },
+        "noCandidates": "لا أحد متاح لهذه المحاضرة، ويمكن إلغاؤها وتعويضها.",
+        "best": "الأنسب",
+        "chosen": "المقترح",
+        "score": "التوافق: {score} من 100",
+        "propose": "اقتراح",
+        "confirmNow": "تأكيد مباشرة"
+      },
+      "reasons": {
+        "qualified": "ضمن الملف التدريسي · الرغبة {preference} من 5",
+        "qualified_other_part": "ضمن الملف التدريسي لجزء آخر من المقرر",
+        "prefers_time": "وقت مفضّل",
+        "free_time": "وقت متاح",
+        "no_week_given": "لم يُسلَّم جدول التفرّغ",
+        "same_department": "القسم نفسه",
+        "same_faculty": "الكلية نفسها",
+        "teaches_that_day": "محاضرات في اليوم نفسه: {count}",
+        "next_to": "محاضرة ملاصقة",
+        "same_building": "المبنى نفسه",
+        "within_load": "العبء: {hours} من {max} ساعة",
+        "stood_in": "تغطيات هذا الفصل: {count}",
+        "suggested": "مقترَح في طلب الإجازة"
+      },
+      "warnings": {
+        "not_qualified": "المقرر خارج الملف التدريسي",
+        "over_load": "يتجاوز العبء: {hours} من {max} ساعة",
+        "proposed_elsewhere": "اقتراح قائم لمحاضرة أخرى: {course} {start}–{end}"
+      },
+      "problems": {
+        "same_teacher": "هذا مدرّس المحاضرة نفسها",
+        "inactive": "الحساب غير مفعّل",
+        "busy": "في محاضرة أخرى حينها: {course} {start}–{end}",
+        "on_leave": "غياب في هذا اليوم: إجازة أو اعتذار",
+        "unavailable_time": "غير متاح في هذا الوقت حسب جدول التفرّغ"
+      },
+      "toasts": {
+        "proposed": "اقتُرح البديل وأُبلغ بذلك",
+        "confirmed": "تأكّد البديل وأُبلغ الطلاب",
+        "withdrawn": "سُحب البديل",
+        "opened": "وُضعت المحاضرة بانتظار بديل"
+      },
+      "apology": "اعتذار",
+      "apologyLine": "اعتذار المدرّس عن هذه المحاضرة"
+    }
+  }
+}

@@ -29,10 +29,25 @@
         <p v-if="row.note" class="rv__note">{{ row.note }}</p>
       </div>
 
+      <!-- An apology: a substitute teaches the lecture instead of calling it off (step 9). -->
+      <template v-if="row.canCover">
+        <ApologySubstitutes
+          :assigning="assigning"
+          :can-assign="!saving"
+          :request-id="row.id"
+          :state="subs"
+          @assign="(id, name) => $emit('assign', id, name)"
+          @retry="$emit('retry')"
+        />
+        <p class="rv__or">
+          <span>{{ t(`${KEY}.dialog.or`) }}</span>
+        </p>
+      </template>
+
       <!-- The decision -->
       <div class="rv__choice" role="radiogroup" :aria-label="t(`${KEY}.dialog.decision`)">
         <button
-          v-for="choice in CHOICES"
+          v-for="choice in choices"
           :key="choice"
           type="button"
           class="pick"
@@ -46,7 +61,11 @@
             :class="choice === 'approved' ? 'bi bi-check2-circle' : 'bi bi-x-octagon'"
             aria-hidden="true"
           ></i>
-          {{ t(`${KEY}.statuses.${choice}`) }}
+          {{
+            row.type === 'apology'
+              ? t(`${KEY}.dialog.choices.apology.${choice}`)
+              : t(`${KEY}.statuses.${choice}`)
+          }}
         </button>
       </div>
 
@@ -69,26 +88,34 @@
       </p>
 
       <div class="rv__actions">
-        <AppActionButton :disabled="saving" variant="quiet" @click="$emit('close')">
+        <AppButton :disabled="saving" variant="quiet" @click="$emit('close')">
           {{ t('common.actions.cancel') }}
-        </AppActionButton>
-        <AppActionButton
+        </AppButton>
+        <AppButton
           :icon="draft.status === 'approved' ? 'bi bi-check2' : 'bi bi-x-lg'"
           :loading="saving"
           :variant="draft.status === 'approved' ? 'primary' : 'danger'"
           @click="$emit('submit')"
         >
-          {{ saving ? t(`${KEY}.dialog.saving`) : t(`${KEY}.dialog.confirm.${draft.status}`) }}
-        </AppActionButton>
+          {{
+            saving
+              ? t(`${KEY}.dialog.saving`)
+              : t(
+                  `${KEY}.dialog.confirm.${row.type === 'apology' && draft.status === 'approved' ? 'approvedApology' : draft.status}`,
+                )
+          }}
+        </AppButton>
       </div>
     </div>
   </AppDialog>
 </template>
 
 <script setup>
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import AppActionButton from '@/components/common/AppActionButton.vue'
+import AppButton from '@/components/common/AppButton.vue'
 import AppDialog from '@/components/common/AppDialog.vue'
+import ApologySubstitutes from '@/features/lecture-requests/ui/components/ApologySubstitutes.vue'
 
 const KEY = 'pages.coordinatorLectureRequests'
 
@@ -103,7 +130,7 @@ const REASON_ICONS = {
 /** A waiting request is being answered, so only the two answers are offered. */
 const CHOICES = ['approved', 'rejected']
 
-defineProps({
+const props = defineProps({
   /** The request being decided, or null when the dialog is closed. */
   row: { type: Object, default: null },
   draft: { type: Object, default: () => ({ status: 'approved', review_note: '' }) },
@@ -111,14 +138,40 @@ defineProps({
   date: { type: String, default: '' },
   saving: { type: Boolean, default: false },
   serverError: { type: String, default: '' },
+  /** An apology's substitutes: `{ loading, error, data }`. */
+  subs: { type: Object, default: null },
+  /** "request:teacher" being assigned. */
+  assigning: { type: String, default: '' },
 })
 
-defineEmits(['close', 'update:status', 'update:note', 'submit'])
+defineEmits(['close', 'update:status', 'update:note', 'submit', 'assign', 'retry'])
 
 const { t } = useI18n()
+
+/** A covered apology whose substitute fell through is covered again or called off, not refused. */
+const choices = computed(() => (props.row?.coverLost ? ['approved'] : CHOICES))
 </script>
 
 <style scoped>
+/* Between the substitutes and the decision. */
+.rv__or {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  font-size: var(--ot-t-xs);
+  font-weight: 600;
+  color: var(--ot-text-muted);
+}
+
+.rv__or::before,
+.rv__or::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--ot-border-soft);
+}
+
 /* What a make-up proposes, and why a lecture is missed. */
 .proposal {
   display: flex;
@@ -129,8 +182,8 @@ const { t } = useI18n()
   padding: 6px 10px;
   border-radius: var(--ot-r-md);
   background: color-mix(in srgb, var(--ot-brand-500) 7%, transparent);
-  font-size: 0.78rem;
-  font-weight: 700;
+  font-size: var(--ot-t-sm);
+  font-weight: 600;
   color: var(--ot-brand-700, #4a32cf);
 }
 
@@ -152,8 +205,8 @@ const { t } = useI18n()
   border-radius: var(--ot-r-pill);
   background: var(--ot-surface-2);
   border: 1px solid var(--ot-border);
-  font-size: 0.68rem;
-  font-weight: 800;
+  font-size: var(--ot-t-xs);
+  font-weight: 600;
   color: var(--ot-text-soft);
 }
 
@@ -178,8 +231,8 @@ const { t } = useI18n()
   justify-self: start;
   padding: 2px 10px;
   border-radius: var(--ot-r-pill);
-  font-size: 0.62rem;
-  font-weight: 800;
+  font-size: var(--ot-t-2xs);
+  font-weight: 600;
 }
 
 .rv__type--apology {
@@ -195,7 +248,7 @@ const { t } = useI18n()
 .rv__course {
   margin: 2px 0 0;
   font-size: var(--ot-t-md);
-  font-weight: 800;
+  font-weight: 600;
   color: var(--ot-text);
 }
 
@@ -214,7 +267,7 @@ const { t } = useI18n()
   border-inline-start: 2px solid var(--ot-border);
   font-size: var(--ot-t-xs);
   color: var(--ot-text);
-  line-height: 1.6;
+  line-height: var(--ot-lh-base);
 }
 
 /* ---- The two answers ------------------------------------------------------------- */
@@ -236,7 +289,7 @@ const { t } = useI18n()
   background: var(--ot-surface);
   font: inherit;
   font-size: var(--ot-t-sm);
-  font-weight: 800;
+  font-weight: 600;
   color: var(--ot-text-muted);
   cursor: pointer;
   transition:
@@ -282,7 +335,7 @@ const { t } = useI18n()
 
 .rv__label {
   font-size: var(--ot-t-xs);
-  font-weight: 800;
+  font-weight: 600;
   color: var(--ot-text);
 }
 
@@ -305,7 +358,7 @@ const { t } = useI18n()
 }
 
 .rv__hint {
-  font-size: 0.64rem;
+  font-size: var(--ot-t-2xs);
   color: var(--ot-text-faint);
 }
 
@@ -319,7 +372,7 @@ const { t } = useI18n()
   border-radius: var(--ot-r-md);
   background: color-mix(in srgb, var(--ot-danger) 7%, var(--ot-surface));
   font-size: var(--ot-t-xs);
-  font-weight: 700;
+  font-weight: 600;
   color: #be123c;
 }
 

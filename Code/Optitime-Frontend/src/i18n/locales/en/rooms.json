@@ -1,0 +1,909 @@
+{
+  "pages": {
+    "roomsManagement": {
+      "title": "Campuses & rooms",
+      "line": "Where every lecture is held: the campuses and their buildings, each building's rooms with their seats and what is in them, and how much of them the timetable uses",
+      "importRooms": "Import rooms",
+      "new": {
+        "room": "New room",
+        "building": "New building",
+        "campus": "New campus"
+      },
+      "newIn": "New room in {name}",
+      "openDetails": "Open the details of {name}",
+      "kinds": {
+        "room": "Room",
+        "building": "Building",
+        "campus": "Campus"
+      },
+      "sides": {
+        "label": "What is shown",
+        "plan": "Plan",
+        "rooms": "Rooms",
+        "places": "Campuses & buildings"
+      },
+      "plan": {
+        "label": "Plan of the campuses, buildings and rooms",
+        "key": "What the drawing means",
+        "use": "How full: how busy its week is",
+        "hint": {
+          "places": "Press a building to see its details.",
+          "site": "Press a building to see its floors and rooms.",
+          "siteDraws": "Press a building to go into it and draw there; add a building or a campus from its dashed place.",
+          "siteDrags": "A building can be dragged to another campus.",
+          "house": "Press a room to see its details.",
+          "houseDraws": "Press a room to change, move or delete it; the dashed place is for a new one.",
+          "houseDrags": "A room can be dragged to another floor.",
+          "narrowed": "What does not match is faint in its place.",
+          "nothing": "Nothing matches: try other words, or clear what is chosen."
+        },
+        "enter": "Go into {name}",
+        "matches": "{count} rooms match",
+        "matchesOne": "1 room matches",
+        "matchesTwo": "{count} rooms match",
+        "matchesMany": "{count} rooms match",
+        "matchesHundred": "{count} rooms match",
+        "matchesZero": "No room matches",
+        "back": "All campuses and buildings",
+        "acts": {
+          "details": "Details",
+          "edit": "Edit",
+          "move": "Move",
+          "delete": "Delete"
+        },
+        "move": {
+          "here": {
+            "building": "Move it here",
+            "room": "Put it here"
+          },
+          "to": "Move to {place}"
+        },
+        "addBuilding": "New building in {name}",
+        "addRoom": "New room on {place}",
+        "addFloor": "New floor",
+        "addFloorTo": "New floor on {name}",
+        "removeFloor": "Remove the floor",
+        "addCellar": "New basement",
+        "addCellarTo": "New basement under {name}",
+        "cellarHint": "A basement stays on the plan while a room is in it.",
+        "unsaid": "Floor not given",
+        "looseHint": "Press a room, then “Move” to put it on its floor.",
+        "looseDrags": "Drag a room to its floor, or press it, then “Move”.",
+        "dock": {
+          "chosen": "The room chosen",
+          "drawn": "What you are drawing",
+          "moving": "What you are moving",
+          "close": "Close the card",
+          "putBack": "Put it back on {place}",
+          "putOut": "Put it back in no building",
+          "writes": {
+            "create": "What you write shows on the drawing, and is kept once you add it.",
+            "edit": "The drawing changes as you write; nothing is kept until you press “Save changes”."
+          },
+          "toFile": "All details",
+          "wrongInFile": "Something under “All details” needs correcting. {field}: {problem}",
+          "notKept": "Save what you wrote, or cancel it first.",
+          "moves": "Moving {name}",
+          "movesCancel": "Cancel the move",
+          "movesHint": {
+            "room": "Press “Put it here” on the floor you want, or leave the building to choose another.",
+            "outside": "Go into the building you want, then press “Put it here” on its floor.",
+            "building": "Press “Move it here” on the campus you want."
+          }
+        }
+      },
+      "search": {
+        "rooms": "Search by room code, name or building",
+        "places": "Search by campus or building code or name"
+      },
+      "shown": {
+        "rooms": "{count} rooms",
+        "roomsOne": "1 room",
+        "roomsTwo": "{count} rooms",
+        "roomsMany": "{count} rooms",
+        "roomsHundred": "{count} rooms",
+        "roomsZero": "No rooms",
+        "places": "{count} places",
+        "placesOne": "1 place",
+        "placesTwo": "{count} places",
+        "placesMany": "{count} places",
+        "placesHundred": "{count} places",
+        "placesZero": "No places"
+      },
+      "sorts": {
+        "code": "By code",
+        "name": "By name",
+        "capacity": "Largest first",
+        "busiest": "Busiest first",
+        "freest": "Freest first"
+      },
+      "facets": {
+        "branch": {
+          "rooms": "Building",
+          "places": "Campus"
+        },
+        "type": "Type",
+        "owner": "Belongs to",
+        "feature": "Feature",
+        "use": "Use"
+      },
+      "noBuilding": "In no building",
+      "allBuildings": "Every building together",
+      "owner": {
+        "shared": "Every faculty"
+      },
+      "uses": {
+        "full": "Nearly full",
+        "some": "Has room",
+        "none": "Empty"
+      },
+      "states": {
+        "rooms": {
+          "ready": "Ready",
+          "lacking": "Lacking something",
+          "aside": "Off the timetable",
+          "closed": "Out of service"
+        },
+        "places": {
+          "ready": "In use",
+          "lacking": "Lacking something",
+          "closed": "Closed"
+        }
+      },
+      "reasons": {
+        "title": "What is lacking",
+        "tooSmall": "Smaller than every section",
+        "noBuilding": "In no building",
+        "underClosed": "On a closed campus",
+        "empty": "Empty",
+        "one": {
+          "tooSmall": "Smaller than every section",
+          "noBuilding": "In no building",
+          "underClosed": "Its campus is closed",
+          "empty": "Nothing in it"
+        }
+      },
+      "badge": {
+        "room": {
+          "ready": "Ready",
+          "lacking": "Lacking something",
+          "aside": "Off the timetable",
+          "maintenance": "Under maintenance",
+          "unavailable": "Out of service",
+          "buildingClosed": "Building closed"
+        },
+        "building": {
+          "ready": "In use",
+          "lacking": "Lacking something",
+          "closed": "Closed"
+        },
+        "campus": {
+          "ready": "In use",
+          "lacking": "Lacking something",
+          "closed": "Closed"
+        }
+      },
+      "head": {
+        "none": "No campuses or rooms yet",
+        "noneText": "Start with a campus, then its buildings, then each building's rooms; or import the rooms from a file.",
+        "homeless": "No room fits the largest section, of {count} students",
+        "homelessOne": "No room fits the largest section, of 1 student",
+        "homelessTwo": "No room fits the largest section, of {count} students",
+        "homelessMany": "No room fits the largest section, of {count} students",
+        "homelessHundred": "No room fits the largest section, of {count} students",
+        "homelessText": "The largest room on the timetable seats {count}. Raise the seats of a room that holds more, add a larger room, or split the section.",
+        "homelessAsideText": "The largest room on the timetable seats {count}. “{name}” ({code}) is large enough but kept off the timetable: put it on, raise the seats of another room that holds more, or split the section.",
+        "tooSmall": "{count} rooms are smaller than every section",
+        "tooSmallOne": "1 room is smaller than every section",
+        "tooSmallTwo": "{count} rooms are smaller than every section",
+        "tooSmallMany": "{count} rooms are smaller than every section",
+        "tooSmallHundred": "{count} rooms are smaller than every section",
+        "tooSmallText": "Every section this term is larger, so the timetable will place no lecture in them. Correct their seats if they hold more, or take them off the timetable.",
+        "noBuilding": "{count} rooms are in no building",
+        "noBuildingOne": "1 room is in no building",
+        "noBuildingTwo": "{count} rooms are in no building",
+        "noBuildingMany": "{count} rooms are in no building",
+        "noBuildingHundred": "{count} rooms are in no building",
+        "noBuildingText": "Nobody knows where they are, so students and teachers cannot find them. Put each in its building from the building's details or from its file.",
+        "underClosed": "{count} open buildings on closed campuses",
+        "underClosedOne": "1 open building on a closed campus",
+        "underClosedTwo": "{count} open buildings on closed campuses",
+        "underClosedMany": "{count} open buildings on closed campuses",
+        "underClosedHundred": "{count} open buildings on closed campuses",
+        "underClosedText": "Their rooms are out of service while the campus is closed. Open the campus, or close the building to say so plainly.",
+        "empty": "{count} empty places",
+        "emptyOne": "1 empty place",
+        "emptyTwo": "{count} empty places",
+        "emptyMany": "{count} empty places",
+        "emptyHundred": "{count} empty places",
+        "emptyText": "A campus with no buildings, or a building with no rooms that houses nobody: add what belongs in it, or close it if it is no longer used.",
+        "ready": "Every room on the timetable is ready for it",
+        "readyText": "The timetable uses {percent}% of the open room hours in the week.",
+        "readyPlaces": "The campuses and buildings are ready",
+        "readyPlacesText": "No rooms yet: add each building's rooms for the timetable to place lectures in.",
+        "closedNow": "{count} rooms are out of service now.",
+        "closedNowOne": "1 room is out of service now.",
+        "closedNowTwo": "{count} rooms are out of service now.",
+        "closedNowMany": "{count} rooms are out of service now.",
+        "closedNowHundred": "{count} rooms are out of service now.",
+        "see": {
+          "homeless": "Show the largest rooms",
+          "tooSmall": "Show these rooms",
+          "noBuilding": "Show these rooms",
+          "underClosed": "Show these buildings",
+          "empty": "Show these places"
+        }
+      },
+      "figures": {
+        "label": {
+          "rooms": "Rooms by state",
+          "places": "Campuses and buildings by state"
+        },
+        "all": "All",
+        "rooms": {
+          "allNote": "Every room",
+          "readyNote": "The timetable places lectures in them",
+          "lackingNote": "Need correcting",
+          "asideNote": "Kept off the timetable on purpose",
+          "closedNote": "Under maintenance or closed"
+        },
+        "places": {
+          "allNote": "Campuses and buildings",
+          "readyNote": "Open, with what they need",
+          "lackingNote": "Need a look",
+          "closedNote": "Closed"
+        }
+      },
+      "catalogue": {
+        "open": "Room features",
+        "eyebrow": "Rooms",
+        "title": "Room features",
+        "hint": "The fixed equipment a room can offer, such as a smart board or a projector. Each room's are chosen in its file, and bookings and resource requests look for rooms by them. One switched off stays on its rooms and leaves the choices.",
+        "none": "No features yet. Add the first thing rooms offer.",
+        "new": "New feature",
+        "newHint": "Its key is made from its English name",
+        "untitled": "Unnamed feature",
+        "offered": "Offered",
+        "off": "Switched off",
+        "keyKept": "Its key, which does not change once added:",
+        "delete": "Delete the feature",
+        "add": "Add the feature",
+        "save": "Save",
+        "fields": {
+          "nameAr": "Name in Arabic",
+          "nameEn": "Name in English",
+          "icon": "Icon",
+          "key": "Key",
+          "keyHint": "Small Latin letters, digits and underscores, starting with a letter. It follows the English name until you write it yourself, and does not change once added."
+        },
+        "errors": {
+          "nameRequired": "Write the name.",
+          "nameTaken": "Another feature has this name.",
+          "keyRequired": "Write a key, or write the English name for one to be made.",
+          "keyRule": "Small Latin letters, digits and underscores, starting with a letter; 2 to 40 of them.",
+          "keyTaken": "Another feature has this key."
+        },
+        "toasts": {
+          "created": "{name} added",
+          "saved": "{name} saved",
+          "on": "{name} offered again",
+          "off": "{name} switched off",
+          "deleted": "{name} deleted"
+        },
+        "ask": {
+          "title": "Delete this feature?",
+          "text": "No room holds it, so it leaves the list.",
+          "confirm": "Delete it",
+          "blockedTitle": "A feature rooms hold is not deleted",
+          "blockedText": "Take it out of those rooms' files first, or switch it off: it stays on them and leaves the choices.",
+          "advice": "Switching it off leaves the rooms that hold it as they are.",
+          "instead": "Switch it off instead",
+          "rooms": "Rooms holding it"
+        },
+        "icons": {
+          "projector": "Projector",
+          "easel3": "Smart board",
+          "easel2": "Board",
+          "display": "Screen",
+          "tv": "Television",
+          "pc-display": "Computers",
+          "laptop": "Laptop",
+          "speaker": "Speakers",
+          "mic": "Microphone",
+          "camera-video": "Video camera",
+          "broadcast": "Broadcast",
+          "snow": "Air conditioning",
+          "fan": "Fan",
+          "grid-3x2-gap": "Lab benches",
+          "ethernet": "Network points",
+          "wifi": "Wireless network",
+          "plug": "Power sockets",
+          "printer": "Printer",
+          "headset-vr": "Virtual reality",
+          "universal-access": "Accessibility",
+          "droplet": "Water",
+          "lightbulb": "Lighting",
+          "shield-check": "Safety",
+          "stars": "Another feature"
+        },
+        "count": "{count} features",
+        "countOne": "1 feature",
+        "countTwo": "{count} features",
+        "countMany": "{count} features",
+        "countHundred": "{count} features",
+        "countZero": "No features",
+        "offCount": "{count} switched off",
+        "offCountOne": "1 switched off",
+        "offCountTwo": "{count} switched off",
+        "offCountMany": "{count} switched off",
+        "offCountHundred": "{count} switched off",
+        "held": "In {count} rooms",
+        "heldOne": "In 1 room",
+        "heldTwo": "In {count} rooms",
+        "heldMany": "In {count} rooms",
+        "heldHundred": "In {count} rooms",
+        "heldZero": "Held by no room"
+      },
+      "buildings": "{count} buildings",
+      "buildingsOne": "1 building",
+      "buildingsTwo": "{count} buildings",
+      "buildingsMany": "{count} buildings",
+      "buildingsHundred": "{count} buildings",
+      "buildingsZero": "No buildings",
+      "floors": "{count} floors",
+      "floorsOne": "1 floor",
+      "floorsTwo": "{count} floors",
+      "floorsMany": "{count} floors",
+      "floorsHundred": "{count} floors",
+      "others": "{count} others",
+      "othersOne": "1 other",
+      "othersTwo": "{count} others",
+      "othersMany": "{count} others",
+      "othersHundred": "{count} others",
+      "houses": "Houses {names}",
+      "seats": "{count} seats",
+      "seatsOne": "1 seat",
+      "seatsTwo": "{count} seats",
+      "seatsMany": "{count} seats",
+      "seatsHundred": "{count} seats",
+      "seatsZero": "No seats",
+      "exam": "{count} for exams",
+      "offline": "{count} rooms out of service",
+      "offlineOne": "1 room out of service",
+      "offlineTwo": "{count} rooms out of service",
+      "offlineMany": "{count} rooms out of service",
+      "offlineHundred": "{count} rooms out of service",
+      "equipment": "{count} devices",
+      "equipmentOne": "1 device",
+      "equipmentTwo": "{count} devices",
+      "equipmentMany": "{count} devices",
+      "equipmentHundred": "{count} devices",
+      "equipmentZero": "No devices",
+      "family": {
+        "class": "{count} classrooms",
+        "classOne": "1 classroom",
+        "classTwo": "{count} classrooms",
+        "classMany": "{count} classrooms",
+        "classHundred": "{count} classrooms",
+        "hall": "{count} halls",
+        "hallOne": "1 hall",
+        "hallTwo": "{count} halls",
+        "hallMany": "{count} halls",
+        "hallHundred": "{count} halls",
+        "lab": "{count} labs",
+        "labOne": "1 lab",
+        "labTwo": "{count} labs",
+        "labMany": "{count} labs",
+        "labHundred": "{count} labs",
+        "other": "{count} rooms not for teaching",
+        "otherOne": "1 room not for teaching",
+        "otherTwo": "{count} rooms not for teaching",
+        "otherMany": "{count} rooms not for teaching",
+        "otherHundred": "{count} rooms not for teaching"
+      },
+      "floor": {
+        "ground": "Ground floor",
+        "above": "Floor {count}",
+        "below": "Basement {count}"
+      },
+      "week": {
+        "share": "{percent}% of the week",
+        "closed": "Out of service",
+        "aside": "Off the timetable",
+        "empty": "No lectures yet",
+        "free": "{count} free hours",
+        "freeOne": "1 free hour",
+        "freeTwo": "{count} free hours",
+        "freeMany": "{count} free hours",
+        "freeHundred": "{count} free hours",
+        "freeZero": "No free hour"
+      },
+      "facts": {
+        "code": "Code",
+        "room": "Room",
+        "name": "Name",
+        "owner": "Belongs to",
+        "seats": "Seats",
+        "week": "Week",
+        "rooms": "Rooms",
+        "state": "State"
+      },
+      "empty": {
+        "errorTitle": "The rooms could not be loaded",
+        "errorText": "Check the connection, then try again.",
+        "retry": "Try again",
+        "searchTitle": "Nothing matches",
+        "searchText": "Try other words, or clear the choices.",
+        "none": {
+          "rooms": "No rooms yet",
+          "roomsText": "Add a room, or import the rooms from a file.",
+          "places": "No campuses yet",
+          "placesText": "Add a campus, then its buildings."
+        }
+      },
+      "details": {
+        "tabs": {
+          "label": "Parts of the details",
+          "about": "Overview",
+          "week": "Week",
+          "features": "Features",
+          "upkeep": "Upkeep & equipment",
+          "under": {
+            "campus": "Buildings",
+            "building": "Rooms"
+          }
+        },
+        "edit": {
+          "room": "Edit the room",
+          "building": "Edit the building",
+          "campus": "Edit the campus"
+        },
+        "onPlan": {
+          "room": "Show it on the plan",
+          "building": "Show it on the plan",
+          "campus": "Show it on the plan"
+        },
+        "like": "A room like it",
+        "close": {
+          "room": "Take out of service",
+          "building": "Close the building",
+          "campus": "Close the campus"
+        },
+        "reopen": {
+          "room": "Return to service",
+          "building": "Open the building",
+          "campus": "Open the campus"
+        },
+        "delete": "Delete",
+        "closeHint": {
+          "room": "Out of service, the timetable places no lecture in it and it cannot be booked; it stays on record.",
+          "building": "Closed, its rooms go out of service with it; it stays on record.",
+          "campus": "Closed, its buildings and rooms go out of service with it; it stays on record."
+        },
+        "lacks": {
+          "tooSmall": "Smaller than every section this term, so the timetable places no lecture in it.",
+          "noBuilding": "In no building: put it in its building so people know where it is.",
+          "underClosed": {
+            "building": "Its campus is closed, so its rooms are out of service."
+          },
+          "empty": {
+            "campus": "No buildings on it yet.",
+            "building": "No rooms in it, and it houses nobody."
+          }
+        },
+        "houses": "Who it houses",
+        "notSaid": "Not given",
+        "noPoint": "Not set on the map",
+        "closedBy": {
+          "maintenance": "Under maintenance, so the timetable places no lecture in it.",
+          "unavailable": "Out of service, so the timetable places no lecture in it.",
+          "buildingClosed": "Its building or campus is closed, so it is out of service with it."
+        },
+        "heldBy": "Maintenance report {reference} is in effect.",
+        "asideText": "Kept off the timetable on purpose, so no lectures are placed in it.",
+        "seatMap": "Rows: {rows}, columns: {columns}",
+        "noSeatMap": "Not drawn",
+        "access": {
+          "yes": "Reachable by wheelchair",
+          "no": "Not reachable by wheelchair"
+        },
+        "booking": {
+          "yes": "Booked for more than lectures",
+          "no": "Not booked"
+        },
+        "facts": {
+          "kind": "Type",
+          "building": "Building",
+          "where": "Where",
+          "owner": "Belongs to",
+          "seats": "Seats",
+          "seatMap": "Seat map",
+          "access": "Access",
+          "booking": "Booking",
+          "equipment": "Equipment",
+          "notes": "Notes",
+          "altName": "Other name",
+          "address": "Address",
+          "buildings": "Buildings",
+          "campus": "Campus",
+          "floors": "Floors",
+          "mix": "Kinds of room",
+          "offline": "Out of service",
+          "map": "On the map",
+          "rooms": "Rooms"
+        },
+        "week": {
+          "tooSmall": "Its seats are fewer than every section this term, so the timetable places no lecture in it. Correct its seats if it holds more.",
+          "of": "{booked} of {open} hours in the week",
+          "label": "How busy its week is",
+          "occupancy": "Its week day by day",
+          "facts": {
+            "lectures": "Lectures",
+            "left": "Free",
+            "days": "Study days"
+          },
+          "lectures": "{count} lectures",
+          "lecturesOne": "1 lecture",
+          "lecturesTwo": "{count} lectures",
+          "lecturesMany": "{count} lectures",
+          "lecturesHundred": "{count} lectures",
+          "lecturesZero": "No lectures",
+          "days": "{count} days",
+          "daysOne": "1 day",
+          "daysTwo": "{count} days",
+          "daysMany": "{count} days",
+          "daysHundred": "{count} days",
+          "daysZero": "No days"
+        },
+        "features": {
+          "change": "Change its features",
+          "none": "No features in it",
+          "noneText": "Choose what is in it from its file, for it to be found when a room is looked for.",
+          "units": "{count} units",
+          "unitsOne": "1 unit",
+          "unitsTwo": "{count} units",
+          "unitsMany": "{count} units",
+          "unitsHundred": "{count} units"
+        },
+        "upkeep": {
+          "none": "No open maintenance reports",
+          "noneText": "Faults reported in the room show here until they are closed.",
+          "inEffect": "Takes it out of service",
+          "open": "Open",
+          "report": "Report a fault",
+          "toEquipment": "Its equipment",
+          "equipment": "Equipment in it",
+          "until": "Until {date}",
+          "since": "Since {date}",
+          "noDate": "No date"
+        },
+        "under": {
+          "none": {
+            "campus": "No buildings on it",
+            "building": "No rooms in it"
+          },
+          "noneText": {
+            "campus": "Add the first building on this campus.",
+            "building": "Add its rooms, or put rooms that are in no building in it."
+          },
+          "looseHint": "Put the ones that are in this building in it.",
+          "place": "Put it here",
+          "loose": "{count} rooms in no building",
+          "looseOne": "1 room in no building",
+          "looseTwo": "{count} rooms in no building",
+          "looseMany": "{count} rooms in no building",
+          "looseHundred": "{count} rooms in no building"
+        }
+      },
+      "file": {
+        "create": {
+          "room": "Add the room",
+          "building": "Add the building",
+          "campus": "Add the campus"
+        },
+        "titles": {
+          "create": {
+            "room": "New room",
+            "building": "New building",
+            "campus": "New campus"
+          },
+          "edit": {
+            "room": "Room file",
+            "building": "Building file",
+            "campus": "Campus file"
+          }
+        },
+        "untitled": {
+          "room": "Unnamed room",
+          "building": "Unnamed building",
+          "campus": "Unnamed campus"
+        },
+        "parts": {
+          "campus": "Campus",
+          "building": "Building",
+          "basics": "Room",
+          "seats": "Seats",
+          "place": "Where",
+          "use": "Service & use",
+          "features": "Features"
+        },
+        "codeHint": {
+          "campus": "2 to 10 capital Latin letters and digits; suggested from the English name.",
+          "building": "Up to 10 capital Latin letters and digits; suggested from the English name.",
+          "room": "Suggested from the building's code until you write it yourself."
+        },
+        "roomNamesHint": "The room's name as people say it, in Arabic and English.",
+        "groups": {
+          "address": "Address",
+          "addressHint": "Where a visitor finds the campus.",
+          "stands": "Where it stands",
+          "map": "On the map",
+          "mapHint": "Optional: latitude and longitude together, for the building to open on a map.",
+          "kind": "Type and owner",
+          "kindHint": "The type decides what is placed in it; its owner comes first in it on the timetable.",
+          "seats": "Seats",
+          "seatsHint": "How many seats it has for a lecture and for an exam.",
+          "seatMap": "Seat map",
+          "seatMapHint": "Optional: the rows and columns of seats, for seating exam takers.",
+          "where": "Where it is",
+          "whereHint": "The building, the floor and what points to it.",
+          "notes": "Notes",
+          "service": "Service",
+          "serviceHint": "Out of service, the timetable places no lecture in it and it cannot be booked.",
+          "use": "Use",
+          "useHint": "What it is open to while in service.",
+          "features": "Features",
+          "featuresHint": "The fixed equipment in it and how much; the list is kept from Room features at the top of the page."
+        },
+        "campus": "Campus",
+        "chooseCampus": "Choose the campus",
+        "floors": "Number of floors",
+        "latitude": "Latitude",
+        "longitude": "Longitude",
+        "seeOnMap": "See it on the map",
+        "addressAr": "Address in Arabic",
+        "addressEn": "Address in English",
+        "open": {
+          "campus": "The campus is open",
+          "building": "The building is open"
+        },
+        "openHint": {
+          "campus": "Closed, its buildings and rooms go out of service with it.",
+          "building": "Closed, its rooms go out of service with it."
+        },
+        "type": "Type",
+        "faculty": "Faculty",
+        "department": "Department",
+        "departmentHint": "The department sets the faculty.",
+        "noDepartment": "No particular department",
+        "capacity": "Lecture seats",
+        "examCapacity": "Exam seats",
+        "examHint": "Leave it empty if it is not used for exams.",
+        "seat_rows": "Rows",
+        "seat_columns": "Columns",
+        "mapSays": "The map seats {count}; the exam seats are {exam}.",
+        "building": "Building",
+        "floor": "Floor",
+        "floorHint": "The ground floor is zero, those under it negative.",
+        "spotAr": "What points to it, in Arabic",
+        "spotEn": "What points to it, in English",
+        "notesAr": "Notes in Arabic",
+        "notesEn": "Notes in English",
+        "status": "State",
+        "statuses": {
+          "available": "In service",
+          "maintenance": "Under maintenance",
+          "unavailable": "Out of service"
+        },
+        "statusHints": {
+          "available": "The timetable places lectures in it, and it can be booked.",
+          "maintenance": "Being repaired, back afterwards.",
+          "unavailable": "Not used until it is returned."
+        },
+        "flags": {
+          "is_schedulable": "On the timetable",
+          "is_bookable": "Can be booked",
+          "is_accessible": "Reachable by wheelchair"
+        },
+        "flagHints": {
+          "is_schedulable": "The generator places lectures in it.",
+          "is_bookable": "Booked for more than lectures: meetings and events.",
+          "is_accessible": "No steps, or a lift or a ramp."
+        },
+        "noFeatures": "No features yet: add them from Room features at the top of the page.",
+        "featureOff": "Switched off",
+        "quantityOf": "How many {name}",
+        "errors": {
+          "nameRequired": "Write the name.",
+          "codeRequired": "Write the code.",
+          "codeShort": "A campus code has 2 characters at least.",
+          "codeFormat": "Capital Latin letters and digits, perhaps joined by a hyphen.",
+          "codeTaken": "This code is taken.",
+          "campusRequired": "Choose the campus.",
+          "floorsRange": "From 1 to {max}.",
+          "latitudeRange": "Between minus 90 and 90.",
+          "longitudeRange": "Between minus 180 and 180.",
+          "pointBoth": "Write the latitude and longitude together, or neither.",
+          "seatsRange": "From 1 to {max}.",
+          "examRange": "A whole number, zero or more.",
+          "examOver": "More than the lecture seats.",
+          "floorRange": "From {least} to {most}.",
+          "linesRange": "From 1 to {max}.",
+          "linesBoth": "Write the rows and columns together, or neither.",
+          "mapSmall": "The map does not seat every exam seat: it has {count} only.",
+          "quantityRange": "From 1 to {max}."
+        }
+      },
+      "toasts": {
+        "created": {
+          "room": "{name} added",
+          "building": "{name} added",
+          "campus": "{name} added"
+        },
+        "saved": {
+          "room": "{name} saved",
+          "building": "{name} saved",
+          "campus": "{name} saved"
+        },
+        "opened": {
+          "room": "{name} back in service",
+          "building": "{name} opened",
+          "campus": "{name} opened"
+        },
+        "closed": {
+          "room": "{name} out of service",
+          "building": "{name} closed",
+          "campus": "{name} closed"
+        },
+        "moved": {
+          "room": "{name} moved to {place}",
+          "building": "{name} moved to {place}"
+        },
+        "unplaced": "{name} is in no building now",
+        "floors": "{name}: {floors}",
+        "deleted": "{name} deleted"
+      },
+      "deleteDialog": {
+        "title": {
+          "room": "Delete this room?",
+          "building": "Delete this building?",
+          "campus": "Delete this campus?"
+        },
+        "blockedTitle": {
+          "room": "A room with lectures is not deleted",
+          "building": "A building with rooms is not deleted",
+          "campus": "A campus with buildings is not deleted"
+        },
+        "text": {
+          "room": "It leaves the record for good.",
+          "building": "It leaves the record for good.",
+          "campus": "It leaves the record for good."
+        },
+        "blockedText": {
+          "room": "The timetable's lectures in it would be left without a room. Move them first, or take the room out of service.",
+          "building": "Move or delete its rooms first, or close the building.",
+          "campus": "Move or delete its buildings first, or close the campus."
+        },
+        "advice": {
+          "room": "Taken out of service, it stays on record and leaves the timetable and bookings.",
+          "building": "Closed, it stays on record and its rooms go out of service with it.",
+          "campus": "Closed, it stays on record and its buildings go out of service with it."
+        },
+        "confirm": "Delete",
+        "instead": {
+          "room": "Take it out of service instead",
+          "building": "Close it instead",
+          "campus": "Close it instead"
+        },
+        "facts": {
+          "buildings": "Buildings on it",
+          "rooms": "Rooms in it",
+          "houses": "Who it houses",
+          "lectures": "Its lectures",
+          "equipment": "Its equipment"
+        },
+        "houses": "{count} faculties or units",
+        "housesOne": "1 faculty or unit",
+        "housesTwo": "{count} faculties or units",
+        "housesMany": "{count} faculties or units",
+        "housesHundred": "{count} faculties or units",
+        "housesZero": "Nobody",
+        "homeless": "The {count} it houses are left without a home.",
+        "homelessOne": "The one it houses is left without a home.",
+        "homelessTwo": "The {count} it houses are left without a home.",
+        "homelessMany": "The {count} it houses are left without a home.",
+        "homelessHundred": "The {count} it houses are left without a home.",
+        "toStore": "Its {count} devices go back to the store.",
+        "toStoreOne": "Its device goes back to the store.",
+        "toStoreTwo": "Its {count} devices go back to the store.",
+        "toStoreMany": "Its {count} devices go back to the store.",
+        "toStoreHundred": "Its {count} devices go back to the store."
+      },
+      "guide": {
+        "title": "How campuses, buildings and rooms are kept",
+        "intro": "Every place a lecture is held: the campuses, their buildings and each building's rooms. The top of the page answers whether every room on the timetable is fit for it, and whether the largest section has a room that seats it.",
+        "steps": {
+          "sides": {
+            "title": "The plan, the rooms, and the campuses and buildings",
+            "text": "The plan draws all of them where they stand; under Rooms, each room is under its building with its seats and how busy its week is; under Campuses & buildings, each building is under its campus with its rooms and seats."
+          },
+          "plan": {
+            "title": "Reading the plan",
+            "text": "Each campus is a piece of ground with its buildings on it, and each room a window on its floor: its colour is the room's state, and how full it is how busy its week is. Press a building to go into it and see the rooms on each floor."
+          },
+          "draw": {
+            "title": "Drawing on the plan",
+            "text": "A dashed place adds what is missing there: a room on its floor, a floor on the building, or a building on its campus. Press a room to change, move or delete it; with a mouse it is dragged to another floor, and one press puts it back."
+          },
+          "add": {
+            "title": "Adding",
+            "text": "Add a campus, then its buildings, then each building's rooms, from the top of the page or under each building. A room like it starts a room with everything another has but its code, and Import rooms adds many at once."
+          },
+          "features": {
+            "title": "Room features",
+            "text": "The list of what a room can offer, added and changed in place; one that rooms hold is switched off, not deleted."
+          },
+          "find": {
+            "title": "Finding",
+            "text": "Search by code or name, narrow by building, type, owner, feature and use, and order by seats or use across every building."
+          },
+          "building": {
+            "title": "A building's details",
+            "text": "Press a building to see its rooms and who it houses; any room opens from there, and rooms in no building are put in it."
+          },
+          "close": {
+            "title": "Closing instead of deleting",
+            "text": "What holds lectures, rooms or buildings is not deleted; close it or take it out of service, and it stays on record and leaves the timetable."
+          }
+        },
+        "termsTitle": "A room's states",
+        "terms": {
+          "ready": "In service and on the timetable, lacking nothing: the timetable places lectures in it.",
+          "lacking": "Lacks what the timetable needs: smaller than every section, or in no building.",
+          "aside": "In service, but kept off the timetable on purpose.",
+          "closed": "Under maintenance, out of service, or its building is closed."
+        }
+      },
+      "errors": {
+        "network": "The server could not be reached. Check the connection.",
+        "forbidden": "You may not do this.",
+        "missing": "It no longer exists; the page was refreshed.",
+        "save": "It could not be saved.",
+        "delete": "It could not be deleted.",
+        "inUse": "Something still in it keeps it from being deleted.",
+        "featureHeld": "Rooms hold it; switch it off instead of deleting it.",
+        "codeTaken": "This code is taken.",
+        "keyTaken": "Another feature has this key.",
+        "campusInvalid": "The chosen campus no longer exists.",
+        "buildingInvalid": "The chosen building no longer exists.",
+        "departmentFaculty": "The department is not of the chosen faculty.",
+        "facultyInvalid": "The chosen faculty no longer exists.",
+        "floorsInvalid": "The number of floors is not accepted.",
+        "pointInvalid": "The point on the map is not accepted.",
+        "seatsInvalid": "The number of seats is not accepted.",
+        "examInvalid": "The exam seats are not accepted.",
+        "mapInvalid": "The seat map is not accepted.",
+        "floorInvalid": "The floor is not accepted.",
+        "featuresInvalid": "The chosen features are not accepted."
+      },
+      "types": {
+        "classroom": "Classroom",
+        "lecture_hall": "Lecture hall",
+        "auditorium": "Auditorium",
+        "computer_lab": "Computer lab",
+        "science_lab": "Science lab",
+        "engineering_lab": "Engineering lab",
+        "workshop": "Workshop",
+        "exam_hall": "Exam hall",
+        "study_room": "Study room",
+        "meeting_room": "Meeting room"
+      },
+      "families": {
+        "class": "Classrooms",
+        "hall": "Halls",
+        "lab": "Labs and workshops",
+        "other": "Other rooms"
+      }
+    }
+  }
+}

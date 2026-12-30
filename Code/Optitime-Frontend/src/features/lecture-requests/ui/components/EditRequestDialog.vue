@@ -55,10 +55,10 @@
       </p>
 
       <div class="ed__actions">
-        <AppActionButton :disabled="saving" variant="quiet" @click="$emit('close')">
+        <AppButton :disabled="saving" variant="quiet" @click="$emit('close')">
           {{ t('common.actions.cancel') }}
-        </AppActionButton>
-        <AppActionButton
+        </AppButton>
+        <AppButton
           :disabled="!canSubmit"
           icon="bi bi-check2"
           :loading="saving"
@@ -66,7 +66,7 @@
           @click="$emit('submit')"
         >
           {{ saving ? t(`${KEY}.dialog.saving`) : t(`${KEY}.dialog.save`) }}
-        </AppActionButton>
+        </AppButton>
       </div>
     </div>
   </AppDialog>
@@ -75,7 +75,7 @@
 <script setup>
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import AppActionButton from '@/components/common/AppActionButton.vue'
+import AppButton from '@/components/common/AppButton.vue'
 import AppDialog from '@/components/common/AppDialog.vue'
 
 const KEY = 'pages.instructorLectureRequests'
@@ -88,7 +88,7 @@ const props = defineProps({
   draft: { type: Object, default: () => ({ requested_date: '', note: '' }) },
   course: { type: String, default: '' },
   /** The lecture in words: day, hours, room. */
-  lecture: { type: String, default: '' },
+  lecture: { type: Object, default: () => ({}) },
   lectureDayLabel: { type: String, default: '' },
   saving: { type: Boolean, default: false },
   serverError: { type: String, default: '' },
@@ -150,8 +150,8 @@ const canSubmit = computed(() => !props.saving && !dateError.value && !noteError
   justify-self: start;
   padding: 2px 10px;
   border-radius: var(--ot-r-pill);
-  font-size: 0.62rem;
-  font-weight: 800;
+  font-size: var(--ot-t-2xs);
+  font-weight: 600;
 }
 
 .ed__type--apology {
@@ -167,7 +167,7 @@ const canSubmit = computed(() => !props.saving && !dateError.value && !noteError
 .ed__course {
   margin: 2px 0 0;
   font-size: var(--ot-t-md);
-  font-weight: 800;
+  font-weight: 600;
   color: var(--ot-text);
 }
 
@@ -190,7 +190,7 @@ const canSubmit = computed(() => !props.saving && !dateError.value && !noteError
   margin: 0;
   font-size: var(--ot-t-xs);
   color: var(--ot-text-muted);
-  line-height: 1.55;
+  line-height: var(--ot-lh-snug);
 }
 
 .ed__hint i {
@@ -208,7 +208,7 @@ const canSubmit = computed(() => !props.saving && !dateError.value && !noteError
 
 .ed__label {
   font-size: var(--ot-t-xs);
-  font-weight: 800;
+  font-weight: 600;
   color: var(--ot-text);
 }
 
@@ -234,8 +234,8 @@ const canSubmit = computed(() => !props.saving && !dateError.value && !noteError
 }
 
 .ed__bad {
-  font-size: 0.66rem;
-  font-weight: 700;
+  font-size: var(--ot-t-2xs);
+  font-weight: 600;
   color: #be123c;
 }
 
@@ -249,7 +249,7 @@ const canSubmit = computed(() => !props.saving && !dateError.value && !noteError
   border-radius: var(--ot-r-md);
   background: color-mix(in srgb, var(--ot-danger) 7%, var(--ot-surface));
   font-size: var(--ot-t-xs);
-  font-weight: 700;
+  font-weight: 600;
   color: #be123c;
 }
 

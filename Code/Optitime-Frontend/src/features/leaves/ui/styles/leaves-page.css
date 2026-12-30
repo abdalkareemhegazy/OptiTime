@@ -1,0 +1,122 @@
+/* The leave pages (Phase 6, step 9, part 3): one's own and a manager's. */
+
+.lp {
+  gap: 16px;
+}
+
+/* A calm hero: time away, planned. */
+.lp__hero {
+  background: linear-gradient(135deg, #ecfdf5, #d1fae5 50%, #e0f2fe);
+}
+
+.lp__hero--team {
+  background: linear-gradient(135deg, #fff7ed, #ffedd5 50%, #ecfdf5);
+}
+
+.lp__stats {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+@media (max-width: 900px) {
+  .lp__stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.lp__list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The panel's foot: withdrawing, approving, refusing. */
+.lp__foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.lp__withdraw,
+.lp__decide {
+  display: grid;
+  gap: 10px;
+}
+
+.lp__note {
+  display: grid;
+  gap: 6px;
+  font-size: var(--ot-t-sm);
+  font-weight: 600;
+  color: var(--ot-text);
+}
+
+.lp__note textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 9px 12px;
+  border: 1px solid var(--ot-border);
+  border-radius: var(--ot-r-md);
+  background: var(--ot-surface);
+  color: var(--ot-text);
+  font: inherit;
+  font-size: var(--ot-t-sm);
+  font-weight: 400;
+  line-height: var(--ot-lh-base);
+  resize: vertical;
+}
+
+.lp__note textarea:focus {
+  outline: none;
+  border-color: #059669;
+  box-shadow: 0 0 0 3px color-mix(in srgb, #059669 18%, transparent);
+}
+
+.lp__note.is-bad textarea {
+  border-color: #dc2626;
+}
+
+.lp__note small {
+  font-weight: 600;
+  color: #b91c1c;
+}
+
+.lp__link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  justify-self: start;
+  padding: 6px 12px;
+  border: 1px solid color-mix(in srgb, #059669 30%, var(--ot-border));
+  border-radius: var(--ot-r-pill);
+  background: color-mix(in srgb, #059669 7%, var(--ot-surface));
+  font-size: var(--ot-t-xs);
+  font-weight: 600;
+  color: #047857;
+  text-decoration: none;
+}
+
+.lp__link:hover {
+  background: color-mix(in srgb, #059669 13%, var(--ot-surface));
+}
+
+.lp__link:focus-visible {
+  outline: none;
+  box-shadow: var(--ot-ring);
+}
+
+.lp__locked {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: var(--ot-t-sm);
+  color: var(--ot-text-muted);
+}
+
+.lp__wait {
+  display: grid;
+  gap: 10px;
+}

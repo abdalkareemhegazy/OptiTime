@@ -1,0 +1,162 @@
+{
+  "pages": {
+    "leaves": {
+      "types": {
+        "annual": "Annual leave",
+        "sick": "Sick leave",
+        "official": "Official duty",
+        "conference": "Conference",
+        "personal": "Personal leave",
+        "other": "Other leave"
+      },
+      "statuses": {
+        "pending_manager": "Waiting for a decision",
+        "approved": "Approved",
+        "rejected": "Refused",
+        "cancelled": "Withdrawn",
+        "all": "All"
+      },
+      "days": "{count} days",
+      "daysOne": "1 day",
+      "daysTwo": "2 days",
+      "daysMany": "{count} days",
+      "daysHundred": "{count} days",
+      "lectures": "{count} lectures",
+      "lecturesZero": "No lectures",
+      "lecturesOne": "1 lecture",
+      "lecturesTwo": "2 lectures",
+      "lecturesMany": "{count} lectures",
+      "lecturesNone": "No lectures on these dates.",
+      "cover": {
+        "needed": "Waiting for a substitute",
+        "proposed": "Proposed: {name}",
+        "confirmed": "Taught by {name}"
+      },
+      "coverCount": {
+        "needed": "Waiting: {n}",
+        "proposed": "Proposed: {n}",
+        "confirmed": "Confirmed: {n}"
+      },
+      "row": {
+        "waiting": "Waiting for a substitute: {n}",
+        "covered": "Every lecture covered"
+      },
+      "facts": {
+        "person": "Asked by",
+        "asked": "Asked on",
+        "reason": "Reason",
+        "noReason": "No reason given.",
+        "suggested": "Colleague suggested to teach",
+        "decided": {
+          "approved": "Approved by",
+          "rejected": "Refused by"
+        },
+        "whyRefused": "Why it was refused",
+        "comment": "Note",
+        "withdrawn": "Withdrawn on",
+        "lectures": "Lectures on these dates"
+      },
+      "mine": {
+        "title": "My leaves",
+        "subtitle": "Ask for leave and follow it: the decision, the lectures it falls on, and who teaches each while you are away.",
+        "ask": "Ask for leave",
+        "stats": {
+          "pending": "Waiting for a decision",
+          "coming": "Coming up",
+          "days": "Days off this year"
+        },
+        "label": "Leaves",
+        "current": "Current and coming",
+        "past": "Earlier",
+        "empty": {
+          "current": {
+            "title": "No leave coming up",
+            "text": "A leave shows here once asked for, with the decision on it."
+          },
+          "past": {
+            "title": "No earlier leave",
+            "text": "Ended, refused and withdrawn leave shows here."
+          }
+        }
+      },
+      "team": {
+        "title": "Leave requests",
+        "subtitle": "The leave of the teachers you answer for: approve or refuse it, and see who teaches their lectures meanwhile.",
+        "label": "Where the request stands",
+        "search": "Search by name",
+        "empty": {
+          "pending": {
+            "title": "Nothing waiting for a decision",
+            "text": "New leave requests arrive here, each with a notification."
+          },
+          "other": {
+            "title": "Nothing here",
+            "text": "No requests in this state."
+          }
+        }
+      },
+      "form": {
+        "title": "Ask for leave",
+        "type": "Kind of leave",
+        "from": "From",
+        "to": "To",
+        "reason": "Reason (optional)",
+        "reasonPlaceholder": "What whoever decides should know",
+        "suggest": "A colleague to suggest for the lectures (optional)",
+        "suggestNone": "No suggestion",
+        "suggestHint": "The coordinator sees the suggestion first when arranging substitutes.",
+        "touches": "Lectures on these dates",
+        "reading": "Reading the lectures…",
+        "touchesHint": "Each waits for a substitute once the leave is approved.",
+        "touchesNone": "No lectures on these dates.",
+        "send": "Send",
+        "tooFarBack": "A leave cannot begin more than 30 days ago.",
+        "beforeStart": "The last day must be the first or after it.",
+        "tooLong": "The longest leave that can be asked for is {n} days.",
+        "overlaps": "This overlaps another leave ({dates})."
+      },
+      "panel": {
+        "title": "A leave",
+        "close": "Close",
+        "mineEyebrow": "Leave",
+        "teamEyebrow": "Leave request",
+        "withdraw": "Withdraw",
+        "withdrawNote": "Why (optional)",
+        "withdrawSend": "Withdraw now",
+        "approve": "Approve",
+        "reject": "Refuse",
+        "followCover": "Follow the substitutes",
+        "notes": {
+          "approve": "Note (optional)",
+          "reject": "Why it is refused",
+          "withdraw": "Why (optional)"
+        },
+        "send": {
+          "approve": "Approve now",
+          "reject": "Refuse now",
+          "withdraw": "Withdraw now"
+        },
+        "reasonRequired": "Say why it is refused."
+      },
+      "toasts": {
+        "asked": "Leave asked for",
+        "withdrawn": "Leave withdrawn",
+        "withdrawnTeam": "Leave withdrawn; a notice was sent",
+        "approved": "Leave approved",
+        "approvedWith": "Approved; {count} lectures wait for a substitute",
+        "approvedWithOne": "Approved; 1 lecture waits for a substitute",
+        "approvedWithTwo": "Approved; 2 lectures wait for a substitute",
+        "approvedWithMany": "Approved; {count} lectures wait for a substitute",
+        "refused": "Leave refused; a notice was sent"
+      },
+      "errors": {
+        "title": "The leaves could not be loaded"
+      },
+      "retry": "Try again",
+      "notReady": {
+        "title": "The database has not been updated yet",
+        "text": "Leave shows once the updates are run."
+      }
+    }
+  }
+}

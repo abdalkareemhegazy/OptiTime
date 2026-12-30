@@ -1,0 +1,363 @@
+{
+  "pages": {
+    "termSessions": {
+      "title": "The term, day by day",
+      "subtitle": "Every lecture of the published timetable on each date it is held, around holidays and exam periods, with what was decided about each one.",
+      "retry": "Try again",
+      "stats": {
+        "sittings": "Lectures this term",
+        "held": "Past",
+        "upcoming": "To come",
+        "cancelled": "Called off",
+        "makeups": "Make-ups",
+        "weeks": "Teaching weeks"
+      },
+      "build": {
+        "now": "Lay them now",
+        "done": "The term's lectures were laid on their dates: {count}",
+        "states": {
+          "ready": {
+            "title": "The lectures are laid on their dates",
+            "text": "Last laid {when} · lectures: {count}"
+          },
+          "pending": {
+            "title": "The lectures are being laid on their dates",
+            "text": "It takes about a minute, and the page updates by itself."
+          },
+          "stale": {
+            "title": "The published timetable or the calendar changed",
+            "text": "The lectures from {from} are laid again within a minute · last laid {when}"
+          },
+          "failed": {
+            "title": "The last laying failed",
+            "text": "Try “Lay them now”; if it happens again, tell the system administrator."
+          },
+          "unpublished": {
+            "title": "No timetable is published for this term",
+            "text": "The lectures are laid on their dates once the timetable is published."
+          }
+        }
+      },
+      "filters": {
+        "label": "What is shown",
+        "term": "Term",
+        "unit": "Faculty or department",
+        "anyUnit": "All faculties",
+        "wholeFaculty": "All of {name}",
+        "room": "Room",
+        "anyRoom": "All rooms",
+        "teacher": "Teacher",
+        "anyTeacher": "All teachers",
+        "status": "The lecture's state",
+        "statuses": {
+          "all": "All",
+          "cancelled": "Called off",
+          "makeup": "Make-ups",
+          "moved": "Moved",
+          "rescheduled": "Moved to another date"
+        },
+        "more": "Filters",
+        "clear": "Clear filters"
+      },
+      "week": {
+        "label": "Teaching week",
+        "title": "Week {no}",
+        "previous": "Previous week",
+        "next": "Next week",
+        "today": "Today",
+        "dayLabel": "{day} · lectures: {count}",
+        "ofTerm": "Week {no} of {of}",
+        "offKinds": {
+          "exam": "Exams",
+          "holiday": "Holiday"
+        }
+      },
+      "day": {
+        "week": "Week {no}",
+        "sittings": "Lectures: {count}",
+        "cancelled": "Called off: {count}",
+        "makeups": "Make-ups: {count}",
+        "moved": "Moved: {count}",
+        "off": {
+          "holiday": "No classes on this day",
+          "exam": "Classes pause for the exam period"
+        },
+        "none": "No lectures on this day",
+        "noneText": "The published timetable holds no lectures on this day.",
+        "noneFiltered": "Nothing on this day matches the filter.",
+        "numbered": "Session {no} of {of}",
+        "unnumbered": "Not counted",
+        "rescheduled": "Moved to another date: {count}",
+        "underWay": "Under way now: {count}",
+        "search": "Search by course, section, teacher or room",
+        "shown": "Shown: {count}",
+        "showWholeDay": "Show the whole day",
+        "noneFound": "No lecture on this day matches the search.",
+        "slots": {
+          "title": "When the lectures start",
+          "hint": "A bar shows only the lectures starting then",
+          "clear": "Show every time",
+          "bar": "{time} — lectures: {count}"
+        },
+        "table": {
+          "label": "The day's lectures",
+          "time": "Time",
+          "lecture": "Lecture",
+          "teacher": "Teacher",
+          "room": "Room",
+          "session": "Session",
+          "state": "State",
+          "open": "Open",
+          "openOne": "Open {course}",
+          "groupCount": "Lectures: {count}",
+          "insteadOf": "Instead of {name}"
+        },
+        "states": {
+          "cancelled": "Called off",
+          "away": "Moved to another date",
+          "makeup": "Make-up",
+          "movedIn": "Moved here",
+          "needs": "Needs a substitute",
+          "covered": "Substitute teaching",
+          "proposed": "Substitute proposed",
+          "room": "In another room",
+          "now": "Under way",
+          "past": "Past",
+          "upcoming": "To come"
+        }
+      },
+      "change": {
+        "cancelled": {
+          "apology": "Called off: an apology accepted",
+          "room_problem": "Called off: a problem with the room",
+          "other": "Called off",
+          "coordinator": "Called off by the coordinator"
+        },
+        "moved": {
+          "room_problem": "Moved from {room}: a problem there",
+          "resource_request": "In another room by request, instead of {room}",
+          "other": "Moved from {room}",
+          "coordinator": "In another room, instead of {room}"
+        },
+        "makeup": "Make-up lecture",
+        "rescheduled": "Moved to {when}",
+        "rescheduledAway": "Moved to another date",
+        "madeUpOn": "made up on {when}",
+        "movedIn": "Moved here from {when}",
+        "movedInAway": "Moved here from another date",
+        "makeupOf": "Make-up for the lecture of {date}",
+        "substitute": "Taught by {name} instead of {instead}",
+        "substituteProposed": "Substitute proposed: {name}",
+        "needsSubstitute": "Needs a substitute"
+      },
+      "section": {
+        "title": "The section's lectures",
+        "eyebrow": "The section's lectures this term",
+        "close": "Close",
+        "week": "Week {no}",
+        "figures": {
+          "held": "Past",
+          "upcoming": "To come",
+          "cancelled": "Called off",
+          "makeups": "Make-ups"
+        }
+      },
+      "notReady": {
+        "title": "The database has not been updated yet",
+        "text": "The term's lectures appear by date once the updates are run."
+      },
+      "noTerm": {
+        "title": "No term has begun",
+        "text": "A term shows here once its teaching dates are set on the academic calendar."
+      },
+      "notPublished": {
+        "title": "No timetable has been published for this term yet",
+        "text": "Once a version of the timetable is published, its lectures are laid on the term's dates here.",
+        "action": "Timetable versions"
+      },
+      "errors": {
+        "title": "The page could not be loaded",
+        "load": "The term's lectures could not be loaded.",
+        "day": "This day's lectures could not be loaded.",
+        "section": "The section's lectures could not be loaded.",
+        "build": "The term's lectures could not be laid on their dates.",
+        "sitting": "This lecture could not be loaded.",
+        "check": "The place could not be checked.",
+        "change": "The change could not be saved."
+      },
+      "sitting": {
+        "title": "The lecture",
+        "tabs": {
+          "label": "The lecture and its section",
+          "sitting": "This lecture",
+          "section": "The section's lectures"
+        },
+        "room": "Room",
+        "teacher": "Teacher",
+        "number": "Its number",
+        "week": "Teaching week",
+        "actionsLabel": "Changes to this lecture",
+        "actions": {
+          "reschedule": "Move to another time",
+          "room": "Change the room",
+          "cancel": "Call it off",
+          "makeup": "Arrange its make-up",
+          "restore": "Give it back"
+        },
+        "locked": {
+          "past": "This lecture is over: what happened to it stays as it was.",
+          "being_laid": "The term's dates are being brought up to date; this lecture can be changed in a minute.",
+          "term_closed": "The term is closed: its lectures change no more."
+        },
+        "decidedBy": {
+          "apology": "Called off by an accepted apology: withdrawing the apology brings it back. Its make-up can still be arranged here.",
+          "room_problem": "Decided on a room problem: change it from the room problems.",
+          "resource_request": "In another room by an accepted room request: change it from the request.",
+          "makeup": "A make-up asked for by request: change it from the request.",
+          "other": "Decided elsewhere: change it where it was decided."
+        },
+        "nothingToDo": "Nothing can be changed about this lecture now.",
+        "links": {
+          "movedTo": "Held instead on {when}",
+          "makeup": "Make-up: {when}",
+          "movedFrom": "Moved here from {when}",
+          "makesUp": "Makes up the lecture of {when}"
+        },
+        "fields": {
+          "date": "Date",
+          "start": "Starts at",
+          "ends": "Ends at {time}",
+          "noStarts": "A lecture of this length does not fit on this day.",
+          "room": "Room",
+          "ownRoom": "Its own room: {room}",
+          "seats": "Seats: {count}",
+          "sameBuilding": "same building",
+          "noRooms": "No room that seats the section is free then.",
+          "pickTime": "Choose a date and a time to see the free rooms.",
+          "reason": "Reason (the teacher and the students see it)",
+          "reasonOptional": "Note (optional)"
+        },
+        "forms": {
+          "cancel": {
+            "title": "Call this lecture off",
+            "hint": "It is not held that day and is not counted among the section's lectures.",
+            "withMakeup": "Arrange its make-up now",
+            "placeholder": "Why it is called off",
+            "send": "Call it off"
+          },
+          "makeup": {
+            "title": "Arrange the make-up",
+            "hint": "A lecture of its own, on the date and at the time chosen.",
+            "placeholder": "Why this date",
+            "send": "Arrange the make-up"
+          },
+          "reschedule": {
+            "title": "Move to another time",
+            "hint": "Held on the new date and at the new time instead.",
+            "placeholder": "Why it moves",
+            "send": "Move it"
+          },
+          "room": {
+            "title": "Change the room",
+            "hint": "Held at its own time, in another room.",
+            "placeholder": "Why the room changes",
+            "send": "Change the room"
+          },
+          "restore": {
+            "title": "Give it back",
+            "hint": "Held as planned: what stood in for it goes.",
+            "placeholder": "Why",
+            "send": "Give it back"
+          }
+        },
+        "checking": "Checking the place…",
+        "placeFree": "Nothing stands in the way.",
+        "toldHint": "The teacher and the section's students are told.",
+        "back": "Back",
+        "done": {
+          "cancelled": "The lecture is called off.",
+          "makeup": "The make-up is arranged.",
+          "rescheduled": "The lecture is moved.",
+          "makeup_moved": "The make-up is moved.",
+          "moved": "The room is changed.",
+          "restored": "The lecture is given back.",
+          "saved": "Saved."
+        },
+        "cover": {
+          "title": "Who teaches it",
+          "needed": "Its teacher is on leave or away, and no substitute has been assigned yet.",
+          "proposed": "{name} proposed, waiting to be confirmed.",
+          "confirmed": "{name} teaches it on this date.",
+          "leave": "Leave: {from} – {to}",
+          "find": "Find a substitute",
+          "manage": "Manage the substitute",
+          "apology": "The teacher's apology for this lecture"
+        },
+        "alternatives": {
+          "title": "The best places",
+          "suggest": "Suggest places",
+          "loading": "Looking…",
+          "hint": "The whole timetable stays as it is; only this lecture is given another room at its time, or another time in the coming days.",
+          "none": "No other place is free for this lecture in the coming days.",
+          "took": "in {seconds} s",
+          "sameTime": "Same time, another room",
+          "seats": "Seats: {n}",
+          "studentsBusy": "Students busy then: {n} of {of}",
+          "pick": "Pick",
+          "reasons": {
+            "same_time": "Same time",
+            "same_day": "Same day",
+            "own_room": "Its own room",
+            "same_building": "Same building",
+            "same_campus": "Same campus",
+            "students_free": "Every student free",
+            "teacher_prefers": "A time the teacher prefers"
+          }
+        }
+      },
+      "problems": {
+        "aLecture": "another lecture",
+        "bad_time": "The time is not valid.",
+        "past": "That time has already passed.",
+        "outside_teaching": "Outside the term's teaching weeks ({from} to {to}).",
+        "being_laid": "That date is being brought up to date; try again in a minute.",
+        "holiday": "No classes that day: {name}.",
+        "exam_pause": "Teaching pauses for the exams: {name}.",
+        "outside_hours": "Outside the teaching day, or across a break.",
+        "room_out_of_service": "The room is out of service.",
+        "room_too_small": "The room is too small: seats {capacity}, students {size}.",
+        "room_not_lab": "The section needs a lab.",
+        "room_taken": "The room is taken then: {course}, {time}.",
+        "teacher_busy": "The teacher has {course} then, {time}.",
+        "section_busy": "The section has {course} then, {time}.",
+        "room_booked": "The room is booked then: {title}, {time}.",
+        "room_maintenance": "The room is closed for maintenance then.",
+        "students_busy": "Students with another lecture then: {count}",
+        "other": "Something stands in the way."
+      },
+      "history": {
+        "title": "What happened to it",
+        "none": "Nothing has changed it: it is held as planned.",
+        "cancellation": "Called off",
+        "time_change": "Moved to {when}",
+        "room_change": "Room changed from {from} to {to}",
+        "makeup_created": "Make-up: {when}, {room}",
+        "moved_here": "Held here: {when}",
+        "reinstated": "Held as planned again",
+        "by": "By {name}",
+        "sources": {
+          "coordinator": "By the coordinator",
+          "apology": "From an accepted apology",
+          "makeup": "From an accepted make-up request",
+          "room_problem": "From a room problem",
+          "resource_request": "From a room request",
+          "other": "From elsewhere",
+          "substitution": "A substitute"
+        },
+        "voided": "withdrawn",
+        "told": "Told",
+        "instructor_change": "Taught by {to} instead of {from}"
+      }
+    }
+  }
+}

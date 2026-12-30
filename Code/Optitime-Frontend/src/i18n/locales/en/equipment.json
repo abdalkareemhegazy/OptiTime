@@ -1,0 +1,1354 @@
+{
+  "pages": {
+    "equipment": {
+      "title": "Devices & equipment",
+      "line": "Every device by its number: what it is, where it is, who has it and whether it works, from the day it was bought until it retires",
+      "import": "Import devices",
+      "export": "Export",
+      "new": "New devices",
+      "newKind": "New kind",
+      "newIn": "New kind in {name}",
+      "openDetails": "Open the details of {name}",
+      "unknownTag": "No device is numbered {tag}",
+      "with": "With {name}",
+      "stores": "Stores",
+      "noBuilding": "In no building",
+      "allWork": "All working",
+      "search": "Search by device number, kind, model, room or who has it",
+      "price": "{amount} {currency}",
+      "devices": "{count} devices",
+      "devicesOne": "1 device",
+      "devicesTwo": "{count} devices",
+      "devicesMany": "{count} devices",
+      "devicesHundred": "{count} devices",
+      "devicesZero": "No devices",
+      "otherDevices": "and {count} other models",
+      "otherDevicesOne": "and 1 other model",
+      "otherDevicesTwo": "and {count} other models",
+      "otherDevicesMany": "and {count} other models",
+      "otherDevicesHundred": "and {count} other models",
+      "inRooms": "in {count} rooms",
+      "inRoomsOne": "in 1 room",
+      "inRoomsTwo": "in {count} rooms",
+      "inRoomsMany": "in {count} rooms",
+      "inRoomsHundred": "in {count} rooms",
+      "stored": "{count} in the store",
+      "storedOne": "1 in the store",
+      "storedTwo": "{count} in the store",
+      "storedMany": "{count} in the store",
+      "storedHundred": "{count} in the store",
+      "shown": {
+        "kinds": "{count} kinds",
+        "kindsOne": "1 kind",
+        "kindsTwo": "{count} kinds",
+        "kindsMany": "{count} kinds",
+        "kindsHundred": "{count} kinds"
+      },
+      "sides": {
+        "label": "What is shown",
+        "kinds": "Kinds",
+        "units": "Devices",
+        "plan": "Plan",
+        "counts": "Stock-take"
+      },
+      "categories": {
+        "computer": "Computers",
+        "projector": "Projectors",
+        "display": "Screens and boards",
+        "audio": "Audio",
+        "network": "Networking",
+        "printer": "Printers",
+        "lab_device": "Lab devices",
+        "microscope": "Microscopes",
+        "oscilloscope": "Oscilloscopes",
+        "vr": "Virtual reality",
+        "furniture": "Furniture and fixtures",
+        "other": "Other"
+      },
+      "statuses": {
+        "available": "Working",
+        "in_use": "Lent",
+        "maintenance": "In repair",
+        "out_of_service": "Broken",
+        "missing": "Missing",
+        "retired": "Retired"
+      },
+      "states": {
+        "works": "Working",
+        "lent": "Lent",
+        "down": "Not working",
+        "missing": "Missing",
+        "retired": "Retired"
+      },
+      "sorts": {
+        "category": "By category",
+        "count": "Most first",
+        "care": "Needing care first",
+        "place": "By place",
+        "kind": "By kind",
+        "tag": "By number",
+        "newest": "Newest first",
+        "warranty": "Warranty ending first",
+        "due": "Due back first",
+        "holder": "By who has it"
+      },
+      "nobody": "With nobody",
+      "facets": {
+        "category": "Category",
+        "owner": "Belongs to",
+        "branch": "Place",
+        "state": "State"
+      },
+      "owner": {
+        "shared": "Every faculty"
+      },
+      "store": {
+        "of": "Store of {name}",
+        "central": "Central store"
+      },
+      "due": {
+        "none": "No return date",
+        "on": "Due back {date}",
+        "late": "{count} days late",
+        "lateOne": "1 day late",
+        "lateTwo": "{count} days late",
+        "lateMany": "{count} days late",
+        "lateHundred": "{count} days late"
+      },
+      "warranty": {
+        "none": "Not given",
+        "expired": "Warranty over",
+        "left": "{count} days left",
+        "leftOne": "1 day left",
+        "leftTwo": "{count} days left",
+        "leftMany": "{count} days left",
+        "leftHundred": "{count} days left",
+        "leftZero": "Ends today"
+      },
+      "currencies": {
+        "USD": "US dollars",
+        "SYP": "Syrian pounds",
+        "EUR": "euros",
+        "TRY": "Turkish liras",
+        "AED": "UAE dirhams",
+        "SAR": "Saudi riyals"
+      },
+      "retired": {
+        "worn_out": "Worn out",
+        "beyond_repair": "Cannot be repaired",
+        "obsolete": "Out of date",
+        "lost": "Lost",
+        "sold": "Sold",
+        "donated": "Given to another body",
+        "other": "Another reason",
+        "unsaid": "No reason given"
+      },
+      "some": {
+        "lent": "{count} lent",
+        "lentOne": "1 lent",
+        "lentTwo": "{count} lent",
+        "lentMany": "{count} lent",
+        "lentHundred": "{count} lent",
+        "down": "{count} not working",
+        "downOne": "1 not working",
+        "downTwo": "{count} not working",
+        "downMany": "{count} not working",
+        "downHundred": "{count} not working",
+        "missing": "{count} missing",
+        "missingOne": "1 missing",
+        "missingTwo": "{count} missing",
+        "missingMany": "{count} missing",
+        "missingHundred": "{count} missing",
+        "retired": "{count} retired",
+        "retiredOne": "1 retired",
+        "retiredTwo": "{count} retired",
+        "retiredMany": "{count} retired",
+        "retiredHundred": "{count} retired"
+      },
+      "allOf": {
+        "count": "Every kind, most first",
+        "care": "Every kind, needing care first",
+        "tag": "Every device in the order of its number",
+        "newest": "Every device, newest first",
+        "warranty": "Every device, warranty ending first",
+        "due": "Every device, due back first"
+      },
+      "head": {
+        "none": "No devices yet",
+        "noneText": "Add the first devices, or import them from a file: each has a number, a place and a state.",
+        "missing": "{count} devices are missing",
+        "missingOne": "1 device is missing",
+        "missingTwo": "{count} devices are missing",
+        "missingMany": "{count} devices are missing",
+        "missingHundred": "{count} devices are missing",
+        "missingText": "Not found in a stock-take, or never came back from a loan. If one turns up, change its state; if it is lost, retire it with that reason.",
+        "overdue": "{count} lent devices are late coming back",
+        "overdueOne": "1 lent device is late coming back",
+        "overdueTwo": "{count} lent devices are late coming back",
+        "overdueMany": "{count} lent devices are late coming back",
+        "overdueHundred": "{count} lent devices are late coming back",
+        "overdueText": "Whoever has a late device is reminded on the first day, then every week. Take the device back when it comes, or extend its loan.",
+        "unreported": "{count} broken devices have no report",
+        "unreportedOne": "1 broken device has no report",
+        "unreportedTwo": "{count} broken devices have no report",
+        "unreportedMany": "{count} broken devices have no report",
+        "unreportedHundred": "{count} broken devices have no report",
+        "unreportedText": "Maintenance does not hear of a device without a report. Report the fault from the device’s details, or change its state if it works.",
+        "counting": "{count} devices left in stock-take {reference}",
+        "countingOne": "1 device left in stock-take {reference}",
+        "countingTwo": "{count} devices left in stock-take {reference}",
+        "countingMany": "{count} devices left in stock-take {reference}",
+        "countingHundred": "{count} devices left in stock-take {reference}",
+        "countingZero": "Everything is counted in stock-take {reference}",
+        "countingText": "The stock-take is open: each place is counted, then closing it corrects the register by what was found and prints its record.",
+        "warranty": "{count} devices’ warranties end soon",
+        "warrantyOne": "1 device’s warranty ends soon",
+        "warrantyTwo": "{count} devices’ warranties end soon",
+        "warrantyMany": "{count} devices’ warranties end soon",
+        "warrantyHundred": "{count} devices’ warranties end soon",
+        "warrantyText": "Within three months. Check them before then: what breaks under warranty is repaired at the supplier’s cost.",
+        "ready": "Every device is in its place",
+        "readyText": "None missing, none late coming back, none broken without a report.",
+        "see": {
+          "missing": "Show the missing",
+          "overdue": "Show the late ones",
+          "unreported": "Show these devices",
+          "counting": "Go on counting",
+          "warranty": "Show these devices"
+        }
+      },
+      "figures": {
+        "label": "Devices by state",
+        "all": "All",
+        "allNote": "Everything in service",
+        "retiredNote": "In service; {count} retired",
+        "worksNote": "Ready to use",
+        "lentNote": "With whoever borrowed them",
+        "downNote": "Broken or in repair",
+        "missingNote": "Not found"
+      },
+      "reasons": {
+        "title": "Worth a look",
+        "overdue": "Late coming back",
+        "unreported": "Broken without a report",
+        "unconfirmed": "Receipt not confirmed",
+        "warranty": "Warranty ending soon",
+        "life": "Past its expected life",
+        "one": {
+          "unreported": "No report",
+          "unconfirmed": "Receipt not confirmed",
+          "warranty": "Warranty ending soon",
+          "life": "Past its expected life"
+        }
+      },
+      "guide": {
+        "title": "How devices and equipment are kept",
+        "intro": "Every device in the university has a number and a history: when it was bought and for how much, where it is, who has it, and what happened to it. The head of the page answers one question: is every device in its place and working?",
+        "steps": {
+          "sides": {
+            "title": "Kinds, devices, plan and stock-take",
+            "text": "“Kinds” is what the university owns and how many of each; “Devices” is every one on its own, by its number; “Plan” draws them in their rooms and stores; “Stock-take” counts them in their places."
+          },
+          "find": {
+            "title": "Finding and narrowing",
+            "text": "Search by number, kind, room or who has the device, and narrow by category, owner, place and state. What you choose stays as you go between kinds, devices and the plan."
+          },
+          "add": {
+            "title": "Adding",
+            "text": "“New devices” adds one device or hundreds of them at once, of a kind that exists or a new one, and gives each its number. “Import devices” reads them from a file."
+          },
+          "many": {
+            "title": "Several devices together",
+            "text": "Tick what you want in the list of devices, and a card below offers all that can be done to them together: move them, change their state, give their purchase details, retire them."
+          },
+          "plan": {
+            "title": "The plan",
+            "text": "A window is as bright as its room has devices. Press a room or a store to see what is in it, and move things from it to another place by dragging, or with one press to lift and one to put down."
+          },
+          "lend": {
+            "title": "Lending",
+            "text": "“Lend” records who takes the device and when it comes back, and they are told, confirm from their account that they received it, and are reminded the day before. The receipt is printed to be signed, and “Take back” returns the device in the state it came back in. Press “Lent” in the head of the page to see what is lent under the name of who has it, each with a “Custody statement” of all they hold. When somebody leaves their post, tick the box beside their name to choose all they hold, then “Transfer custody” to whoever takes over."
+          },
+          "files": {
+            "title": "Documents",
+            "text": "The details of every device have “Its documents”: its invoice, warranty card, manual and photo. When one invoice is for several devices, tick them all, then “Attach a document”: it is uploaded once, and is among the documents of each of them."
+          },
+          "labels": {
+            "title": "Labels",
+            "text": "“Labels” prints one for each device, with its number and a square a phone can read: it opens the device’s record, and counts it in a stock-take."
+          },
+          "count": {
+            "title": "Stock-take",
+            "text": "Begin one for every device, for a faculty or for a building, and count what is in each room by pressing or by reading the labels. Closing it corrects the place of what was found elsewhere, marks what was not found as missing, and prints the record."
+          },
+          "retire": {
+            "title": "Retiring instead of deleting",
+            "text": "What wore out or was sold is retired with its reason, and its whole history stays. Deleting is for what was added by mistake, and takes everything written about it."
+          }
+        },
+        "termsTitle": "The states of a device",
+        "terms": {
+          "available": "Ready to use, in its room or in the store.",
+          "in_use": "With someone who took it, until they bring it back.",
+          "maintenance": "Out of use by a maintenance report, and back when the report is closed.",
+          "out_of_service": "Does not work, and no maintenance report holds it now.",
+          "missing": "Not found in a stock-take, or lost by whoever borrowed it.",
+          "retired": "No longer used by the university; its history and the reason stay."
+        }
+      },
+      "facts": {
+        "kind": "Kind",
+        "owner": "Belongs to",
+        "count": "Count",
+        "where": "Place",
+        "state": "State",
+        "tag": "Number",
+        "unit": "Device",
+        "place": "Place",
+        "warranty": "Warranty"
+      },
+      "empty": {
+        "errorTitle": "The devices could not be loaded",
+        "errorText": "Check the connection, then try again.",
+        "retry": "Try again",
+        "searchTitle": "No device matches",
+        "searchText": "Try other words, or clear what is chosen.",
+        "none": "No devices yet",
+        "noneText": "Add the first devices, or import them from a file."
+      },
+      "picked": {
+        "label": "The devices ticked",
+        "title": "{count} devices ticked",
+        "titleOne": "1 device ticked",
+        "titleTwo": "{count} devices ticked",
+        "titleMany": "{count} devices ticked",
+        "titleHundred": "{count} devices ticked",
+        "none": "Untick them",
+        "all": "Tick them all: {devices}",
+        "otherKinds": "{count} other kinds",
+        "otherKindsOne": "1 other kind",
+        "otherKindsTwo": "{count} other kinds",
+        "otherKindsMany": "{count} other kinds",
+        "otherKindsHundred": "{count} other kinds",
+        "page": "Tick everything on this page",
+        "one": "Tick {tag}",
+        "group": "Tick what is under {name}"
+      },
+      "where": {
+        "stores": "Its stores",
+        "foreign": "This is one of {name}’s rooms, and the devices are not theirs."
+      },
+      "acts": {
+        "names": {
+          "takeBack": "Take back",
+          "extend": "Extend the loan",
+          "transfer": "Transfer custody",
+          "lend": "Lend",
+          "move": "Move",
+          "state": "Change the state",
+          "restore": "Return to service",
+          "purchase": "Purchase details",
+          "attach": "Attach a document",
+          "receipt": "Loan receipt",
+          "labels": "Labels",
+          "retire": "Retire",
+          "delete": "Delete"
+        },
+        "titles": {
+          "takeBack": "Take back {count} devices",
+          "takeBackOne": "Take back {tag}",
+          "takeBackTwo": "Take back {count} devices",
+          "takeBackMany": "Take back {count} devices",
+          "takeBackHundred": "Take back {count} devices",
+          "extend": "Extend the loan of {count} devices",
+          "extendOne": "Extend the loan of {tag}",
+          "extendTwo": "Extend the loan of {count} devices",
+          "extendMany": "Extend the loan of {count} devices",
+          "extendHundred": "Extend the loan of {count} devices",
+          "transfer": "Transfer custody of {count} devices",
+          "transferOne": "Transfer custody of {tag}",
+          "transferTwo": "Transfer custody of {count} devices",
+          "transferMany": "Transfer custody of {count} devices",
+          "transferHundred": "Transfer custody of {count} devices",
+          "lend": "Lend {count} devices",
+          "lendOne": "Lend {tag}",
+          "lendTwo": "Lend {count} devices",
+          "lendMany": "Lend {count} devices",
+          "lendHundred": "Lend {count} devices",
+          "move": "Move {count} devices",
+          "moveOne": "Move {tag}",
+          "moveTwo": "Move {count} devices",
+          "moveMany": "Move {count} devices",
+          "moveHundred": "Move {count} devices",
+          "state": "Change the state of {count} devices",
+          "stateOne": "Change the state of {tag}",
+          "stateTwo": "Change the state of {count} devices",
+          "stateMany": "Change the state of {count} devices",
+          "stateHundred": "Change the state of {count} devices",
+          "restore": "Return {count} devices to service",
+          "restoreOne": "Return {tag} to service",
+          "restoreTwo": "Return {count} devices to service",
+          "restoreMany": "Return {count} devices to service",
+          "restoreHundred": "Return {count} devices to service",
+          "purchase": "Purchase details of {count} devices",
+          "purchaseOne": "Purchase details of {tag}",
+          "purchaseTwo": "Purchase details of {count} devices",
+          "purchaseMany": "Purchase details of {count} devices",
+          "purchaseHundred": "Purchase details of {count} devices",
+          "attach": "Attach a document to {count} devices",
+          "attachOne": "A new document for {tag}",
+          "attachTwo": "Attach a document to {count} devices",
+          "attachMany": "Attach a document to {count} devices",
+          "attachHundred": "Attach a document to {count} devices",
+          "retire": "Retire {count} devices",
+          "retireOne": "Retire {tag}",
+          "retireTwo": "Retire {count} devices",
+          "retireMany": "Retire {count} devices",
+          "retireHundred": "Retire {count} devices"
+        },
+        "left": {
+          "lent": "{count} of them are lent, and stay as they are.",
+          "lentOne": "1 of them is lent, and stays as it is.",
+          "lentTwo": "{count} of them are lent, and stay as they are.",
+          "lentMany": "{count} of them are lent, and stay as they are.",
+          "lentHundred": "{count} of them are lent, and stay as they are.",
+          "retired": "{count} of them are retired, and stay as they are.",
+          "retiredOne": "1 of them is retired, and stays as it is.",
+          "retiredTwo": "{count} of them are retired, and stay as they are.",
+          "retiredMany": "{count} of them are retired, and stay as they are.",
+          "retiredHundred": "{count} of them are retired, and stay as they are.",
+          "here": "{count} of them are not lent, and stay as they are.",
+          "hereOne": "1 of them is not lent, and stays as it is.",
+          "hereTwo": "{count} of them are not lent, and stay as they are.",
+          "hereMany": "{count} of them are not lent, and stay as they are.",
+          "hereHundred": "{count} of them are not lent, and stay as they are.",
+          "unfit": "{count} of them are not working, and stay as they are.",
+          "unfitOne": "1 of them is not working, and stays as it is.",
+          "unfitTwo": "{count} of them are not working, and stay as they are.",
+          "unfitMany": "{count} of them are not working, and stay as they are.",
+          "unfitHundred": "{count} of them are not working, and stay as they are.",
+          "held": "{count} of them are in repair by reports, and stay as they are.",
+          "heldOne": "1 of them is in repair by a report, and stays as it is.",
+          "heldTwo": "{count} of them are in repair by reports, and stay as they are.",
+          "heldMany": "{count} of them are in repair by reports, and stay as they are.",
+          "heldHundred": "{count} of them are in repair by reports, and stay as they are.",
+          "inService": "{count} of them are in service, and stay as they are.",
+          "inServiceOne": "1 of them is in service, and stays as it is.",
+          "inServiceTwo": "{count} of them are in service, and stay as they are.",
+          "inServiceMany": "{count} of them are in service, and stay as they are.",
+          "inServiceHundred": "{count} of them are in service, and stay as they are."
+        },
+        "confirm": {
+          "takeBack": "Take back",
+          "lost": "Record the loss",
+          "extend": "Extend the loan",
+          "transfer": "Transfer custody",
+          "lend": "Record the loan",
+          "move": "Move",
+          "state": "Save the state",
+          "restore": "Return to service",
+          "purchase": "Save the purchase details",
+          "attach": "Attach the document",
+          "retire": "Retire"
+        },
+        "done": {
+          "takeBack": "{count} devices taken back",
+          "takeBackOne": "{tag} taken back",
+          "takeBackTwo": "{count} devices taken back",
+          "takeBackMany": "{count} devices taken back",
+          "takeBackHundred": "{count} devices taken back",
+          "lost": "{count} devices recorded as missing",
+          "lostOne": "{tag} recorded as missing",
+          "lostTwo": "{count} devices recorded as missing",
+          "lostMany": "{count} devices recorded as missing",
+          "lostHundred": "{count} devices recorded as missing",
+          "extend": "The loans of {count} devices extended",
+          "extendOne": "The loan of {tag} extended",
+          "extendTwo": "The loans of {count} devices extended",
+          "extendMany": "The loans of {count} devices extended",
+          "extendHundred": "The loans of {count} devices extended",
+          "transfer": "Custody of {count} devices transferred",
+          "transferOne": "Custody of {tag} transferred",
+          "transferTwo": "Custody of {count} devices transferred",
+          "transferMany": "Custody of {count} devices transferred",
+          "transferHundred": "Custody of {count} devices transferred",
+          "lend": "{count} devices lent",
+          "lendOne": "{tag} lent",
+          "lendTwo": "{count} devices lent",
+          "lendMany": "{count} devices lent",
+          "lendHundred": "{count} devices lent",
+          "move": "{count} devices moved",
+          "moveOne": "{tag} moved",
+          "moveTwo": "{count} devices moved",
+          "moveMany": "{count} devices moved",
+          "moveHundred": "{count} devices moved",
+          "state": "The state of {count} devices changed",
+          "stateOne": "The state of {tag} changed",
+          "stateTwo": "The state of {count} devices changed",
+          "stateMany": "The state of {count} devices changed",
+          "stateHundred": "The state of {count} devices changed",
+          "restore": "{count} devices back in service",
+          "restoreOne": "{tag} back in service",
+          "restoreTwo": "{count} devices back in service",
+          "restoreMany": "{count} devices back in service",
+          "restoreHundred": "{count} devices back in service",
+          "purchase": "The purchase details of {count} devices saved",
+          "purchaseOne": "The purchase details of {tag} saved",
+          "purchaseTwo": "The purchase details of {count} devices saved",
+          "purchaseMany": "The purchase details of {count} devices saved",
+          "purchaseHundred": "The purchase details of {count} devices saved",
+          "attach": "The document was attached to {count} devices",
+          "attachOne": "The document was attached to {tag}",
+          "attachTwo": "The document was attached to {count} devices",
+          "attachMany": "The document was attached to {count} devices",
+          "attachHundred": "The document was attached to {count} devices",
+          "retire": "{count} devices retired",
+          "retireOne": "{tag} retired",
+          "retireTwo": "{count} devices retired",
+          "retireMany": "{count} devices retired",
+          "retireHundred": "{count} devices retired"
+        },
+        "note": "Note",
+        "due": {
+          "week": "1 week",
+          "fortnight": "2 weeks",
+          "month": "1 month",
+          "none": "No date",
+          "date": "Return date",
+          "on": "Back on {date}",
+          "noneHint": "It stays with them until it is asked for.",
+          "needed": "Choose the return date.",
+          "past": "That day has passed. Choose a coming one.",
+          "same": "This is the date now. Choose another."
+        },
+        "lend": {
+          "to": {
+            "label": "To whom",
+            "own": "From the university",
+            "outside": "From outside"
+          },
+          "person": "Who takes it?",
+          "personNeeded": "Choose who takes it.",
+          "theirs": "Already in this person’s hands. Choose someone else.",
+          "name": "Name of who takes it",
+          "nameNeeded": "Write the name of who takes it.",
+          "contact": "Their phone or email",
+          "dueOn": "When it comes back",
+          "purpose": "What for"
+        },
+        "extend": {
+          "dueOn": "The new return date"
+        },
+        "takeBack": {
+          "condition": "How did it come back?",
+          "note": "Note on its condition",
+          "as": {
+            "available": "Sound",
+            "out_of_service": "Broken",
+            "missing": "Never came back"
+          },
+          "hints": {
+            "available": "It goes back to use.",
+            "out_of_service": "Not used until it is repaired.",
+            "missing": "It is lost, and counts as missing."
+          }
+        },
+        "state": {
+          "label": "Its state now",
+          "hints": {
+            "available": "Ready to use.",
+            "out_of_service": "Not used until it is repaired.",
+            "missing": "Not in its place, and nobody knows where it is."
+          },
+          "same": "This is its state now. Choose another."
+        },
+        "retire": {
+          "hint": "It leaves its room and the lists, its history stays, and it can be returned to service.",
+          "reason": "Reason",
+          "choose": "Choose the reason",
+          "needed": "Choose the reason."
+        },
+        "restore": {
+          "hint": "It returns to its owner’s store, ready to use, and is then moved to its room."
+        },
+        "purchase": {
+          "hint": "What you write here is saved for every device ticked; what you leave empty stays as it is in each.",
+          "nothing": "Fill in at least one field."
+        },
+        "attach": {
+          "kind": "What it is",
+          "file": "File",
+          "hint": "A PDF, a picture, or a Word or Excel file.",
+          "needed": "Choose the file.",
+          "once": "The file is uploaded once, and is among the documents of each of them."
+        },
+        "move": {
+          "to": "Where to?",
+          "same": "It is there now. Choose another place."
+        }
+      },
+      "errors": {
+        "network": "The server cannot be reached. Check the network, then try again.",
+        "forbidden": "You are not allowed to do this.",
+        "gone": "Some of them no longer exist. The list was refreshed: try again.",
+        "save": "Could not save. Try again.",
+        "delete": "Could not delete. Try again.",
+        "notLendable": "Some of them cannot be lent now:",
+        "notLent": "Some of them are no longer lent:",
+        "lentStays": "What is lent is not deleted until it comes back:",
+        "countOpen": "Stock-take {reference} is open and covers some of these devices. Close or cancel it first.",
+        "countClosed": "This stock-take is closed, and nothing in it changes.",
+        "lent": "The device is lent: take it back first.",
+        "retiredRoom": "What is retired is in no room. Return it to service first.",
+        "warrantyBeforePurchase": "The warranty ends before the day of purchase.",
+        "singleOnly": "The number and the serial number are for one device, not for several.",
+        "nothing": "Nothing changed.",
+        "tagTaken": "Another device has this number.",
+        "roomGone": "That room no longer exists. Choose another.",
+        "facultyGone": "That faculty no longer exists. Choose another.",
+        "personGone": "That person no longer has an account. Choose someone else.",
+        "personNeeded": "Choose who takes it, or write their name.",
+        "duePast": "The return date has passed. Choose a coming day.",
+        "countEmpty": "There are no devices in service there.",
+        "fileType": "This type is not accepted. Choose a PDF, a picture, or a Word or Excel file.",
+        "fileSize": "The file is larger than {max} MB. Choose a smaller one.",
+        "fileContent": "The file is not what its name says, and may be damaged. Try another.",
+        "fileNotTaken": "The file was not uploaded. It may be larger than what is allowed.",
+        "unit": "{tag} ({why})",
+        "why": {
+          "in_use": "lent",
+          "maintenance": "in repair",
+          "out_of_service": "broken",
+          "missing": "missing",
+          "retired": "retired",
+          "promised": "kept for request {reference}"
+        },
+        "others": "and {count} more",
+        "othersOne": "and 1 more",
+        "othersTwo": "and {count} more",
+        "othersMany": "and {count} more",
+        "othersHundred": "and {count} more"
+      },
+      "story": {
+        "bought": "Bought",
+        "added": "Added to the register",
+        "moved": "Moved from {from} to {to}",
+        "state": "State changed to: {state}",
+        "retired": "Retired",
+        "restored": "Returned to service",
+        "lost": "Went missing",
+        "found": "Found again",
+        "lent": "Lent to {name}",
+        "passed": "Custody passed from {from} to {to}",
+        "returned": {
+          "available": "Taken back from {name}",
+          "out_of_service": "Taken back broken from {name}",
+          "missing": "Lost while with {name}"
+        },
+        "reported": "A fault was reported",
+        "repaired": "Repaired, and the report closed",
+        "report_cancelled": "The report was cancelled",
+        "confirmed": "Confirmed as received",
+        "extended": "Loan extended",
+        "lecture": "Set aside for the lecture {lecture}",
+        "counted": {
+          "found": "Found in its place in a stock-take",
+          "elsewhere": "Found in a stock-take somewhere else: {place}",
+          "missing": "Not found in a stock-take",
+          "away": "Not looked for in a stock-take: it was known to be away"
+        },
+        "from": "From {name}",
+        "invoice": "Invoice {number}",
+        "in": "In {place}",
+        "until": "Until {date}",
+        "late": "Past its date",
+        "between": "From {first} to {last}",
+        "by": "By {name}",
+        "failed": "The history could not be loaded."
+      },
+      "documents": {
+        "kinds": {
+          "invoice": "Purchase invoice",
+          "warranty": "Warranty card",
+          "manual": "User manual",
+          "photo": "Photo",
+          "other": "Other document"
+        },
+        "add": "Add a document",
+        "open": "Open",
+        "remove": "Remove",
+        "shared": "For {count} devices together",
+        "sharedOne": "For this device alone",
+        "sharedTwo": "For {count} devices together",
+        "sharedMany": "For {count} devices together",
+        "sharedHundred": "For {count} devices together",
+        "noneTitle": "No documents for this device",
+        "none": "Its invoice, warranty card, manual and photo are kept here, at hand when they are needed.",
+        "failed": "The documents could not be loaded.",
+        "openFailed": "The document could not be opened. Try again.",
+        "removal": {
+          "title": "Remove this document?",
+          "only": "It is deleted from the device’s record, and this cannot be undone.",
+          "here": "It is removed from this device alone, and stays among the documents of the others.",
+          "all": "It is deleted from the documents of every device, and this cannot be undone.",
+          "everywhere": "From every device",
+          "confirm": "Remove the document",
+          "done": "The document was removed"
+        }
+      },
+      "details": {
+        "tabs": {
+          "label": "Details of the devices",
+          "unit": {
+            "about": "The device",
+            "story": "Its history",
+            "files": "Its documents"
+          },
+          "kind": {
+            "about": "The kind",
+            "places": "Where it is"
+          }
+        },
+        "edit": {
+          "unit": "Edit the device",
+          "kind": "Edit the kind"
+        },
+        "of": {
+          "unit": "Device · {owner}",
+          "kind": "Kind of device · {owner}"
+        },
+        "notSaid": "Not given",
+        "notCounted": "Not counted yet",
+        "notConfirmed": "Not yet",
+        "report": "Report a fault",
+        "loan": {
+          "title": "Who has it"
+        },
+        "facts": {
+          "kind": "Kind",
+          "place": "Place",
+          "owner": "Belongs to",
+          "device": "Maker and model",
+          "serial": "Serial number",
+          "use": "Use",
+          "bought": "Bought",
+          "price": "Price",
+          "warranty": "Warranty until",
+          "life": "Expected life",
+          "counted": "Last counted",
+          "notes": "Notes",
+          "with": "With",
+          "since": "Since",
+          "confirmed": "Receipt confirmed",
+          "due": "Due back",
+          "purpose": "What for"
+        },
+        "use": {
+          "portable": "Carried between rooms",
+          "fixed": "Fixed in its place"
+        },
+        "years": "{count} years",
+        "yearsOne": "1 year",
+        "yearsTwo": "{count} years",
+        "yearsMany": "{count} years",
+        "yearsHundred": "{count} years",
+        "lifeEnds": "Until {date}",
+        "worth": "Worth about {price} now",
+        "notes": {
+          "missing": "Nobody knows where it is. Its place in the register: {place}.",
+          "overdue": "With {name}, {due}.",
+          "held": "Out of use by report {reference}, and back when it is closed.",
+          "seeReport": "Open the report",
+          "unreported": "Broken, and maintenance has no report of it.",
+          "unconfirmed": "With {name} since {date}, and not confirmed as received yet.",
+          "retired": "Retired on {date}. Reason: {why}.",
+          "warranty": "Its warranty ends soon: {left}.",
+          "life": "Its expected life ended on {date}. Consider replacing it."
+        },
+        "ofKind": {
+          "seeUnits": "One by one",
+          "seePlan": "On the plan",
+          "more": "Add more of it",
+          "states": "Its devices by state",
+          "labels": "Its labels",
+          "delete": "Delete the kind",
+          "unpriced": "{count} without a price",
+          "unpricedOne": "1 without a price",
+          "unpricedTwo": "{count} without a price",
+          "unpricedMany": "{count} without a price",
+          "unpricedHundred": "{count} without a price",
+          "facts": {
+            "category": "Category",
+            "owner": "Belongs to",
+            "where": "Place",
+            "devices": "Models",
+            "cost": "Cost",
+            "altName": "In Arabic"
+          }
+        }
+      },
+      "file": {
+        "titles": {
+          "units": "New devices",
+          "kind": "Kind of device",
+          "unit": "Device"
+        },
+        "parts": {
+          "units": {
+            "kind": "Kind",
+            "own": "Devices",
+            "purchase": "Purchase and warranty"
+          },
+          "kind": {
+            "kind": "Kind"
+          },
+          "unit": {
+            "own": "Device",
+            "purchase": "Purchase and warranty"
+          }
+        },
+        "create": "Add {count} devices",
+        "createOne": "Add the device",
+        "createTwo": "Add {count} devices",
+        "createMany": "Add {count} devices",
+        "createHundred": "Add {count} devices",
+        "added": "{count} devices added: {first} to {last}",
+        "addedOne": "{first} added",
+        "addedTwo": "{count} devices added: {first} to {last}",
+        "addedMany": "{count} devices added: {first} to {last}",
+        "addedHundred": "{count} devices added: {first} to {last}",
+        "savedKind": "Changes to “{name}” saved",
+        "savedUnit": "Changes to {tag} saved",
+        "untitled": "No name yet",
+        "kind": {
+          "label": "Which kind",
+          "there": "One that exists",
+          "fresh": "A new kind",
+          "which": "Kind",
+          "choose": "Choose the kind",
+          "names": "Kind",
+          "hint": {
+            "create": "One name for all devices alike: “Desktop computer”, not a device’s number or model.",
+            "edit": "It changes for every device of this kind together."
+          },
+          "category": "Category",
+          "chooseCategory": "Choose the category",
+          "owner": "Belongs to",
+          "ownerHint": "What is in no room is in its store.",
+          "held": "It has {devices} in service now.",
+          "joins": "“{name}” exists, with {devices}: these are added to it.",
+          "near": "There is already “{name}” under {category}, with {devices}. It may be the same one."
+        },
+        "units": {
+          "title": "How many, and where",
+          "hint": "What is not put in a room now stays in the store.",
+          "count": "How many",
+          "where": "Place",
+          "own": "The device itself",
+          "several": "A serial number is written for each device on its own, after it is added.",
+          "tag": "Device number",
+          "tagHint": "Leave it empty to be given the next number.",
+          "serial": "Serial number",
+          "twin": "Device {tag} has this same serial number. It may be the same one.",
+          "portable": "Carried between rooms",
+          "portableHint": "It can be asked for in a lecture in any room, and lent.",
+          "notes": "Notes",
+          "kindHint": "If the device was recorded under the wrong kind, choose the right one.",
+          "nextTag": "Its number: {first}",
+          "nextTags": "Their numbers: {first} to {last}"
+        },
+        "purchase": {
+          "hint": "Anything here can be left, and written later.",
+          "groups": {
+            "device": "Device",
+            "bought": "Purchase",
+            "lasts": "Warranty and life"
+          },
+          "manufacturer": "Maker",
+          "model": "Model",
+          "supplier": "Supplier",
+          "invoice_number": "Invoice number",
+          "price": "Price of one device",
+          "currency": "Currency",
+          "purchased_on": "Day of purchase",
+          "warranty_until": "Warranty until",
+          "life_years": "Expected life in years"
+        },
+        "errors": {
+          "nameRequired": "Write the name.",
+          "categoryRequired": "Choose the category.",
+          "kindRequired": "Choose the kind.",
+          "countRange": "From 1 to {max}.",
+          "tagFormat": "Latin letters, digits and hyphens only, like CMP-0001.",
+          "tagTaken": "Another device has this number.",
+          "tagRequired": "Write the device number.",
+          "warrantyBeforePurchase": "Before the day of purchase.",
+          "lifeRange": "From 1 to {max}."
+        }
+      },
+      "delete": {
+        "title": "Delete {count} devices?",
+        "titleOne": "Delete this device?",
+        "titleTwo": "Delete {count} devices?",
+        "titleMany": "Delete {count} devices?",
+        "titleHundred": "Delete {count} devices?",
+        "text": "The whole record goes: its moves, its loans and all that was written about it. This cannot be undone.",
+        "confirm": "Delete them",
+        "confirmOne": "Delete it",
+        "confirmTwo": "Delete them",
+        "confirmMany": "Delete them",
+        "confirmHundred": "Delete them",
+        "blockedTitle": "Some of them are lent",
+        "blockedText": "What someone has is not deleted until it comes back. Take it back first.",
+        "advice": "If it wore out, was sold or was lost, retire it instead, and its history stays.",
+        "facts": {
+          "count": "How many",
+          "kinds": "Kinds",
+          "where": "Place",
+          "lent": "Lent among them"
+        },
+        "done": "{count} devices deleted",
+        "doneOne": "{tag} deleted",
+        "doneTwo": "{count} devices deleted",
+        "doneMany": "{count} devices deleted",
+        "doneHundred": "{count} devices deleted"
+      },
+      "plan": {
+        "label": "Plan of the devices in their places",
+        "back": "All buildings and stores",
+        "list": "One by one",
+        "count": "Count this building",
+        "unsaid": "Floor not given",
+        "empty": "Nothing",
+        "enter": "Go into {name}",
+        "matches": "{count} match",
+        "matchesOne": "1 matches",
+        "matchesTwo": "{count} match",
+        "matchesMany": "{count} match",
+        "matchesHundred": "{count} match",
+        "matchesZero": "Nothing matches",
+        "stores": "Stores",
+        "storesText": "What is in no room, with whoever owns it",
+        "key": "What the drawing means",
+        "hint": {
+          "site": "Press a building to go into it, or a store to see what is in it.",
+          "house": "Press a room to see what is in it.",
+          "drags": "What is in it can be dragged from its card to another room.",
+          "presses": "What is in it is moved from its card in two presses.",
+          "narrowed": "The light is only for what you asked for; places with none of it are faint.",
+          "nothing": "No device matches: try other words, or clear what is chosen."
+        },
+        "lights": {
+          "most": "Has the most",
+          "few": "Has a few",
+          "lacking": "Has some not working or missing",
+          "none": "Has no devices"
+        },
+        "dock": {
+          "chosen": "The place chosen",
+          "moving": "What you are moving",
+          "asked": "How many to move",
+          "close": "Close the card",
+          "add": "Add here",
+          "moveAll": "Move everything in it",
+          "each": "One by one",
+          "details": "Details",
+          "putBack": "Put them back in {place}",
+          "wentBack": "{count} devices are back in their place",
+          "wentBackOne": "The device is back in its place",
+          "wentBackTwo": "{count} devices are back in their place",
+          "wentBackMany": "{count} devices are back in their place",
+          "wentBackHundred": "{count} devices are back in their place",
+          "take": "Move {name}",
+          "takeDrags": "Drag it to a room or a store, or press it, then press the place",
+          "takeHint": "Press it, then press the place you want",
+          "moves": "Moving: {what}",
+          "movesHint": {
+            "inside": "Press the room you want, or leave the building to choose another.",
+            "outside": "Go into the building you want, then press the room; or press a store."
+          },
+          "movesCancel": "Cancel the move",
+          "toStore": "To {name}",
+          "between": "From {from} to {to}",
+          "count": "How many of them",
+          "countHint": "It has {most}",
+          "countRange": "From 1 to {most}.",
+          "first": {
+            "label": "Which first",
+            "works": "Those working",
+            "down": "Those not working"
+          }
+        }
+      },
+      "counts": {
+        "scopes": {
+          "all": "Every device"
+        },
+        "gone": "A place that no longer exists",
+        "opened": "Opened on {date} by {name}",
+        "openedOn": "Opened on {date}",
+        "closedBy": "Closed on {date} by {name}",
+        "closedOn": "Closed on {date}",
+        "cancelledBy": "Cancelled on {date} by {name}",
+        "cancelledOn": "Cancelled on {date}",
+        "progress": "{seen} of {all} counted",
+        "of": "{seen} of {all}",
+        "some": {
+          "elsewhere": "{count} somewhere else",
+          "elsewhereOne": "1 somewhere else",
+          "elsewhereTwo": "{count} somewhere else",
+          "elsewhereMany": "{count} somewhere else",
+          "elsewhereHundred": "{count} somewhere else",
+          "missing": "{count} not found",
+          "missingOne": "1 not found",
+          "missingTwo": "{count} not found",
+          "missingMany": "{count} not found",
+          "missingHundred": "{count} not found",
+          "away": "{count} known to be away",
+          "awayOne": "1 known to be away",
+          "awayTwo": "{count} known to be away",
+          "awayMany": "{count} known to be away",
+          "awayHundred": "{count} known to be away",
+          "left": "{count} not counted",
+          "leftOne": "1 not counted",
+          "leftTwo": "{count} not counted",
+          "leftMany": "{count} not counted",
+          "leftHundred": "{count} not counted"
+        },
+        "underWay": "Open now",
+        "past": "Earlier stock-takes",
+        "none": "Nothing has been counted yet",
+        "noneText": "A stock-take compares the register with what is really in the rooms and stores, and is done at least once a year.",
+        "goOn": "Go on counting",
+        "see": "Open",
+        "allFound": "All in their places",
+        "back": "All stock-takes",
+        "sum": "How far it is",
+        "saving": "Saving…",
+        "failed": "The stock-take could not be loaded",
+        "statuses": {
+          "open": "Open",
+          "closed": "Closed",
+          "cancelled": "Cancelled"
+        },
+        "views": {
+          "label": "What is shown of the stock-take",
+          "plan": "Plan"
+        },
+        "results": {
+          "found": "In its place",
+          "elsewhere": "Somewhere else",
+          "missing": "Not found",
+          "away": "Known to be away",
+          "left": "Not counted"
+        },
+        "notHere": "Not here",
+        "mark": {
+          "found": "Here",
+          "missing": "Not here"
+        },
+        "acts": {
+          "close": "Close the stock-take",
+          "sheets": "Sheets to count by hand",
+          "record": "Stock-take record",
+          "cancel": "Cancel the stock-take"
+        },
+        "begin": {
+          "press": "Begin a stock-take",
+          "title": "New stock-take",
+          "hint": "It takes the register as it is now, to compare it with what is found in each place.",
+          "scope": "What is counted",
+          "scopes": {
+            "all": "Every device",
+            "faculty": "A faculty’s devices",
+            "building": "What is in a building"
+          },
+          "scopeHints": {
+            "all": "Every room and store",
+            "faculty": "What it owns, wherever it is",
+            "building": "What is in its rooms, whoever owns it"
+          },
+          "which": {
+            "faculty": "Faculty",
+            "building": "Building"
+          },
+          "needed": {
+            "faculty": "Choose the faculty.",
+            "building": "Choose the building."
+          },
+          "choose": "Choose",
+          "note": "Note",
+          "covers": "It covers {count}.",
+          "coversNone": "There are no devices to count here.",
+          "confirm": "Begin the stock-take"
+        },
+        "way": {
+          "label": "The way through the stock-take",
+          "choose": "To a certain place",
+          "any": "Choose the place",
+          "start": "Start with {place}",
+          "goOn": "Next: {place}",
+          "done": "Close the stock-take"
+        },
+        "place": {
+          "eyebrow": "Stock-take {reference}",
+          "nothing": "Nothing is recorded here",
+          "strangers": "Found here, and recorded elsewhere",
+          "away": "Not looked for: known to be away",
+          "empty": "No device is recorded here. If you find one, write its number or read its label.",
+          "was": "Nothing was looked for here in this stock-take.",
+          "allHere": "All are here",
+          "restHere": "The other {count} are here",
+          "restHereOne": "The last one is here",
+          "restHereTwo": "The other {count} are here",
+          "restHereMany": "The other {count} are here",
+          "restHereHundred": "The other {count} are here",
+          "noneHere": "None of them is here",
+          "restMissing": "The rest are not here",
+          "again": "Count this place again",
+          "next": "Next: {place}",
+          "finished": "All counted",
+          "from": "Recorded in {place}",
+          "seenIn": "Found in {place}"
+        },
+        "tag": {
+          "label": "Device number or label",
+          "placeholder": "CMP-0001",
+          "hint": "Write the number and press Enter, or read the label with its reader.",
+          "aim": "Point the camera at the square on the label.",
+          "camera": "Read with the camera",
+          "cameraOff": "Close the camera",
+          "refused": "The camera did not open. Allow the site to use it, or write the number.",
+          "unknown": "No device is numbered {tag}.",
+          "retired": "{tag} is retired. Return it to service first if it is used.",
+          "taken": "Here: {tag} · {name}",
+          "moved": "Recorded as here: {tag} · {name}. Its place in the register is {place}."
+        },
+        "ending": {
+          "close": {
+            "title": "Close the stock-take?",
+            "text": "The register is corrected by what was found: what was somewhere else is recorded where it was found, and what was not found counts as missing.",
+            "confirm": "Close the stock-take",
+            "left": "{count} devices are not counted yet, and stay as they are in the register.",
+            "leftOne": "1 device is not counted yet, and stays as it is in the register.",
+            "leftTwo": "{count} devices are not counted yet, and stay as they are in the register.",
+            "leftMany": "{count} devices are not counted yet, and stay as they are in the register.",
+            "leftHundred": "{count} devices are not counted yet, and stay as they are in the register.",
+            "done": "Stock-take {reference} closed, and the register corrected",
+            "facts": {
+              "found": "In their places",
+              "elsewhere": "Recorded where they were found",
+              "missing": "Counted as missing"
+            }
+          },
+          "cancel": {
+            "title": "Cancel the stock-take?",
+            "text": "The register stays as it was, and nothing counted is used. The stock-take stays in the list as cancelled.",
+            "confirm": "Cancel the stock-take",
+            "done": "Stock-take {reference} cancelled"
+          }
+        },
+        "plan": {
+          "label": "The stock-take on the plan",
+          "hint": {
+            "site": "Press a building to go into it, or a store to count what is in it.",
+            "house": "Press a room to count what is in it."
+          },
+          "was": {
+            "site": "Press a building to go into it, or a store to see what was counted in it.",
+            "house": "Press a room to see what was counted in it."
+          },
+          "nothing": "Nothing to count here",
+          "lights": {
+            "some": "Fills as it is counted",
+            "done": "All counted",
+            "missing": "Something in it was not found",
+            "none": "Nothing to count in it"
+          }
+        },
+        "lines": {
+          "said": {
+            "missing": "Not found where they are recorded, nor anywhere else.",
+            "elsewhere": "Found somewhere other than their recorded place.",
+            "left": "Not looked for.",
+            "away": "Lent or in repair on the day, so they were not looked for.",
+            "found": "Found where they are recorded."
+          },
+          "then": {
+            "open": {
+              "missing": "They count as missing once the stock-take is closed.",
+              "elsewhere": "They are recorded where they were found once the stock-take is closed.",
+              "left": "They stay as they are in the register if the stock-take is closed before they are counted."
+            },
+            "closed": {
+              "missing": "They counted as missing from the day the stock-take was closed.",
+              "elsewhere": "Their place in the register was corrected the day the stock-take was closed.",
+              "left": "They stayed as they were in the register."
+            },
+            "cancelled": "The stock-take was cancelled, so they stayed as they were in the register."
+          },
+          "deleted": "A device whose record was deleted",
+          "elsewhere": "From {from} to {to}"
+        }
+      },
+      "papers": {
+        "headings": {
+          "sheets": "Stock-take sheets",
+          "record": "Stock-take record",
+          "receipt": "Loan receipt",
+          "statement": "Custody statement"
+        },
+        "columns": {
+          "index": "No.",
+          "tag": "Number",
+          "kind": "Kind",
+          "device": "Model and serial number",
+          "place": "Recorded place",
+          "foundIn": "Found in",
+          "there": "Here",
+          "notThere": "Not here",
+          "note": "Note",
+          "takenOn": "Taken on",
+          "dueOn": "Due back"
+        },
+        "facts": {
+          "opened": "Opened",
+          "closed": "Closed",
+          "note": "Note",
+          "contact": "Contact",
+          "devices": "How many",
+          "purpose": "What for",
+          "number": "Number"
+        },
+        "how": "Tick “Here” or “Not here” beside each device. If you find one that is not written here, write its number and place under the room’s list. Then enter all of it in the stock-take on the page.",
+        "sums": {
+          "expected": "Recorded",
+          "found": "In its place",
+          "elsewhere": "Somewhere else",
+          "missing": "Not found",
+          "away": "Known to be away",
+          "left": "Not counted"
+        },
+        "byKind": "Result of each kind",
+        "lent": "The devices handed over",
+        "held": "The devices held",
+        "holds": "This is all of the institution’s equipment recorded under this name as of {date}.",
+        "clear": "None of the institution’s equipment is recorded under this name as of {date}; nothing is owed.",
+        "onAsking": "When asked for",
+        "undertaking": "I received the devices listed above in sound condition, and undertake to look after them, to bring them back on time, and to tell their owner of any fault or loss as soon as it happens.",
+        "signatures": {
+          "countedBy": "Signature of who counted",
+          "countedOn": "Date",
+          "head": "Chair of the committee",
+          "member": "Committee member",
+          "storekeeper": "Storekeeper",
+          "holder": "Signature of the holder",
+          "handedOver": "Handed over by",
+          "received": "Received by",
+          "signedOn": "Date"
+        }
+      },
+      "labels": {
+        "title": "Device labels",
+        "size": "Label size",
+        "sizeHint": "As written on the box of labels you have.",
+        "sizes": {
+          "large": "Large",
+          "medium": "Medium",
+          "small": "Small",
+          "roll": "Label printer"
+        },
+        "onSheet": "{width} × {height} mm, {count} to a sheet",
+        "onRoll": "{width} × {height} mm, one after another",
+        "proof": "This is how it prints. A phone reads the square and opens the device’s record.",
+        "first": "Where does the sheet start?",
+        "firstHint": "If some labels of the first sheet are used, press the first one still on it.",
+        "number": "Number of the first label",
+        "actualSize": "When printing choose “Actual size” or 100%, so that each label falls in its place.",
+        "sheets": "{count} pages",
+        "sheetsOne": "1 page",
+        "sheetsTwo": "{count} pages",
+        "sheetsMany": "{count} pages",
+        "sheetsHundred": "{count} pages",
+        "save": "Save the PDF"
+      },
+      "statement": "Custody statement",
+      "statementOf": "Statement of everything with {name}",
+      "mine": {
+        "title": "In my hands",
+        "line": "The institution’s equipment handed to you: what it is, when it is due back, and what you brought back",
+        "head": {
+          "none": "Nothing is in your hands",
+          "noneText": "Equipment handed to you shows here, with the date it is due back.",
+          "held": "{count} devices are in your hands",
+          "heldOne": "1 device is in your hands",
+          "heldTwo": "{count} devices are in your hands",
+          "heldMany": "{count} devices are in your hands",
+          "heldHundred": "{count} devices are in your hands",
+          "heldText": "Next return date: {date}.",
+          "heldOpen": "There is no return date: it stays with you until it is asked for.",
+          "late": "{count} devices are late coming back",
+          "lateOne": "1 device is late coming back",
+          "lateTwo": "{count} devices are late coming back",
+          "lateMany": "{count} devices are late coming back",
+          "lateHundred": "{count} devices are late coming back",
+          "lateText": "Bring it back to whoever handed it over, or agree on a new date with them.",
+          "waiting": "{count} devices are waiting for you to confirm them",
+          "waitingOne": "1 device is waiting for you to confirm it",
+          "waitingTwo": "{count} devices are waiting for you to confirm them",
+          "waitingMany": "{count} devices are waiting for you to confirm them",
+          "waitingHundred": "{count} devices are waiting for you to confirm them",
+          "waitingText": "Confirm that what is recorded in your hands reached you. If something never did, tell whoever recorded it."
+        },
+        "now": "In your hands now",
+        "before": "Brought back before",
+        "taken": "Handed over {date}",
+        "wasDue": "Was due {date}",
+        "from": "Handed over by {name}",
+        "confirm": {
+          "press": "I received it",
+          "all": "I received them all",
+          "allOne": "I received it",
+          "allTwo": "I received them all",
+          "allMany": "I received them all",
+          "allHundred": "I received them all",
+          "done": "Confirmed as received {date}"
+        },
+        "left": "{count} days left",
+        "leftOne": "Due back tomorrow",
+        "leftTwo": "{count} days left",
+        "leftMany": "{count} days left",
+        "leftHundred": "{count} days left",
+        "leftZero": "Due back today",
+        "back": {
+          "available": "Came back in good order",
+          "out_of_service": "Came back broken",
+          "missing": "Recorded as lost",
+          "passed_on": "Passed on to somebody else"
+        },
+        "guide": {
+          "title": "How your devices are kept track of",
+          "intro": "Every device the institution hands you is recorded under your name until you bring it back. Here is what you have now, and what you brought back.",
+          "steps": {
+            "take": {
+              "title": "Taking it",
+              "text": "Whoever hands you a device records it under your name. You are notified, and it shows here with its return date and what it is for. Confirm here that you received it once it reaches you."
+            },
+            "due": {
+              "title": "The return date",
+              "text": "The line under each device runs from the day you took it to the day it is due back; the filled part is the time gone by. You are reminded the day before, and again if it is late. If you need longer, ask for another date before that day."
+            },
+            "back": {
+              "title": "Bringing it back",
+              "text": "Take it to whoever handed it over. They record that it came back and in what state, and it moves here to what you brought back."
+            },
+            "paper": {
+              "title": "Custody statement",
+              "text": "A sheet of everything in your hands today, or saying there is nothing. It is signed when somebody asks you for it, such as when you move or graduate."
+            }
+          }
+        }
+      }
+    }
+  }
+}

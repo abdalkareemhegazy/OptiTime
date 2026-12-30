@@ -54,6 +54,12 @@
         <i class="bi bi-reply" aria-hidden="true"></i>
         {{ row.reviewNote }}
       </p>
+
+      <!-- Covered: a substitute teaches the lecture that day (Phase 6, step 9). -->
+      <p v-if="row.status === 'covered' && row.cover?.substitute" class="mr__cover">
+        <i class="bi bi-person-check" aria-hidden="true"></i>
+        {{ t(`${KEY}.row.coveredBy`, { name: localName(row.cover.substitute) }) }}
+      </p>
     </div>
 
     <div class="mr__side">
@@ -88,6 +94,7 @@
 <script setup>
 import { useI18n } from 'vue-i18n'
 import { STATUS_ICONS, TYPE_ICONS } from '@/features/lecture-requests/lib/lectureRequests'
+import { localName } from '@/lib/names'
 
 const KEY = 'pages.instructorLectureRequests'
 
@@ -107,7 +114,7 @@ defineProps({
   /** The date being asked for. */
   date: { type: String, default: '' },
   /** The lecture itself: day, hours and room. */
-  lecture: { type: String, default: '' },
+  lecture: { type: Object, default: () => ({}) },
   reviewed: { type: String, default: '' },
   canEdit: { type: Boolean, default: false },
   canDelete: { type: Boolean, default: false },
@@ -129,8 +136,8 @@ const { t } = useI18n()
   padding: 6px 10px;
   border-radius: var(--ot-r-md);
   background: color-mix(in srgb, var(--ot-brand-500) 7%, transparent);
-  font-size: 0.78rem;
-  font-weight: 700;
+  font-size: var(--ot-t-sm);
+  font-weight: 600;
   color: var(--ot-brand-700, #4a32cf);
 }
 
@@ -152,8 +159,8 @@ const { t } = useI18n()
   border-radius: var(--ot-r-pill);
   background: var(--ot-surface-2);
   border: 1px solid var(--ot-border);
-  font-size: 0.68rem;
-  font-weight: 800;
+  font-size: var(--ot-t-xs);
+  font-weight: 600;
   color: var(--ot-text-soft);
 }
 
@@ -187,8 +194,8 @@ const { t } = useI18n()
   margin-top: 2px;
   padding: 3px 10px;
   border-radius: var(--ot-r-pill);
-  font-size: 0.62rem;
-  font-weight: 800;
+  font-size: var(--ot-t-2xs);
+  font-weight: 600;
   white-space: nowrap;
 }
 
@@ -224,7 +231,7 @@ const { t } = useI18n()
 
 .mr__course {
   font-size: var(--ot-t-sm);
-  font-weight: 800;
+  font-weight: 600;
   color: var(--ot-text);
 }
 
@@ -233,8 +240,8 @@ const { t } = useI18n()
   border-radius: var(--ot-r-pill);
   background: var(--ot-surface-3);
   color: var(--ot-text-muted);
-  font-size: 0.62rem;
-  font-weight: 800;
+  font-size: var(--ot-t-2xs);
+  font-weight: 600;
 }
 
 .mr__lecture,
@@ -261,7 +268,7 @@ const { t } = useI18n()
   gap: 7px;
   margin: 2px 0 0;
   font-size: var(--ot-t-xs);
-  line-height: 1.55;
+  line-height: var(--ot-lh-snug);
   color: var(--ot-text-muted);
 }
 
@@ -293,8 +300,8 @@ const { t } = useI18n()
   gap: 6px;
   padding: 3px 11px;
   border-radius: var(--ot-r-pill);
-  font-size: 0.64rem;
-  font-weight: 800;
+  font-size: var(--ot-t-2xs);
+  font-weight: 600;
   white-space: nowrap;
 }
 
@@ -312,6 +319,25 @@ const { t } = useI18n()
   color: #047857;
 }
 
+.mr__status--covered {
+  background: color-mix(in srgb, var(--ot-emerald) 16%, transparent);
+  color: #047857;
+}
+
+.mr__cover {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  justify-self: start;
+  margin: 0;
+  padding: 3px 10px;
+  border-radius: var(--ot-r-pill);
+  background: color-mix(in srgb, #059669 10%, transparent);
+  font-size: var(--ot-t-xs);
+  font-weight: 600;
+  color: #047857;
+}
+
 .mr__status--rejected {
   background: color-mix(in srgb, var(--ot-danger) 14%, transparent);
   color: #be123c;
@@ -320,7 +346,7 @@ const { t } = useI18n()
 .mr__when,
 .mr__waiting,
 .mr__locked {
-  font-size: 0.62rem;
+  font-size: var(--ot-t-2xs);
   color: var(--ot-text-faint);
   white-space: nowrap;
 }
@@ -342,7 +368,7 @@ const { t } = useI18n()
   background: var(--ot-surface);
   font: inherit;
   font-size: var(--ot-t-xs);
-  font-weight: 800;
+  font-weight: 600;
   color: var(--ot-text-muted);
   cursor: pointer;
   transition:
