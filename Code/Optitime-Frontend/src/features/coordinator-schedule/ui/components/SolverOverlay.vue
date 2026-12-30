@@ -2,7 +2,7 @@
   <div class="so" role="status" aria-live="polite">
     <span class="so__beam" aria-hidden="true"></span>
 
-    <div class="so__panel">
+    <div ref="panelEl" class="so__panel">
       <div class="so__grid" :style="{ '--cols': columns }" aria-hidden="true">
         <span
           v-for="(tile, index) in tiles"
@@ -15,10 +15,7 @@
 
       <div class="so__head">
         <span class="so__algo">
-          <i
-            :class="algorithm === 'backtracking' ? 'bi bi-signpost-split' : 'bi bi-diagram-3'"
-            aria-hidden="true"
-          ></i>
+          <i :class="ICONS[algorithm] || ICONS.genetic" aria-hidden="true"></i>
           {{ algorithmLabel }}
         </span>
         <span class="so__status">
@@ -52,7 +49,35 @@
         <span class="so__fill" :style="{ width: `${Math.max(3, shown)}%` }"></span>
       </div>
 
+      <!-- What the engine is doing, as the run says it (Phase 6, step 7). -->
+      <LabLive
+        v-if="status === 'running' && phase"
+        class="so__live"
+        compact
+        :best="best"
+        :engine="engine"
+        :phase="phase"
+      />
+
       <p class="so__hint">{{ t('pages.coordinatorWeeklySchedule.generation.hint') }}</p>
+
+      <button
+        v-if="canStop"
+        type="button"
+        class="so__stop"
+        :disabled="stopping"
+        @click="$emit('stop')"
+      >
+        <i
+          :class="stopping ? 'bi bi-arrow-repeat so__spin' : 'bi bi-stop-circle-fill'"
+          aria-hidden="true"
+        ></i>
+        {{
+          stopping
+            ? t('pages.coordinatorWeeklySchedule.generation.stopping')
+            : t('pages.coordinatorWeeklySchedule.generation.stop')
+        }}
+      </button>
     </div>
   </div>
 </template>
@@ -60,6 +85,7 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import LabLive from '@/features/coordinator-schedule/ui/studio/LabLive.vue'
 
 const props = defineProps({
   algorithm: { type: String, default: 'genetic' },
@@ -70,16 +96,28 @@ const props = defineProps({
   queuePosition: { type: Number, default: 0 },
   cols: { type: Number, default: 5 },
   rows: { type: Number, default: 8 },
+  /** Whether the run can be stopped from here (it is the reader's own). */
+  canStop: { type: Boolean, default: false },
+  /** A stop was asked for and the server has not answered yet. */
+  stopping: { type: Boolean, default: false },
+  /** What the engine is doing (Phase 6, step 7): its movement and the best penalty yet. */
+  phase: { type: String, default: '' },
+  best: { type: Number, default: null },
+  engine: { type: Object, default: null },
 })
+
+defineEmits(['stop'])
 
 const { t } = useI18n()
 
+const ICONS = {
+  hybrid: 'bi bi-stars',
+  genetic: 'bi bi-diagram-3',
+  backtracking: 'bi bi-signpost-split',
+}
+
 const algorithmLabel = computed(() =>
-  t(
-    props.algorithm === 'backtracking'
-      ? 'pages.coordinatorWeeklySchedule.algorithms.backtracking'
-      : 'pages.coordinatorWeeklySchedule.algorithms.genetic',
-  ),
+  t(`pages.timetableStudio.lab.algorithms.${ICONS[props.algorithm] ? props.algorithm : 'genetic'}`),
 )
 
 const statusLabel = computed(() => {
@@ -107,7 +145,9 @@ const elapsedLabel = computed(() => {
 const HUES = [248, 272, 296, 326, 16, 34, 160, 192, 210]
 // Mirrors the real board's shape (days × slots), capped so the panel stays compact.
 const columns = Math.max(1, props.cols)
-const rowsShown = Math.max(3, Math.min(props.rows, Math.floor(96 / columns)))
+// A few rows of the week, not all of it: the panel has to fit an empty board
+// with its percentage, its bar and its stop button in sight.
+const rowsShown = Math.max(3, Math.min(props.rows, 6, Math.floor(96 / columns)))
 const total = columns * rowsShown
 const tiles = ref(Array.from({ length: total }, () => ({ state: 'empty', hue: 248 })))
 let cursor = 0
@@ -179,12 +219,36 @@ function stepBacktracking() {
   tiles.value = next
 }
 
+// The hybrid: the week filled block by block, the hardest first, and now and
+// then a clash found and mended in place.
+function stepHybrid() {
+  const next = tiles.value.map((tile) => ({
+    ...tile,
+    state: tile.state === 'probe' || tile.state === 'reject' ? 'placed' : tile.state,
+  }))
+  const goal = target()
+  let placed = next.filter((tile) => tile.state === 'placed').length
+  let added = 0
+  for (let index = 0; index < total && placed < goal && added < 3; index += 1) {
+    if (next[index].state !== 'empty') continue
+    next[index] = { state: 'probe', hue: randomHue() }
+    placed += 1
+    added += 1
+  }
+  if (Math.random() < 0.35) {
+    const pick = Math.floor(Math.random() * total)
+    if (next[pick].state === 'placed') next[pick] = { ...next[pick], state: 'reject' }
+  }
+  tiles.value = next
+}
+
 let timer = 0
 let frame = 0
 
 function tick() {
   now.value = Date.now()
   if (props.algorithm === 'backtracking') stepBacktracking()
+  else if (props.algorithm === 'hybrid') stepHybrid()
   else stepGenetic()
 }
 
@@ -203,9 +267,15 @@ watch(
   },
 )
 
+/** The panel, brought on screen when the run starts: on a short screen the board starts low. */
+const panelEl = ref(null)
+
 onMounted(() => {
   timer = window.setInterval(tick, 160)
   frame = requestAnimationFrame(ease)
+  requestAnimationFrame(() =>
+    panelEl.value?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' }),
+  )
 })
 
 onBeforeUnmount(() => {
@@ -225,17 +295,10 @@ onBeforeUnmount(() => {
   background: color-mix(in srgb, var(--ot-surface) 62%, transparent);
   backdrop-filter: blur(7px) saturate(140%);
   -webkit-backdrop-filter: blur(7px) saturate(140%);
-  overflow: hidden;
-  animation: so-in 420ms var(--ot-ease-out) both;
-}
-
-@keyframes so-in {
-  0% {
-    opacity: 0;
-  }
-  100% {
-    opacity: 1;
-  }
+  /* Clipped rather than hidden: a box that hides its overflow would hold the
+     panel's stickiness to itself instead of to the page. */
+  overflow: clip;
+  animation: ot-fade 420ms var(--ot-ease-out) both;
 }
 
 /* A scanning beam sweeps the board behind the panel. */
@@ -264,8 +327,12 @@ onBeforeUnmount(() => {
   }
 }
 
+/* The panel stays on screen while the page scrolls past a tall board. */
 .so__panel {
-  position: relative;
+  position: sticky;
+  top: 16px;
+  bottom: 16px;
+  scroll-margin: 24px;
   display: grid;
   gap: 12px;
   width: min(440px, 100%);
@@ -339,7 +406,7 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 7px;
   font-size: var(--ot-t-xs);
-  font-weight: 800;
+  font-weight: 600;
   color: var(--ot-brand-700);
 }
 
@@ -351,9 +418,9 @@ onBeforeUnmount(() => {
   border-radius: var(--ot-r-pill);
   background: color-mix(in srgb, var(--ot-brand-500) 10%, transparent);
   color: var(--ot-brand-700);
-  font-size: 0.68rem;
-  font-weight: 800;
-  letter-spacing: 0.06em;
+  font-size: var(--ot-t-xs);
+  font-weight: 600;
+  letter-spacing: var(--ot-track-wide);
   text-transform: uppercase;
 }
 
@@ -374,8 +441,8 @@ onBeforeUnmount(() => {
 .so__title {
   margin: 0;
   font-size: var(--ot-t-md);
-  font-weight: 800;
-  letter-spacing: -0.02em;
+  font-weight: 600;
+  letter-spacing: var(--ot-track-tight);
   color: var(--ot-text);
 }
 
@@ -388,9 +455,9 @@ onBeforeUnmount(() => {
 
 .so__pct {
   font-size: 2.6rem;
-  font-weight: 800;
+  font-weight: 700;
   line-height: 1;
-  letter-spacing: -0.04em;
+  letter-spacing: var(--ot-track-tight);
   font-variant-numeric: tabular-nums;
   background: linear-gradient(120deg, var(--ot-brand-500), var(--ot-violet), var(--ot-cyan));
   -webkit-background-clip: text;
@@ -399,7 +466,7 @@ onBeforeUnmount(() => {
 }
 
 .so__pct small {
-  font-size: 1.1rem;
+  font-size: var(--ot-t-md);
 }
 
 .so__elapsed {
@@ -409,16 +476,16 @@ onBeforeUnmount(() => {
 }
 
 .so__elapsed small {
-  font-size: 0.64rem;
-  font-weight: 800;
-  letter-spacing: 0.1em;
+  font-size: var(--ot-t-2xs);
+  font-weight: 600;
+  letter-spacing: var(--ot-track-wide);
   text-transform: uppercase;
   color: var(--ot-text-faint);
 }
 
 .so__elapsed b {
   font-size: var(--ot-t-md);
-  font-weight: 800;
+  font-weight: 600;
   color: var(--ot-text);
   font-variant-numeric: tabular-nums;
 }
@@ -466,7 +533,7 @@ onBeforeUnmount(() => {
   background: color-mix(in srgb, var(--ot-amber) 12%, var(--ot-surface));
   color: #92400e;
   font-size: var(--ot-t-xs);
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .so__queue i {
@@ -502,5 +569,56 @@ onBeforeUnmount(() => {
   font-size: var(--ot-t-xs);
   line-height: var(--ot-lh-base);
   color: var(--ot-text-muted);
+}
+
+/* Stopping is a quiet action, not the panel's purpose: plain text, a red mark. */
+.so__stop {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  justify-self: center;
+  min-height: 40px;
+  padding: 0 18px;
+  border: 1px solid var(--ot-border);
+  border-radius: var(--ot-r-pill);
+  background: var(--ot-surface);
+  font: inherit;
+  font-size: var(--ot-t-sm);
+  font-weight: 600;
+  color: var(--ot-text);
+  cursor: pointer;
+  transition:
+    background var(--ot-d-fast) var(--ot-ease),
+    border-color var(--ot-d-fast) var(--ot-ease);
+}
+
+.so__stop i {
+  color: var(--ot-danger);
+}
+
+.so__stop:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--ot-danger) 55%, var(--ot-border));
+  background: color-mix(in srgb, var(--ot-danger) 9%, var(--ot-surface));
+}
+
+.so__stop:focus-visible {
+  outline: none;
+  box-shadow: var(--ot-ring);
+}
+
+.so__stop:disabled {
+  cursor: progress;
+  opacity: 0.75;
+}
+
+.so__spin {
+  animation: ot-spin 0.9s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .so__spin {
+    animation: none;
+  }
 }
 </style>

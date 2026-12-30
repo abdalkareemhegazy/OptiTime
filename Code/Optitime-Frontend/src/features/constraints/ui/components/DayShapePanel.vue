@@ -130,6 +130,7 @@
  */
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { toMinutes } from '@/lib/clock'
 
 const KEY = 'pages.constraintsManagement.shape'
 
@@ -150,26 +151,21 @@ defineEmits(['add', 'update', 'remove'])
 
 const { t } = useI18n()
 
-function minutes(time) {
-  const match = /^(\d{1,2}):(\d{2})$/.exec(`${time ?? ''}`.trim())
-  return match ? Number(match[1]) * 60 + Number(match[2]) : NaN
-}
-
 function forDay(day) {
   return props.slots
     .filter((slot) => slot.day_value === day)
-    .sort((a, b) => minutes(a.starts_at) - minutes(b.starts_at))
+    .sort((a, b) => toMinutes(a.starts_at) - toMinutes(b.starts_at))
 }
 
 const shapedDays = computed(() => props.studyDays.filter((day) => forDay(day).length > 0))
 
 /** Where a stretch sits along the day, as a share of it. */
 function spanOf(slot) {
-  const from = minutes(props.bounds.start)
-  const to = minutes(props.bounds.end)
+  const from = toMinutes(props.bounds.start)
+  const to = toMinutes(props.bounds.end)
   const span = Math.max(1, to - from)
-  const start = Math.max(0, ((minutes(slot.starts_at) - from) / span) * 100)
-  const width = Math.max(0.5, ((minutes(slot.ends_at) - minutes(slot.starts_at)) / span) * 100)
+  const start = Math.max(0, ((toMinutes(slot.starts_at) - from) / span) * 100)
+  const width = Math.max(0.5, ((toMinutes(slot.ends_at) - toMinutes(slot.starts_at)) / span) * 100)
 
   return { insetInlineStart: `${start}%`, inlineSize: `${Math.min(width, 100 - start)}%` }
 }
@@ -219,7 +215,7 @@ function reads(day) {
 .ds__reads {
   flex: 1;
   min-inline-size: 0;
-  font-size: 0.72rem;
+  font-size: var(--ot-t-xs);
   color: var(--ot-text-muted);
   font-variant-numeric: tabular-nums;
   overflow: hidden;
@@ -238,7 +234,7 @@ function reads(day) {
   background: transparent;
   color: var(--ot-brand-600);
   font: inherit;
-  font-size: 0.7rem;
+  font-size: var(--ot-t-xs);
   font-weight: 700;
   cursor: pointer;
   transition: background var(--ot-d-fast) var(--ot-ease);
@@ -312,7 +308,7 @@ function reads(day) {
 }
 
 .ds__label {
-  font-size: 0.64rem;
+  font-size: var(--ot-t-2xs);
   font-weight: 700;
   color: var(--ot-text-faint);
 }
@@ -324,7 +320,7 @@ function reads(day) {
   background: var(--ot-surface-2);
   color: var(--ot-text);
   font: inherit;
-  font-size: 0.78rem;
+  font-size: var(--ot-t-sm);
 }
 
 .ds__switch {
@@ -332,7 +328,7 @@ function reads(day) {
   align-items: center;
   gap: 6px;
   padding-block-end: 6px;
-  font-size: 0.72rem;
+  font-size: var(--ot-t-xs);
   color: var(--ot-text-muted);
   cursor: pointer;
 }
@@ -364,7 +360,7 @@ function reads(day) {
   gap: 6px;
   margin: 0;
   color: var(--ot-danger, #b91c1c);
-  font-size: 0.7rem;
+  font-size: var(--ot-t-xs);
   font-weight: 700;
 }
 

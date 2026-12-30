@@ -1,17 +1,18 @@
 <template>
   <Teleport to="body">
-    <transition name="modal">
+    <transition name="modal" @after-enter="focusFirst" @after-leave="restoreFocus">
       <div
         v-if="open"
         class="al"
         role="dialog"
         aria-modal="true"
         :aria-labelledby="titleId"
-        @keydown.esc="$emit('cancel')"
+        @keydown.esc.stop="$emit('cancel')"
+        @keydown.tab="trapTab"
       >
         <div class="al__scrim" aria-hidden="true" @click="$emit('cancel')"></div>
 
-        <div class="al__card">
+        <div ref="cardEl" class="al__card" tabindex="-1">
           <header class="al__head">
             <span class="al__art" aria-hidden="true"><i class="bi bi-plus-lg"></i></span>
             <div class="al__lead">
@@ -52,9 +53,7 @@
               <span class="al__label">{{ t(`${KEY}.course`) }}</span>
               <select v-model="courseId" class="al__select">
                 <option value="">{{ t(`${KEY}.choose`) }}</option>
-                <option v-for="course in courseOptions" :key="course.id" :value="course.id">
-                  {{ course.label }}
-                </option>
+                <GroupedOptions :groups="courseGroups" />
               </select>
             </label>
 
@@ -91,13 +90,21 @@
               <small class="al__hint">{{ t(`${KEY}.lengthHint`) }}</small>
             </label>
 
+            <!-- Every week, or every other week (Phase 6, step 6). -->
+            <label class="al__field">
+              <span class="al__label">{{ t(`${KEY}.weeks`) }}</span>
+              <select v-model="weeks" class="al__select">
+                <option v-for="pattern in WEEK_PATTERNS" :key="pattern" :value="pattern">
+                  {{ t(`pages.coordinatorWeeklySchedule.inspector.weeks.${pattern}`) }}
+                </option>
+              </select>
+            </label>
+
             <label class="al__field">
               <span class="al__label">{{ t(`${KEY}.room`) }}</span>
               <select v-model="roomId" class="al__select" :disabled="!roomOptions.length">
                 <option value="">{{ t(`${KEY}.choose`) }}</option>
-                <option v-for="room in roomOptions" :key="room.id" :value="room.id">
-                  {{ room.label }}
-                </option>
+                <GroupedOptions :groups="roomGroups" />
               </select>
               <small v-if="sectionId && !roomOptions.length" class="al__warn">
                 {{ t(`${KEY}.noRoom`) }}
@@ -130,6 +137,7 @@
 </template>
 
 <script setup>
+import { isLabRoom, isUsableRoom } from '@/features/rooms/lib/roomDirectory'
 /**
  * Placing one lecture by hand.
  *
@@ -139,15 +147,20 @@
  * assignments rather than the whole staff, because a lecture can only be given
  * by somebody already assigned to that group.
  */
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import GroupedOptions from '@/components/common/GroupedOptions.vue'
+import { collatorFor } from '@/lib/formats'
+import { useOptionGroups } from '@/lib/useOptionGroups'
 import {
   dayIsOpen,
   durationLabel,
-  sessionsOverlap,
-  toMinutes,
-  toTime,
+  sessionsMeet,
 } from '@/features/coordinator-schedule/lib/scheduleBoard'
+import { normalizeWeeks, WEEK_PATTERNS } from '@/features/coordinator-schedule/lib/weekPattern'
+import { localName } from '@/lib/names'
+import { toMinutes, toTime } from '@/lib/clock'
+import { usePanelFocus } from '@/lib/usePanelFocus'
 
 const KEY = 'pages.coordinatorWeeklySchedule.addLecture'
 
@@ -156,7 +169,8 @@ const props = defineProps({
   /**
    * { day, start, end, minutes, maxMinutes } of the step that was clicked:
    * where the lecture begins, and how much room there is before the next
-   * break or the end of the day.
+   * break or the end of the day. A meeting still to be placed (Phase 6,
+   * step 6) also brings its { courseId, sectionId, assignmentId, minutes }.
    */
   target: { type: Object, default: () => ({ day: '', start: '', end: '' }) },
   /** How far apart the grid's start times are. */
@@ -180,15 +194,22 @@ const props = defineProps({
 const emit = defineEmits(['cancel', 'place'])
 
 const { t, locale } = useI18n()
+const cardEl = ref(null)
+const { focusFirst, restoreFocus, trapTab } = usePanelFocus(cardEl, () => props.open, {
+  first: ':is(select, input):not(:disabled)',
+})
 const titleId = `add-lecture-${Math.random().toString(36).slice(2, 8)}`
 
 const courseId = ref('')
 const sectionId = ref('')
 const assignmentId = ref('')
 const roomId = ref('')
+/** The room the dialog was opened on (a room's row), chosen once a group it suits is. */
+const presetRoom = ref('')
 const minutes = ref(60)
 const day = ref('')
 const start = ref('')
+const weeks = ref('every')
 
 const chosenDayLabel = computed(
   () => props.days.find((option) => option.value === day.value)?.label ?? '',
@@ -210,19 +231,24 @@ watch(startOptions, (options) => {
   if (options.length && !options.includes(start.value)) start.value = options[0]
 })
 
-function localName(entity) {
-  const ar = `${entity?.name_ar || ''}`.trim()
-  const en = `${entity?.name_en || ''}`.trim()
-  return locale.value === 'ar' ? ar || en : en || ar
-}
-
 const courseOptions = computed(() =>
   props.courses
     .map((course) => ({
       id: course.id,
       label: [course.code, localName(course)].filter(Boolean).join(' — '),
+      departmentId: course.department_id,
     }))
     .sort((a, b) => a.label.localeCompare(b.label, locale.value)),
+)
+
+/** Courses under their department, rooms under their building: as every list shows them. */
+const { groupChoices, departmentName } = useOptionGroups()
+const courseGroups = computed(() =>
+  groupChoices(courseOptions.value, {
+    value: (course) => course.id,
+    label: (course) => course.label,
+    heading: (course) => departmentName(course.departmentId),
+  }),
 )
 
 const selectedCourse = computed(() => props.courses.find((item) => item.id === courseId.value))
@@ -256,16 +282,34 @@ const teacherOptions = computed(() =>
 const roomOptions = computed(() => {
   const wantsLab = selectedSection.value?.section_type === 'lab'
   const needed = Number(selectedSection.value?.capacity) || 0
-  return props.rooms
-    .filter((room) => room.status === 'available')
-    .filter((room) => (wantsLab ? room.type === 'lab' : room.type !== 'lab'))
-    .map((room) => ({
-      id: room.id,
-      label: `${localName(room)} · ${t(`${KEY}.seats`, { count: room.capacity })}`,
-      tooSmall: needed > 0 && Number(room.capacity) < needed,
-    }))
-    .sort((a, b) => Number(a.tooSmall) - Number(b.tooSmall) || a.label.localeCompare(b.label))
+  return (
+    props.rooms
+      // In service, in a building that is open, and on the weekly timetable.
+      .filter((room) => isUsableRoom(room))
+      .filter((room) => (wantsLab ? isLabRoom(room) : !isLabRoom(room)))
+      .map((room) => ({
+        id: room.id,
+        label: `${localName(room)} · ${t(`${KEY}.seats`, { count: room.capacity })}`,
+        building: localName(room.building),
+        tooSmall: needed > 0 && Number(room.capacity) < needed,
+      }))
+      .sort(
+        (a, b) =>
+          Number(a.tooSmall) - Number(b.tooSmall) ||
+          collatorFor(locale.value).compare(a.label, b.label),
+      )
+  )
 })
+
+const roomGroups = computed(() =>
+  groupChoices(roomOptions.value, {
+    value: (room) => room.id,
+    label: (room) => room.label,
+    heading: (room) => room.building,
+    // The rooms the group fits in come first under each building, as before.
+    keepOrder: true,
+  }),
+)
 
 const chosenTeacher = computed(() =>
   teacherOptions.value.find((item) => item.id === assignmentId.value),
@@ -320,7 +364,11 @@ const lengthOptions = computed(() => {
   const values = []
   for (let value = step; value <= roomForLecture.value; value += step) values.push(value)
   // A group taught in ninety minutes on a one-hour grid still gets its length.
-  for (const extra of [sectionMinutes.value, props.defaultMinutes]) {
+  for (const extra of [
+    sectionMinutes.value,
+    props.defaultMinutes,
+    Number(props.target?.minutes) || 0,
+  ]) {
     if (extra > 0 && extra <= roomForLecture.value && !values.includes(extra)) values.push(extra)
   }
   values.sort((a, b) => a - b)
@@ -353,8 +401,10 @@ const warnings = computed(() => {
     day: day.value,
     start: start.value,
     end: endsAt.value,
+    week_pattern: weeks.value,
   }
-  const here = props.sessions.filter((item) => sessionsOverlap(planned, item))
+  // Only in a week both are held.
+  const here = props.sessions.filter((item) => sessionsMeet(planned, item))
   if (roomId.value && here.some((item) => item.room_id === roomId.value)) {
     out.push(t(`${KEY}.warnRoom`))
   }
@@ -389,12 +439,15 @@ watch(courseId, () => {
 })
 watch(sectionId, () => {
   assignmentId.value = teacherOptions.value.length === 1 ? teacherOptions.value[0].id : ''
-  roomId.value = ''
+  roomId.value =
+    presetRoom.value && roomOptions.value.some((room) => room.id === presetRoom.value)
+      ? presetRoom.value
+      : ''
   minutes.value = preferredMinutes()
 })
 watch(
   () => props.open,
-  (isOpen) => {
+  async (isOpen) => {
     if (!isOpen) return
     // Where it was asked for, or the first place the week has.
     day.value = props.target?.day || props.days[0]?.value || ''
@@ -404,7 +457,24 @@ watch(
     sectionId.value = ''
     assignmentId.value = ''
     roomId.value = ''
+    presetRoom.value = `${props.target?.roomId || ''}`
+    weeks.value = normalizeWeeks(props.target?.weeks)
     minutes.value = preferredMinutes()
+
+    // A meeting still to be placed arrives with its course, group, teacher and
+    // length chosen; each choice clears the ones below it, so they are made in turn.
+    const asked = props.target ?? {}
+    if (!asked.courseId) return
+    await nextTick()
+    courseId.value = asked.courseId
+    await nextTick()
+    sectionId.value = asked.sectionId || ''
+    await nextTick()
+    if (asked.assignmentId && teacherOptions.value.some((item) => item.id === asked.assignmentId)) {
+      assignmentId.value = asked.assignmentId
+    }
+    const length = Number(asked.minutes) || 0
+    if (length > 0) minutes.value = Math.min(length, roomForLecture.value)
   },
 )
 
@@ -424,6 +494,7 @@ function confirm() {
     start: start.value,
     minutes: minutes.value,
     end: endsAt.value,
+    weeks: weeks.value,
   })
 }
 </script>
@@ -479,7 +550,7 @@ function confirm() {
   border-radius: var(--ot-r-md, 16px);
   background: var(--ot-brand-50, #eef0ff);
   color: var(--ot-brand-600, #5a43f0);
-  font-size: 1.1rem;
+  font-size: var(--ot-t-md);
 }
 
 .al__lead {
@@ -491,8 +562,8 @@ function confirm() {
 
 .al__title {
   margin: 0;
-  font-size: 1.02rem;
-  font-weight: 800;
+  font-size: var(--ot-t-md);
+  font-weight: 600;
   color: var(--ot-text, #14162e);
 }
 
@@ -501,7 +572,7 @@ function confirm() {
   display: flex;
   align-items: center;
   gap: 0.35rem;
-  font-size: 0.8rem;
+  font-size: var(--ot-t-sm);
   color: var(--ot-text-muted, #5b6081);
   overflow-wrap: anywhere;
 }
@@ -519,8 +590,8 @@ function confirm() {
 }
 
 .al__label {
-  font-size: 0.78rem;
-  font-weight: 700;
+  font-size: var(--ot-t-sm);
+  font-weight: 600;
   color: var(--ot-text-muted, #5b6081);
 }
 
@@ -532,7 +603,7 @@ function confirm() {
   background: var(--ot-surface, #fff);
   color: var(--ot-text, #14162e);
   font: inherit;
-  font-size: 0.87rem;
+  font-size: var(--ot-t-base);
 }
 
 .al__select:focus-visible {
@@ -546,7 +617,7 @@ function confirm() {
 }
 
 .al__warn {
-  font-size: 0.74rem;
+  font-size: var(--ot-t-xs);
   color: #b45309;
 }
 
@@ -556,12 +627,12 @@ function confirm() {
   border-radius: var(--ot-r-pill, 999px);
   background: var(--ot-brand-50, #eef0ff);
   color: var(--ot-brand-700, #4a32cf);
-  font-size: 0.72rem;
-  font-weight: 800;
+  font-size: var(--ot-t-xs);
+  font-weight: 600;
 }
 
 .al__hint {
-  font-size: 0.72rem;
+  font-size: var(--ot-t-xs);
   color: var(--ot-text-faint, #8a8fae);
 }
 
@@ -574,7 +645,7 @@ function confirm() {
   border: 1px solid color-mix(in srgb, #d97706 30%, transparent);
   border-radius: var(--ot-r-sm, 12px);
   background: color-mix(in srgb, #d97706 7%, transparent);
-  font-size: 0.78rem;
+  font-size: var(--ot-t-sm);
   color: #92400e;
 }
 
@@ -594,8 +665,8 @@ function confirm() {
   background: var(--ot-surface, #fff);
   color: var(--ot-text-muted, #5b6081);
   font: inherit;
-  font-size: 0.84rem;
-  font-weight: 700;
+  font-size: var(--ot-t-sm);
+  font-weight: 600;
   cursor: pointer;
 }
 

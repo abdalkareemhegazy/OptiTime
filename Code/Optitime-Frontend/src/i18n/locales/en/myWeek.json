@@ -1,0 +1,170 @@
+{
+  "pages": {
+    "myWeek": {
+      "title": "My weekly timetable",
+      "subtitle": {
+        "student": "Your lectures this week on their dates: what was called off, moved or made up, and the hours you actually have in each subject.",
+        "teacher": "Your lectures this week on their dates: what was called off, moved or made up, and the hours you actually teach in each subject against the agreed range."
+      },
+      "hero": {
+        "noTerm": "No term running",
+        "weekOf": "Week {week} of {of}",
+        "navigate": "Move between weeks",
+        "previous": "Previous week",
+        "next": "Next week",
+        "thisWeek": "This week",
+        "backToThisWeek": "Back to this week",
+        "nextWeek": "Next week",
+        "lastWeek": "Last week",
+        "weeksAhead": "In {count} weeks",
+        "weeksAheadOne": "In a week",
+        "weeksAheadTwo": "In 2 weeks",
+        "weeksAheadMany": "In {count} weeks",
+        "weeksAheadHundred": "In {count} weeks",
+        "weeksBack": "{count} weeks ago",
+        "weeksBackOne": "A week ago",
+        "weeksBackTwo": "2 weeks ago",
+        "weeksBackMany": "{count} weeks ago",
+        "weeksBackHundred": "{count} weeks ago"
+      },
+      "live": {
+        "now": "Now",
+        "next": "Next",
+        "until": "until {time}",
+        "in": "in {time}",
+        "todayAt": "today at {time}",
+        "dayAt": "{day} at {time}",
+        "doneTitle": "The week's lectures are over",
+        "done": "No more lectures this week."
+      },
+      "kinds": {
+        "theory": "Theory",
+        "lab": "Practical"
+      },
+      "weeks": {
+        "odd": "Odd weeks",
+        "even": "Even weeks"
+      },
+      "card": {
+        "now": "Now",
+        "section": "{name}",
+        "movedTo": "Moved to {date} {time}",
+        "moved": "Moved to another time",
+        "cancelled": "Called off",
+        "makeup": "Make-up",
+        "movedFrom": "Moved from {date}",
+        "movedIn": "Moved here",
+        "roomFrom": "Instead of {room}",
+        "roomChanged": "In another room",
+        "covering": "Covering for {name}",
+        "coveringPlain": "Covering for a colleague",
+        "coveredBy": "Taught by {name}",
+        "coveredPlain": "Taught by a substitute",
+        "substitute": "Substitute teacher"
+      },
+      "today": "Today",
+      "daySum": "Lectures: {count} · {hours} h",
+      "dayFree": "No lectures",
+      "hours": "{hours} h",
+      "agenda": {
+        "days": "The week's days",
+        "none": "No lectures on this day.",
+        "jump": "To {day}"
+      },
+      "subjects": {
+        "title": "My subjects and their hours",
+        "total": "Total: {hours} h a week",
+        "hint": {
+          "student": "The hours you actually have in each subject every week: the lectures you sit, theory and practical together, not the credit hours. Click a subject to bring its lectures forward.",
+          "teacher": "The hours you actually teach in each subject every week: the lectures assigned to you, theory and practical together. Click a subject to bring its lectures forward."
+        },
+        "alternate": "every other week",
+        "students": "Students: {count}",
+        "thisWeek": "This week: {hours} h",
+        "perWeek": "a week"
+      },
+      "actions": {
+        "retry": "Try again"
+      },
+      "grid": {
+        "label": "The week's lectures"
+      },
+      "outside": {
+        "before": "This week is before the term's lectures start.",
+        "after": "This week is after the term's lectures end."
+      },
+      "planOnly": "The calendar could not be read, so the week shows as the published timetable has it, without this week's changes.",
+      "stats": {
+        "lectures": "Lectures this week",
+        "days": "Days with lectures: {count}",
+        "hours": "Hours this week",
+        "hourUnit": "h",
+        "usual": "Usually {hours} h a week",
+        "subjects": "Subjects",
+        "subjectsNote": "Yours this term",
+        "subjectsTaught": "Assigned to you this term",
+        "teachers": "Teachers",
+        "teachersNote": "Teaching your subjects",
+        "students": "Students",
+        "studentsNote": "Across all your sections"
+      },
+      "notices": {
+        "pause": "{name}: {date}",
+        "cancelled": "{code}: the lecture on {date} is called off",
+        "moved": "{code}: the lecture on {date} moved to another time",
+        "makeup": "{code}: make-up lecture {date} at {time}",
+        "movedIn": "{code}: lecture moved to {date} at {time}",
+        "room": "{code}: the lecture on {date} is in {room}"
+      },
+      "load": {
+        "title": "Teaching load",
+        "within": "Within the range",
+        "under": "Below the range",
+        "over": "Above the range",
+        "none": "No agreed range",
+        "range": "Your weekly hours are {hours} h against an agreed range of {min}–{max} h. A lecture held every other week counts as half a week.",
+        "noRange": "Your weekly hours are {hours} h, and no range has been agreed yet."
+      },
+      "empty": {
+        "forbidden": {
+          "title": "No permission to view the timetable",
+          "student": "Ask the system administrator for permission to view your timetable.",
+          "teacher": "Ask the system administrator for permission to view your timetable."
+        },
+        "error": {
+          "title": "Your timetable could not be loaded",
+          "student": "This does not mean your timetable is empty. Check the connection and try again.",
+          "teacher": "This does not mean your timetable is empty. Check the connection and try again."
+        },
+        "no-semester": {
+          "title": "No term running",
+          "student": "Your timetable appears here once a term starts.",
+          "teacher": "Your timetable appears here once a term starts."
+        },
+        "not-published": {
+          "title": "The term's timetable is not published yet",
+          "student": "Your timetable appears once the term's timetable is published and you are enrolled in your subjects' sections.",
+          "teacher": "Your timetable appears once the term's timetable is published."
+        },
+        "no-lectures": {
+          "title": "No lectures of yours in the published timetable",
+          "student": "You have no sections in the published timetable yet.",
+          "teacher": "No lectures are assigned to you in the published timetable."
+        },
+        "no-week": {
+          "title": "The study days are not set",
+          "student": "Your lectures appear once the study days and hours are set.",
+          "teacher": "Your lectures appear once the study days and hours are set."
+        }
+      },
+      "export": {
+        "button": "Export",
+        "subtitle": "The weekly timetable",
+        "subscribeTitle": "A calendar that keeps itself up to date",
+        "subscribeText": "A file is the week as it stands now. A subscription keeps your phone's, Outlook's or Google's calendar up to date with every change.",
+        "subscribe": "Subscribe",
+        "xlsxHint": "Your timetable as the board shows it, then a list of your lectures"
+      }
+    }
+  }
+}

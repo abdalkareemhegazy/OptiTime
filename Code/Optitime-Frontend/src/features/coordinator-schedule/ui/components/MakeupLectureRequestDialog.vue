@@ -16,7 +16,7 @@
             class="rq__input"
             type="date"
             :min="firstDate"
-            :max="semester?.end_date || undefined"
+            :max="teachingSpan(semester).end || undefined"
           />
           <small class="rq__hint" :class="{ 'is-bad': dateIssue }">
             {{ dateIssue || dateLine }}
@@ -108,11 +108,16 @@
       </label>
 
       <div class="rq__actions">
-        <AppButton variant="outline" type="button" @click="$emit('close')">
+        <AppButton type="button" @click="$emit('close')">
           {{ t('common.actions.cancel') }}
         </AppButton>
-        <AppButton type="button" :disabled="!canSubmit || busy" @click="submit">
-          <i class="bi bi-send" aria-hidden="true"></i>
+        <AppButton
+          variant="primary"
+          type="button"
+          :disabled="!canSubmit || busy"
+          icon="bi bi-send"
+          @click="submit"
+        >
           {{ t(`${KEY}.actions.submit`) }}
         </AppButton>
       </div>
@@ -137,14 +142,15 @@ import AppButton from '@/components/common/AppButton.vue'
 import AppDialog from '@/components/common/AppDialog.vue'
 import { dayIsOpen, durationLabel } from '@/features/coordinator-schedule/lib/scheduleBoard'
 import {
-  clockMinutes,
-  clockOf,
   firstRequestDate,
-  fromYmd,
-  sayDate,
   weekdayOf,
+  examPauseOn,
+  holidayOn,
+  teachingSpan,
 } from '@/features/coordinator-schedule/lib/requestDates'
 import RequestLectureCard from '@/features/coordinator-schedule/ui/components/RequestLectureCard.vue'
+import { fromYmd, toMinutes, toTime } from '@/lib/clock'
+import { sayDate } from '@/lib/formats'
 
 const KEY = 'pages.instructorWeeklySchedule.requests'
 
@@ -178,8 +184,8 @@ const note = ref('')
 
 const firstDate = computed(() => firstRequestDate())
 const lectureMinutes = computed(() => {
-  const from = clockMinutes(props.lecture?.start)
-  const to = clockMinutes(props.lecture?.end)
+  const from = toMinutes(props.lecture?.start)
+  const to = toMinutes(props.lecture?.end)
   return Number.isFinite(from) && Number.isFinite(to) && to > from ? to - from : 60
 })
 
@@ -190,22 +196,31 @@ const isStudyDay = computed(() => props.days.some((item) => item.value === day.v
 const dateIssue = computed(() => {
   if (!requestDate.value) return t(`${KEY}.errors.requestedDateRequired`)
   if (requestDate.value < firstDate.value) return t(`${KEY}.errors.requestedDateFuture`)
-  const end = props.semester?.end_date
-  if (end && requestDate.value > end) {
-    return t(`${KEY}.errors.outsideSemester`, {
-      start: props.semester?.start_date || '',
-      end,
-    })
+  const span = teachingSpan(props.semester)
+  if (span.end && (requestDate.value > span.end || requestDate.value < span.start)) {
+    return t(`${KEY}.errors.outsideTeaching`, { start: span.start, end: span.end })
   }
   if (!isStudyDay.value) return t(`${KEY}.makeup.notStudyDay`)
+  const holiday = holidayOn(requestDate.value, props.semester)
+  if (holiday) {
+    return t(`${KEY}.errors.onHoliday`, {
+      name: locale.value === 'ar' ? holiday.name_ar : holiday.name_en,
+    })
+  }
+  const exams = examPauseOn(requestDate.value, props.semester)
+  if (exams) {
+    return t(`${KEY}.errors.duringExams`, {
+      name: locale.value === 'ar' ? exams.name_ar : exams.name_en,
+    })
+  }
   return ''
 })
 
-const dateLine = computed(() => (requestDate.value ? sayDate(requestDate.value, locale.value) : ''))
+const dateLine = computed(() => (requestDate.value ? sayDate(requestDate.value) : ''))
 
 const step = computed(() => {
   const first = props.slots[0]
-  const length = first ? clockMinutes(first.end) - clockMinutes(first.start) : 30
+  const length = first ? toMinutes(first.end) - toMinutes(first.start) : 30
   return Number.isFinite(length) && length > 0 ? length : 30
 })
 
@@ -216,18 +231,18 @@ const startOptions = computed(() => {
     .filter((slot) => !slot.blocked)
     .map((slot) => slot.start)
     .filter((value) => {
-      const from = clockMinutes(value)
+      const from = toMinutes(value)
       return dayIsOpen(props.dayWindows, day.value, from, from + step.value)
     })
 })
 
 /** From the chosen start, how long the day lets a lecture run before a break or its end. */
 const roomToRun = computed(() => {
-  const from = clockMinutes(start.value)
+  const from = toMinutes(start.value)
   if (!Number.isFinite(from)) return 0
   let reach = from
   const ordered = [...props.slots]
-    .map((slot) => ({ ...slot, at: clockMinutes(slot.start), until: clockMinutes(slot.end) }))
+    .map((slot) => ({ ...slot, at: toMinutes(slot.start), until: toMinutes(slot.end) }))
     .sort((a, b) => a.at - b.at)
   for (const slot of ordered) {
     if (slot.at < reach) continue
@@ -256,20 +271,20 @@ const lengthOptions = computed(() => {
     }))
 })
 
-const end = computed(() => clockOf(clockMinutes(start.value) + minutes.value))
+const end = computed(() => toTime(toMinutes(start.value) + minutes.value))
 
 /** Another of the teacher's lectures on that weekday, at the same time. */
 const clash = computed(() => {
   if (!start.value || !isStudyDay.value) return null
-  const from = clockMinutes(start.value)
+  const from = toMinutes(start.value)
   const to = from + minutes.value
   return (
     props.ownSessions.find(
       (session) =>
         session.id !== props.lecture?.id &&
         session.day === day.value &&
-        clockMinutes(session.start) < to &&
-        clockMinutes(session.end) > from,
+        toMinutes(session.start) < to &&
+        toMinutes(session.end) > from,
     ) ?? null
   )
 })
@@ -279,7 +294,7 @@ const summary = computed(() => {
   // The range is isolated: inside an Arabic sentence the two clock runs would
   // otherwise be shown end first.
   return t(`${KEY}.makeup.summary`, {
-    date: sayDate(requestDate.value, locale.value),
+    date: sayDate(requestDate.value),
     time: `\u2066${start.value} – ${end.value}\u2069`,
   })
 })
@@ -357,8 +372,8 @@ function submit() {
   align-items: center;
   gap: 6px;
   padding: 0;
-  font-size: 0.8rem;
-  font-weight: 800;
+  font-size: var(--ot-t-sm);
+  font-weight: 600;
   color: var(--ot-text);
 }
 
@@ -372,7 +387,7 @@ function submit() {
   background: var(--ot-surface);
   color: var(--ot-text);
   font: inherit;
-  font-size: 0.85rem;
+  font-size: var(--ot-t-sm);
 }
 
 .rq__note {
@@ -387,7 +402,7 @@ function submit() {
 }
 
 .rq__hint {
-  font-size: 0.72rem;
+  font-size: var(--ot-t-xs);
   font-weight: 600;
   color: var(--ot-text-soft);
 }
@@ -412,8 +427,8 @@ function submit() {
   background: var(--ot-surface);
   color: var(--ot-text);
   font: inherit;
-  font-size: 0.8rem;
-  font-weight: 700;
+  font-size: var(--ot-t-sm);
+  font-weight: 600;
   cursor: pointer;
 }
 
@@ -437,9 +452,9 @@ function submit() {
   margin: 0;
   padding: 10px 12px;
   border-radius: var(--ot-r-md);
-  font-size: 0.8rem;
-  font-weight: 700;
-  line-height: 1.6;
+  font-size: var(--ot-t-sm);
+  font-weight: 600;
+  line-height: var(--ot-lh-base);
 }
 
 .rq__clash {

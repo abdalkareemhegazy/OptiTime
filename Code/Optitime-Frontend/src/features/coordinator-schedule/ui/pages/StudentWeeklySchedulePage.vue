@@ -1,895 +1,342 @@
 <template>
-  <AppShell :page-title="t('routes.studentWeeklySchedule')">
-    <div class="sw">
-      <!-- Hero -->
-      <header class="sh">
-        <div class="sh__cover" aria-hidden="true">
-          <span class="sh__orb sh__orb--a"></span>
-          <span class="sh__orb sh__orb--b"></span>
-          <span class="sh__grid"></span>
-        </div>
+  <div class="mw-page">
+    <WeekHero
+      :title="t(`${KEY}.title`)"
+      :subtitle="t(`${KEY}.subtitle.student`)"
+      :eyebrow="localName(semester) || t(`${KEY}.hero.noTerm`)"
+      :week-number="weekNumber"
+      :week-count="weekCount"
+      :week="my.week.value"
+      :days="my.days.value"
+      :is-this-week="my.isThisWeek.value"
+      :can-back="my.canBack.value"
+      :can-forward="my.canForward.value"
+      :loading="my.loading.value"
+      :live="view === 'week' ? my.live.value : quietLive"
+      :stats="stats"
+      :notices="notices"
+      :today="my.today.value"
+      @back="my.go(-1)"
+      @forward="my.go(1)"
+      @today="my.goToday()"
+      @open="openSitting"
+    >
+      <template #actions>
+        <AppButton
+          v-if="can.export.value"
+          class="mw-pdf"
+          icon="bi bi-box-arrow-up"
+          variant="ghost"
+          :disabled="view !== 'week'"
+          :loading="exportBusy"
+          @click="exportOpen = true"
+        >
+          {{ t(`${KEY}.export.button`) }}
+        </AppButton>
+      </template>
+    </WeekHero>
 
-        <div class="sh__body">
-          <!-- The week standing up: one column per taught day -->
-          <div class="sh__rig" aria-hidden="true">
-            <div class="sh__rig-inner">
-              <span
-                v-for="(bar, index) in rigBars"
-                :key="index"
-                class="sh__bar"
-                :style="{ '--h': bar, '--i': index }"
-              ></span>
-            </div>
-          </div>
+    <transition name="mw-swap" mode="out-in">
+      <div v-if="view === 'loading'" key="loading" class="mw-wait" aria-busy="true">
+        <span class="mw-skel mw-wait__main"></span>
+        <span class="mw-skel mw-wait__side"></span>
+      </div>
 
-          <div class="sh__text">
-            <span class="sh__eyebrow">
-              <i class="bi bi-calendar3-week" aria-hidden="true"></i>
-              {{ t(`${KEY}.hero.eyebrow`) }}
-              <span aria-hidden="true">·</span>
-              {{ semester?.name || t(`${KEY}.hero.noSemester`) }}
-            </span>
-            <h1 class="sh__title">{{ t(`${KEY}.title`) }}</h1>
-            <p class="sh__subtitle">{{ t(`${KEY}.subtitle`) }}</p>
-
-            <div v-if="term" class="sh__term">
-              <span class="sh__phase" :class="`sh__phase--${term.phase}`">
-                {{ t(`${KEY}.hero.phase.${term.phase}`) }}
-              </span>
-              <template v-if="term.progress !== null">
-                <span class="sh__meter">
-                  <span class="sh__meter-fill" :style="{ '--p': `${term.progress}%` }"></span>
-                </span>
-                <span class="sh__weeks">
-                  {{
-                    t(`${KEY}.hero.termProgress`, { done: term.doneWeeks, total: term.totalWeeks })
-                  }}
-                </span>
-              </template>
-            </div>
-          </div>
-
-          <div class="sh__actions">
-            <AppActionButton
-              v-if="can.export.value"
-              icon="bi bi-file-earmark-arrow-down"
-              :disabled="view !== 'week'"
-              :loading="exporting"
-              variant="ghost"
-              @click="handleExport"
-            >
-              {{ t(`${KEY}.actions.exportPdf`) }}
-            </AppActionButton>
-          </div>
-        </div>
-
-        <dl class="sh__stats">
-          <div
-            v-for="(stat, index) in statCells"
-            :key="stat.key"
-            class="stat"
-            :style="{ '--s': index }"
-          >
-            <dt class="stat__label">
-              <i :class="stat.icon" aria-hidden="true"></i>
-              {{ stat.label }}
-            </dt>
-            <dd class="stat__value">
-              <AppCountUp :delay="index * 80" :value="stat.value" />
-              <small v-if="stat.note">{{ stat.note }}</small>
-            </dd>
-          </div>
-        </dl>
-      </header>
-
-      <!-- What is happening now, or next -->
-      <transition name="swap">
-        <section v-if="view === 'week' && (week.current || week.next)" class="next">
-          <span class="next__flag" :class="{ 'is-live': Boolean(week.current) }">
-            <i
-              :class="week.current ? 'bi bi-broadcast' : 'bi bi-arrow-right-circle'"
-              aria-hidden="true"
-            ></i>
-            {{ week.current ? t(`${KEY}.next.now`) : t(`${KEY}.next.title`) }}
-          </span>
-          <button type="button" class="next__card" @click="openDetails(week.current ?? week.next)">
-            <span class="next__code">{{ upNext.course_code || upNext.course_name }}</span>
-            <span class="next__name">{{ upNext.course_name }}</span>
-            <span class="next__meta">
-              <span>
-                <i class="bi bi-clock" aria-hidden="true"></i>
-                <!-- Isolated: a time range is read left to right in both languages. -->
-                <span dir="ltr">{{
-                  t(`${KEY}.next.at`, { start: upNext.start, end: upNext.end })
-                }}</span>
-              </span>
-              <span v-if="upNext.room_name">
-                <i class="bi bi-geo-alt" aria-hidden="true"></i>
-                {{ upNext.room_name }}
-              </span>
-              <span v-if="upNext.instructor_name">
-                <i class="bi bi-person" aria-hidden="true"></i>
-                {{ upNext.instructor_name }}
-              </span>
-            </span>
-          </button>
-          <span class="next__when">{{ whenLabel }}</span>
-        </section>
-      </transition>
-
-      <transition name="swap" mode="out-in">
-        <section v-if="view === 'forbidden'" key="forbidden" class="sempty">
-          <span class="sempty__icon"><i class="bi bi-lock" aria-hidden="true"></i></span>
-          <h2 class="sempty__title">{{ t(`${KEY}.empty.forbiddenTitle`) }}</h2>
-          <p class="sempty__text">{{ t(`${KEY}.empty.forbiddenText`) }}</p>
-        </section>
-
-        <div v-else-if="view === 'loading'" key="loading" class="skel-stack" aria-busy="true">
-          <div v-for="n in 2" :key="n" class="skel" :style="{ '--i': n }"></div>
-        </div>
-
-        <section v-else-if="view === 'error'" key="error" class="sempty">
-          <span class="sempty__icon"><i class="bi bi-wifi-off" aria-hidden="true"></i></span>
-          <h2 class="sempty__title">{{ t(`${KEY}.empty.errorTitle`) }}</h2>
-          <p class="sempty__text">{{ t(`${KEY}.empty.errorText`) }}</p>
-          <AppActionButton icon="bi bi-arrow-clockwise" @click="retry">
+      <section v-else-if="view !== 'week'" :key="view" class="mw-panel">
+        <div class="mw-empty">
+          <span class="mw-empty__icon"><i :class="EMPTY_ICONS[view]" aria-hidden="true"></i></span>
+          <h2>{{ t(`${KEY}.empty.${view}.title`) }}</h2>
+          <p>{{ t(`${KEY}.empty.${view}.student`) }}</p>
+          <AppButton v-if="view === 'error'" icon="bi bi-arrow-clockwise" @click="retry">
             {{ t(`${KEY}.actions.retry`) }}
-          </AppActionButton>
-        </section>
-
-        <section v-else-if="view === 'no-semester'" key="no-semester" class="sempty">
-          <span class="sempty__icon"><i class="bi bi-calendar-x" aria-hidden="true"></i></span>
-          <h2 class="sempty__title">{{ t(`${KEY}.empty.noSemesterTitle`) }}</h2>
-          <p class="sempty__text">{{ t(`${KEY}.empty.noSemesterText`) }}</p>
-        </section>
-
-        <section v-else-if="view === 'not-published'" key="not-published" class="sempty">
-          <span class="sempty__icon"><i class="bi bi-hourglass-split" aria-hidden="true"></i></span>
-          <h2 class="sempty__title">{{ t(`${KEY}.empty.notPublishedTitle`) }}</h2>
-          <p class="sempty__text">{{ t(`${KEY}.empty.notPublishedText`) }}</p>
-        </section>
-
-        <section v-else-if="view === 'no-lectures'" key="no-lectures" class="sempty">
-          <span class="sempty__icon"><i class="bi bi-journal-x" aria-hidden="true"></i></span>
-          <h2 class="sempty__title">{{ t(`${KEY}.empty.noLecturesTitle`) }}</h2>
-          <p class="sempty__text">{{ t(`${KEY}.empty.noLecturesText`) }}</p>
-        </section>
-
-        <section v-else-if="view === 'no-week'" key="no-week" class="sempty">
-          <span class="sempty__icon"><i class="bi bi-grid-3x3" aria-hidden="true"></i></span>
-          <h2 class="sempty__title">{{ t(`${KEY}.empty.noWeekTitle`) }}</h2>
-          <p class="sempty__text">{{ t(`${KEY}.empty.noWeekText`) }}</p>
-        </section>
-
-        <div v-else key="week" class="panel">
-          <header class="panel__head">
-            <div>
-              <h2 class="panel__title">{{ t(`${KEY}.sections.board`) }}</h2>
-              <p class="panel__hint">{{ t(`${KEY}.sections.boardHint`) }}</p>
-            </div>
-          </header>
-
-          <!-- Lectures the grid has nowhere to draw, named rather than dropped -->
-          <p v-if="placement.unplaced.length" class="issue">
-            <i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i>
-            <span>
-              <strong>{{
-                t(`${KEY}.unplaced.title`, { count: placement.unplaced.length })
-              }}</strong>
-              {{ t(`${KEY}.unplaced.text`) }}
-              <span class="issue__list" dir="ltr">{{ unplacedSummary }}</span>
-            </span>
-          </p>
-
-          <ScheduleTable
-            :current-id="week.current?.id ?? ''"
-            :days="days"
-            :lab-ids="labIds"
-            :lab-label="t('pages.coordinatorWeeklySchedule.board.lab')"
-            :now-label="t(`${KEY}.timetable.now`)"
-            personal
-            :selected-id="selectedLecture?.id ?? ''"
-            :sessions="placement.shown"
-            :show-instructor="true"
-            :today="week.today"
-            :today-label="t(`${KEY}.timetable.today`)"
-            @select="openDetails"
-          />
+          </AppButton>
         </div>
-      </transition>
-    </div>
+      </section>
 
-    <LectureDetailsDialog
-      :day-label="dayLabel(selectedLecture?.day)"
-      :is-current="Boolean(selectedLecture) && selectedLecture.id === week.current?.id"
-      :lecture="selectedLecture"
-      :open="detailsOpen"
-      :semester="semester"
-      :show-students="false"
-      @close="detailsOpen = false"
-    />
-  </AppShell>
+      <div v-else key="week" class="mw-layout">
+        <section class="mw-main" :aria-label="t(`${KEY}.grid.label`)">
+          <p v-if="my.placeInTerm.value !== 'in'" class="mw-flag">
+            <i class="bi bi-info-circle" aria-hidden="true"></i
+            >{{ t(`${KEY}.outside.${my.placeInTerm.value}`) }}
+          </p>
+          <p v-else-if="!my.fromCalendar.value" class="mw-flag">
+            <i class="bi bi-calendar2-week" aria-hidden="true"></i>{{ t(`${KEY}.planOnly`) }}
+          </p>
+          <div class="mw-only-wide">
+            <WeekCanvas
+              :days="my.days.value"
+              role="student"
+              :now="my.now.value"
+              :current-id="my.live.value.current?.id ?? ''"
+              :highlight="highlightSet"
+              @open="openSitting"
+            />
+          </div>
+          <div class="mw-only-narrow mw-panel">
+            <WeekAgenda
+              :days="my.days.value"
+              role="student"
+              :now="my.now.value"
+              :current-id="my.live.value.current?.id ?? ''"
+              :highlight="highlightSet"
+              @open="openSitting"
+            />
+          </div>
+        </section>
+        <aside class="mw-side">
+          <SubjectsPanel
+            :subjects="my.subjects.value"
+            role="student"
+            :usual-hours="my.totals.value.usualHours"
+            :highlight="highlight"
+            :show-week="my.fromCalendar.value"
+            @toggle="toggleSubject"
+          />
+        </aside>
+      </div>
+    </transition>
+  </div>
+
+  <LectureDetailsDialog
+    :day-label="t(`common.days.${selectedLecture?.day || 'sun'}`)"
+    :is-current="
+      Boolean(selectedLecture) && selectedLecture.id === my.live.value.current?.sessionId
+    "
+    :lecture="selectedLecture"
+    :open="detailsOpen"
+    :semester="semester"
+    :show-instructor="true"
+    :show-students="false"
+    @close="detailsOpen = false"
+  />
+  <!-- The week taken out: a PDF, the printer, Excel or a calendar file; or a
+       subscription that keeps a calendar up to date by itself. -->
+  <ExportDialog
+    :busy="exportBusy"
+    :hints="{ xlsx: t(`${KEY}.export.xlsxHint`) }"
+    :open="exportOpen"
+    @close="exportOpen = false"
+    @export="runExport"
+  >
+    <div v-if="canSubscribe" class="mw-sub">
+      <span class="mw-sub__icon" aria-hidden="true"><i class="bi bi-arrow-repeat"></i></span>
+      <span class="mw-sub__text">
+        <b>{{ t(`${KEY}.export.subscribeTitle`) }}</b>
+        <small>{{ t(`${KEY}.export.subscribeText`) }}</small>
+      </span>
+      <button type="button" class="mw-sub__btn" @click="subscribe">
+        <i class="bi bi-calendar2-plus" aria-hidden="true"></i>
+        {{ t(`${KEY}.export.subscribe`) }}
+      </button>
+    </div>
+  </ExportDialog>
+  <TimetablePrint :sheets="printSheets" :slots="slots" />
+  <CalendarSubscribe v-if="canSubscribe" :feed="feed" :has-lectures="true" />
 </template>
 
 <script setup>
+/**
+ * A student's own week, on its dates: the lectures they sit as they are held
+ * this week (called off, moved, a make-up, another room), the weeks around it
+ * within the term, what is on now and next, and their subjects with the hours
+ * they actually have in each — their own lectures, theory and lab apart.
+ */
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useToast } from 'vue-toastification'
-import AppActionButton from '@/components/common/AppActionButton.vue'
-import AppCountUp from '@/components/common/AppCountUp.vue'
-import AppShell from '@/components/layout/AppShell.vue'
+import AppButton from '@/components/common/AppButton.vue'
+import { weekOfTerm } from '@/features/coordinator-schedule/lib/weekPattern'
+import { useMyWeek } from '@/features/coordinator-schedule/model/composables/useMyWeek'
 import { useStudentWeeklySchedulePage } from '@/features/coordinator-schedule/model/composables/useStudentWeeklySchedulePage'
+import { useTimetableExport } from '@/features/coordinator-schedule/model/composables/useTimetableExport'
+import ExportDialog from '@/features/coordinator-schedule/ui/studio/ExportDialog.vue'
+import TimetablePrint from '@/features/coordinator-schedule/ui/studio/TimetablePrint.vue'
+import CalendarSubscribe from '@/features/academic-calendar/ui/components/CalendarSubscribe.vue'
+import { useCalendarFeed } from '@/features/academic-calendar/model/composables/useCalendarFeed'
+import { useAuthStore } from '@/store/auth.store'
 import LectureDetailsDialog from '@/features/coordinator-schedule/ui/components/LectureDetailsDialog.vue'
-import ScheduleTable from '@/features/coordinator-schedule/ui/components/ScheduleTable.vue'
+import SubjectsPanel from '@/features/coordinator-schedule/ui/components/myweek/SubjectsPanel.vue'
+import WeekAgenda from '@/features/coordinator-schedule/ui/components/myweek/WeekAgenda.vue'
+import WeekCanvas from '@/features/coordinator-schedule/ui/components/myweek/WeekCanvas.vue'
+import WeekHero from '@/features/coordinator-schedule/ui/components/myweek/WeekHero.vue'
+import { useMyRegistration } from '@/features/semesters/model/composables/useMyRegistration'
+import '@/features/coordinator-schedule/ui/styles/my-week.css'
+import { localName } from '@/lib/names'
+import { sayDate } from '@/lib/formats'
 
-const KEY = 'pages.studentWeeklySchedule'
+const KEY = 'pages.myWeek'
+const EMPTY_ICONS = {
+  forbidden: 'bi bi-lock',
+  error: 'bi bi-wifi-off',
+  'no-semester': 'bi bi-calendar-x',
+  'not-published': 'bi bi-hourglass-split',
+  'no-lectures': 'bi bi-journal',
+  'no-week': 'bi bi-calendar2-week',
+}
 
-const { t } = useI18n()
-const toast = useToast()
+const { t, locale } = useI18n()
 
-const {
-  exporting,
-  view,
+const { view, semester, days, slots, sessions, instructors, can, retry } =
+  useStudentWeeklySchedulePage()
+
+const my = useMyWeek({
+  sessions,
   semester,
-  term,
-  days,
-  week,
-  load,
-  instructors,
-  placement,
-  can,
-  exportPdf,
-  retry,
-} = useStudentWeeklySchedulePage()
+  studyDays: days,
+  enabled: computed(() => view.value === 'week'),
+})
+const quietLive = { current: null, next: null, progress: 0, wait: null }
+
+/** When this student's registration opens, in their group's turn. */
+const { turn } = useMyRegistration()
+
+const weekNumber = computed(() =>
+  semester.value ? weekOfTerm(semester.value, my.week.value.start) : 0,
+)
+const weekCount = computed(() => {
+  const end = semester.value?.classes_end_date || semester.value?.end_date
+  return semester.value && end ? weekOfTerm(semester.value, end) : 0
+})
+
+const stats = computed(() => {
+  const totals = my.totals.value
+  return [
+    {
+      key: 'lectures',
+      icon: 'bi bi-journal-text',
+      label: t(`${KEY}.stats.lectures`),
+      value: totals.lectures,
+      note: t(`${KEY}.stats.days`, { count: totals.days }),
+    },
+    {
+      key: 'hours',
+      icon: 'bi bi-clock-history',
+      label: t(`${KEY}.stats.hours`),
+      value: totals.hours,
+      unit: t(`${KEY}.stats.hourUnit`),
+      note: t(`${KEY}.stats.usual`, { hours: totals.usualHours }),
+      tone: totals.hours !== totals.usualHours && my.fromCalendar.value ? 'warn' : '',
+    },
+    {
+      key: 'subjects',
+      icon: 'bi bi-book',
+      label: t(`${KEY}.stats.subjects`),
+      value: my.subjects.value.length,
+      note: t(`${KEY}.stats.subjectsNote`),
+    },
+    {
+      key: 'teachers',
+      icon: 'bi bi-person-video3',
+      label: t(`${KEY}.stats.teachers`),
+      value: instructors.value,
+      note: t(`${KEY}.stats.teachersNote`),
+    },
+  ]
+})
+
+/** What is different about this week, said under the title. */
+const notices = computed(() => {
+  const out = []
+  for (const [key, pause] of Object.entries(my.pauses.value)) {
+    if (out.some((row) => row.text.includes(pause.name))) continue
+    out.push({
+      key: `pause-${key}`,
+      tone: pause.stops ? 'warn' : 'plain',
+      icon: pause.look?.icon || 'bi bi-sun',
+      text: pause.stops
+        ? t(`${KEY}.notices.pause`, { name: pause.name, date: sayDate(key) })
+        : pause.name,
+    })
+  }
+  for (const sitting of my.changes.value) {
+    out.push({
+      key: `change-${sitting.id}`,
+      tone: sitting.held ? 'good' : 'bad',
+      icon: sitting.held ? 'bi bi-arrow-repeat' : 'bi bi-x-octagon',
+      text: t(`${KEY}.notices.${noticeKind(sitting)}`, {
+        code: sitting.code,
+        date: sayDate(sitting.date),
+        time: sitting.start,
+        room: sitting.room,
+      }),
+    })
+  }
+  if (turn.value) {
+    out.push({
+      key: 'turn',
+      tone: turn.value.state === 'open' ? 'good' : 'plain',
+      icon: turn.value.state === 'open' ? 'bi bi-unlock-fill' : 'bi bi-person-plus',
+      text: turn.value.text,
+    })
+  }
+  return out
+})
+
+function noticeKind(sitting) {
+  if (sitting.rescheduled) return 'moved'
+  if (!sitting.held) return 'cancelled'
+  if (sitting.makeup) return 'makeup'
+  if (sitting.movedIn) return 'movedIn'
+  return 'room'
+}
+
+/* ---- A subject brought forward ---- */
+
+const highlight = ref('')
+const highlightSet = computed(() => {
+  const subject = my.subjects.value.find((row) => row.key === highlight.value)
+  return subject ? subject.sessionIds : null
+})
+
+function toggleSubject(key) {
+  highlight.value = highlight.value === key ? '' : key
+}
+
+/* ---- A lecture's details ---- */
 
 const detailsOpen = ref(false)
 const selectedLecture = ref(null)
 
-const upNext = computed(() => week.value.current ?? week.value.next ?? {})
-
-const whenLabel = computed(() => {
-  if (week.value.current) return t(`${KEY}.next.today`)
-  if (!week.value.next) return ''
-  return week.value.nextIsToday
-    ? t(`${KEY}.next.today`)
-    : t(`${KEY}.next.later`, { day: dayLabel(week.value.next.day) })
-})
-
-/** One standing column per taught day, tallest where the week is busiest. */
-const rigBars = computed(() => {
-  const counts = days.value.map(
-    (day) => week.value.perDay.find((row) => row.day === day.value)?.count ?? 0,
-  )
-  const top = Math.max(1, ...counts)
-  return (counts.length ? counts : [0, 0, 0, 0, 0]).map((count) =>
-    Math.max(0.18, count / top).toFixed(2),
-  )
-})
-
-const unplacedSummary = computed(() =>
-  placement.value.unplaced
-    .slice(0, 3)
-    .map(
-      (session) => `${session.course_code || session.course_name} ${session.start}–${session.end}`,
-    )
-    .join(' · '),
-)
-
-const statCells = computed(() => [
-  {
-    key: 'lectures',
-    icon: 'bi bi-journal-text',
-    label: t(`${KEY}.stats.lectures`),
-    value: load.value.lectures,
-    note: t(`${KEY}.stats.lecturesNote`, { days: week.value.perDay.length }),
-  },
-  {
-    key: 'hours',
-    icon: 'bi bi-clock-history',
-    label: t(`${KEY}.stats.hours`),
-    value: load.value.hours,
-    note: t(`${KEY}.stats.hoursNote`),
-  },
-  {
-    key: 'courses',
-    icon: 'bi bi-journal-bookmark',
-    label: t(`${KEY}.stats.courses`),
-    value: load.value.courses,
-    note: t(`${KEY}.stats.coursesNote`),
-  },
-  {
-    key: 'instructors',
-    icon: 'bi bi-person-video3',
-    label: t(`${KEY}.stats.instructors`),
-    value: instructors.value,
-    note: t(`${KEY}.stats.instructorsNote`),
-  },
-])
-
-/** Practicals, so the table can mark them the way the coordinator's does. */
-const labIds = computed(
-  () =>
-    new Set(
-      placement.value.shown
-        .filter((session) => `${session.section_type || ''}` === 'lab')
-        .map((session) => session.id),
-    ),
-)
-
-function dayLabel(day) {
-  if (!day) return '-'
-  return days.value.find((item) => item.value === day)?.label ?? t(`common.days.${day}`)
-}
-
-function openDetails(session) {
-  if (!session?.id) return
-  selectedLecture.value = session
+function openSitting(sitting) {
+  const lecture =
+    sitting?.session ?? sessions.value.find((row) => `${row.id}` === `${sitting?.sessionId}`)
+  if (!lecture) return
+  selectedLecture.value = lecture
   detailsOpen.value = true
 }
 
-async function handleExport() {
-  if (!(await exportPdf())) toast.error(t(`${KEY}.errors.pdfFailed`))
+/* ---- Taking the week out, or subscribing to it ---- */
+
+const authStore = useAuthStore()
+
+/** The person's name in the language read: the sheet's title. */
+const ownName = computed(() => {
+  const user = authStore.user || {}
+  return locale.value === 'ar' ? user.name || user.name_en || '' : user.name_en || user.name || ''
+})
+
+const {
+  open: exportOpen,
+  busy: exportBusy,
+  printSheets,
+  run: runExport,
+} = useTimetableExport({
+  sessions,
+  days,
+  slots,
+  term: semester,
+  title: computed(() => ownName.value || t(`${KEY}.title`)),
+  subtitle: computed(() =>
+    [localName(semester.value), t(`${KEY}.export.subtitle`)].filter(Boolean).join(' · '),
+  ),
+  describe: (session) =>
+    [session.section_name, session.room_name, session.instructor_name].filter(Boolean).join(' · '),
+})
+
+const feed = useCalendarFeed()
+const canSubscribe = computed(() => authStore.hasPermission('calendar.view'))
+
+function subscribe() {
+  exportOpen.value = false
+  feed.show()
 }
 </script>
-
-<style scoped>
-.sw {
-  display: grid;
-  /* An implicit auto column would size to the widest child and never shrink. */
-  grid-template-columns: minmax(0, 1fr);
-  gap: 16px;
-  padding-bottom: 40px;
-}
-
-/* ---- Hero ---------------------------------------------------------------- */
-
-.sh {
-  position: relative;
-  overflow: hidden;
-  border: 1px solid var(--ot-border-soft);
-  border-radius: var(--ot-r-xl);
-  background: linear-gradient(135deg, #ecfeff, #cffafe 55%, #a5f3fc);
-  box-shadow: var(--ot-shadow-sm);
-}
-
-.sh__cover {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-}
-
-.sh__orb {
-  position: absolute;
-  border-radius: 50%;
-  filter: blur(10px);
-}
-
-.sh__orb--a {
-  inset-block-start: -130px;
-  inset-inline-end: -40px;
-  width: 300px;
-  height: 300px;
-  background: radial-gradient(circle at 35% 35%, rgba(8, 145, 178, 0.2), transparent 70%);
-  animation: drift 16s var(--ot-ease) infinite;
-}
-
-.sh__orb--b {
-  inset-block-end: -150px;
-  inset-inline-start: 18%;
-  width: 260px;
-  height: 260px;
-  background: radial-gradient(circle at 60% 40%, rgba(90, 67, 240, 0.14), transparent 70%);
-  animation: drift 21s var(--ot-ease) infinite reverse;
-}
-
-@keyframes drift {
-  50% {
-    transform: translate3d(-22px, 16px, 0) scale(1.08);
-  }
-}
-
-.sh__grid {
-  position: absolute;
-  inset: 0;
-  background-image:
-    linear-gradient(color-mix(in srgb, #0e7490 8%, transparent) 1px, transparent 1px),
-    linear-gradient(90deg, color-mix(in srgb, #0e7490 8%, transparent) 1px, transparent 1px);
-  background-size: 30px 30px;
-  mask-image: radial-gradient(circle at 88% 6%, #000, transparent 74%);
-}
-
-.sh__body {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 20px;
-  padding: 22px 26px;
-}
-
-/* ---- The week standing in depth ------------------------------------------ */
-
-.sh__rig {
-  flex: none;
-  width: 96px;
-  height: 82px;
-  perspective: 640px;
-}
-
-.sh__rig-inner {
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  gap: 6px;
-  width: 100%;
-  height: 100%;
-  transform-style: preserve-3d;
-  transform: rotateX(46deg) rotateZ(-30deg);
-  animation: rig-in 900ms var(--ot-ease-out) backwards;
-}
-
-@keyframes rig-in {
-  from {
-    opacity: 0;
-    transform: rotateX(46deg) rotateZ(-30deg) translateZ(-34px);
-  }
-}
-
-.sh__bar {
-  width: 12px;
-  height: calc(18px + var(--h) * 54px);
-  border-radius: 4px;
-  background: linear-gradient(160deg, #67e8f9, #0891b2);
-  box-shadow: 0 10px 18px rgba(14, 116, 144, 0.24);
-  animation: bar-in 620ms var(--ot-ease-spring) backwards;
-  animation-delay: calc(var(--i) * 70ms + 160ms);
-}
-
-@keyframes bar-in {
-  from {
-    height: 8px;
-    opacity: 0;
-  }
-}
-
-.sh__text {
-  flex: 1;
-  min-width: 0;
-}
-
-.sh__eyebrow {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  font-size: 0.68rem;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: #0e7490;
-}
-
-.sh__title {
-  margin: 4px 0 0;
-  font-size: var(--ot-t-xl);
-  font-weight: 900;
-  letter-spacing: -0.01em;
-  color: #083344;
-}
-
-.sh__subtitle {
-  margin: 5px 0 0;
-  max-width: 64ch;
-  font-size: var(--ot-t-sm);
-  color: #0e7490;
-  line-height: 1.6;
-}
-
-.sh__term {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 9px;
-  margin-top: 11px;
-}
-
-.sh__phase {
-  padding: 3px 11px;
-  border-radius: var(--ot-r-pill);
-  font-size: var(--ot-t-xs);
-  font-weight: 800;
-}
-
-.sh__phase--active {
-  background: color-mix(in srgb, var(--ot-emerald) 22%, transparent);
-  color: #047857;
-}
-
-.sh__phase--upcoming {
-  background: color-mix(in srgb, var(--ot-brand-500) 18%, transparent);
-  color: var(--ot-brand-700);
-}
-
-.sh__phase--ended {
-  background: color-mix(in srgb, var(--ot-text-faint) 22%, transparent);
-  color: var(--ot-text-muted);
-}
-
-.sh__meter {
-  position: relative;
-  flex: 1 1 120px;
-  max-width: 220px;
-  height: 6px;
-  border-radius: var(--ot-r-pill);
-  background: color-mix(in srgb, #0e7490 14%, transparent);
-  overflow: hidden;
-}
-
-.sh__meter-fill {
-  position: absolute;
-  inset-block: 0;
-  inset-inline-start: 0;
-  width: var(--p);
-  border-radius: var(--ot-r-pill);
-  background: linear-gradient(90deg, #0891b2, var(--ot-brand-500));
-  animation: fill-in 900ms var(--ot-ease-out) both;
-}
-
-@keyframes fill-in {
-  from {
-    width: 0;
-  }
-}
-
-.sh__weeks {
-  font-size: var(--ot-t-xs);
-  font-weight: 700;
-  color: #0e7490;
-}
-
-.sh__actions {
-  flex: none;
-}
-
-/* ---- Stats --------------------------------------------------------------- */
-
-.sh__stats {
-  position: relative;
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 1px;
-  margin: 0;
-  border-top: 1px solid color-mix(in srgb, #0e7490 14%, transparent);
-  background: color-mix(in srgb, #0e7490 14%, transparent);
-}
-
-.stat {
-  padding: 13px 20px;
-  background: color-mix(in srgb, #ecfeff 84%, transparent);
-  animation: stat-in 520ms var(--ot-ease-out) backwards;
-  animation-delay: calc(var(--s) * 70ms + 120ms);
-}
-
-@keyframes stat-in {
-  from {
-    opacity: 0;
-    transform: translateY(7px);
-  }
-}
-
-.stat__label {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 0.66rem;
-  font-weight: 800;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: #0e7490;
-}
-
-.stat__label i {
-  font-size: 11px;
-}
-
-.stat__value {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 2px 7px;
-  margin: 3px 0 0;
-  font-size: var(--ot-t-lg);
-  font-weight: 900;
-  color: #083344;
-  font-variant-numeric: tabular-nums;
-}
-
-.stat__value small {
-  font-size: 0.64rem;
-  font-weight: 700;
-  color: #0e7490;
-  opacity: 0.85;
-}
-
-/* ---- Now / next ---------------------------------------------------------- */
-
-.next {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
-  padding: 12px 18px;
-  border: 1px solid var(--ot-border-soft);
-  border-radius: var(--ot-r-xl);
-  background: var(--ot-surface);
-  box-shadow: var(--ot-shadow-sm);
-}
-
-.next__flag {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  flex: none;
-  padding: 5px 12px;
-  border-radius: var(--ot-r-pill);
-  background: var(--ot-surface-3);
-  font-size: var(--ot-t-xs);
-  font-weight: 800;
-  color: var(--ot-text-muted);
-}
-
-.next__flag.is-live {
-  background: color-mix(in srgb, var(--ot-danger) 12%, transparent);
-  color: #be123c;
-}
-
-.next__flag.is-live i {
-  animation: pulse 1.6s var(--ot-ease) infinite;
-}
-
-@keyframes pulse {
-  50% {
-    opacity: 0.35;
-  }
-}
-
-.next__card {
-  flex: 1;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 4px 12px;
-  min-width: 0;
-  padding: 0;
-  border: none;
-  background: none;
-  font: inherit;
-  text-align: start;
-  cursor: pointer;
-}
-
-.next__code {
-  font-size: var(--ot-t-md);
-  font-weight: 800;
-  color: var(--ot-text);
-}
-
-.next__name {
-  font-size: var(--ot-t-sm);
-  color: var(--ot-text-muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.next__meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 14px;
-  font-size: var(--ot-t-xs);
-  color: var(--ot-text-muted);
-}
-
-.next__meta i {
-  margin-inline-end: 3px;
-}
-
-.next__when {
-  flex: none;
-  font-size: var(--ot-t-xs);
-  font-weight: 800;
-  color: #0e7490;
-}
-
-/* ---- The week ------------------------------------------------------------ */
-
-.panel {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 14px;
-  padding: 18px 20px;
-  border: 1px solid var(--ot-border-soft);
-  border-radius: var(--ot-r-xl);
-  background: var(--ot-surface);
-  box-shadow: var(--ot-shadow-sm);
-}
-
-.panel__head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 10px 16px;
-}
-
-.panel__title {
-  margin: 0;
-  font-size: var(--ot-t-md);
-  font-weight: 800;
-  color: var(--ot-text);
-}
-
-.panel__hint {
-  margin: 3px 0 0;
-  font-size: var(--ot-t-xs);
-  color: var(--ot-text-muted);
-  line-height: 1.55;
-}
-
-.issue {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  margin: 0;
-  padding: 9px 13px;
-  border: 1px solid color-mix(in srgb, var(--ot-amber) 30%, transparent);
-  border-radius: var(--ot-r-md);
-  background: color-mix(in srgb, var(--ot-amber) 8%, var(--ot-surface));
-  font-size: var(--ot-t-xs);
-  color: #92400e;
-  line-height: 1.55;
-}
-
-.issue i {
-  flex: none;
-  margin-top: 2px;
-  font-size: 12px;
-}
-
-.issue strong {
-  margin-inline-end: 5px;
-}
-
-.issue__list {
-  display: block;
-  margin-top: 3px;
-  font-variant-numeric: tabular-nums;
-  opacity: 0.85;
-}
-
-/* ---- Loading, empty, error ----------------------------------------------- */
-
-.skel-stack {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 16px;
-}
-
-.skel {
-  height: 148px;
-  border-radius: var(--ot-r-xl);
-  background: linear-gradient(
-    90deg,
-    var(--ot-surface-3) 25%,
-    color-mix(in srgb, var(--ot-surface-3) 55%, #fff) 37%,
-    var(--ot-surface-3) 63%
-  );
-  background-size: 400% 100%;
-  animation: shimmer 1.5s var(--ot-ease) infinite;
-  animation-delay: calc(var(--i) * 90ms);
-}
-
-@keyframes shimmer {
-  from {
-    background-position: 100% 0;
-  }
-  to {
-    background-position: 0 0;
-  }
-}
-
-.sempty {
-  display: grid;
-  justify-items: center;
-  gap: 9px;
-  padding: 54px 24px;
-  border: 1px solid var(--ot-border-soft);
-  border-radius: var(--ot-r-xl);
-  background: var(--ot-surface);
-  text-align: center;
-}
-
-.sempty__icon {
-  display: grid;
-  place-items: center;
-  width: 54px;
-  height: 54px;
-  border-radius: 50%;
-  background: var(--ot-surface-3);
-  color: var(--ot-text-faint);
-  font-size: 21px;
-}
-
-.sempty__title {
-  margin: 4px 0 0;
-  font-size: var(--ot-t-md);
-  font-weight: 800;
-  color: var(--ot-text);
-}
-
-.sempty__text {
-  margin: 0 0 6px;
-  max-width: 46ch;
-  font-size: var(--ot-t-sm);
-  color: var(--ot-text-muted);
-  line-height: 1.6;
-}
-
-.swap-enter-active,
-.swap-leave-active {
-  transition:
-    opacity var(--ot-d-base) var(--ot-ease),
-    transform var(--ot-d-base) var(--ot-ease);
-}
-
-.swap-enter-from,
-.swap-leave-to {
-  opacity: 0;
-  transform: translateY(6px);
-}
-
-@media (max-width: 900px) {
-  .sh__body {
-    flex-wrap: wrap;
-  }
-
-  .sh__stats {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 560px) {
-  .sh__body {
-    padding: 18px;
-  }
-
-  .sh__rig {
-    display: none;
-  }
-
-  .sh__actions {
-    width: 100%;
-  }
-
-  .stat {
-    padding: 11px 14px;
-  }
-
-  .panel {
-    padding: 16px 14px;
-  }
-
-  .next__when {
-    width: 100%;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .sh__orb,
-  .sh__rig-inner,
-  .sh__bar,
-  .sh__meter-fill,
-  .skel,
-  .next__flag.is-live i {
-    animation: none;
-  }
-}
-</style>

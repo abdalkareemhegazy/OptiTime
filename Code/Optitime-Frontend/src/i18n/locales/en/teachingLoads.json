@@ -1,0 +1,122 @@
+{
+  "pages": {
+    "teachingLoads": {
+      "title": "Teaching loads",
+      "subtitle": "Each teacher's weekly hours in a term against the least and most their profile allows: from the sections they are given, with what the published timetable places beside it.",
+      "stats": {
+        "teachers": "Teachers",
+        "over": "Over the most",
+        "under": "Under the least",
+        "within": "Within limits",
+        "hours": "Hours given",
+        "unassigned": "Sections without a teacher"
+      },
+      "excel": {
+        "button": "Download Excel",
+        "sheet": "Loads",
+        "teacher": "Teacher",
+        "department": "Department",
+        "rank": "Rank",
+        "partTime": "Part-time",
+        "min": "Least (h)",
+        "max": "Most (h)",
+        "load": "Load (h)",
+        "scheduled": "In the published timetable (h)",
+        "sections": "Sections",
+        "status": "Status",
+        "yes": "Yes",
+        "done": "Excel file downloaded.",
+        "failed": "The Excel file could not be made."
+      },
+      "filters": {
+        "unit": "Faculty or department",
+        "term": "Term",
+        "search": "Search by teacher or department",
+        "status": "Status"
+      },
+      "units": {
+        "all": "The whole institution",
+        "wholeFaculty": "All of {name}",
+        "hours": "{n} h"
+      },
+      "statuses": {
+        "all": "All",
+        "over": "Over",
+        "under": "Under",
+        "within": "Within",
+        "unset": "No limits"
+      },
+      "notPublished": "This term's timetable is not published yet; the loads come from the sections given alone.",
+      "unassigned": "Sections here without a teacher: {n} — hours: {h}",
+      "retry": "Try again",
+      "noTerm": "No terms yet.",
+      "empty": {
+        "title": "No teachers here",
+        "text": "The chosen department or faculty has no teachers this term."
+      },
+      "legend": {
+        "label": "How to read the bar",
+        "band": "Allowed range",
+        "bar": "Load from sections",
+        "tick": "In the published timetable"
+      },
+      "table": {
+        "label": "Teachers' loads",
+        "teacher": "Teacher",
+        "department": "Department",
+        "load": "Weekly load against the limits",
+        "scheduled": "In the published timetable",
+        "sections": "Sections",
+        "status": "Status",
+        "none": "No teachers match these filters.",
+        "unplaced": "Not placed: {n}",
+        "overBy": "Over by {n}",
+        "shortBy": "Short by {n}"
+      },
+      "partTime": "Part-time",
+      "inactive": "Inactive",
+      "range": {
+        "both": "Range {range} h",
+        "max": "Up to {max} h",
+        "min": "From {min} h",
+        "none": "No limits"
+      },
+      "bar": {
+        "load": "Load: {n}",
+        "scheduled": "In the timetable: {n}"
+      },
+      "panel": {
+        "close": "Close",
+        "eyebrow": "Teaching load",
+        "load": "Load",
+        "scheduled": "In the published timetable",
+        "sections": "Sections",
+        "over": "Over the most by",
+        "short": "Under the least by",
+        "title": "Sections given this term",
+        "none": "No sections given this term.",
+        "components": {
+          "theory": "Theory",
+          "lab": "Lab",
+          "tutorial": "Tutorial"
+        },
+        "section": "Section {name}",
+        "roles": {
+          "primary": "Main teacher",
+          "co_instructor": "Co-teacher",
+          "assistant": "Teaching assistant"
+        },
+        "share": "Share: {n}%",
+        "counts": "Counts: {n}",
+        "ofSection": "of {n}",
+        "placed": "In the timetable: {n}",
+        "meetings": "Its meetings in the published timetable",
+        "weeks": {
+          "odd": "Odd weeks",
+          "even": "Even weeks"
+        },
+        "notPlaced": "Not placed in the published timetable yet"
+      }
+    }
+  }
+}
