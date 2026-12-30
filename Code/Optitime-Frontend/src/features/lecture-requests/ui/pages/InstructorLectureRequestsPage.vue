@@ -1,206 +1,198 @@
 <template>
-  <AppShell :page-title="t('routes.instructorLectureRequests')">
-    <div class="mr-page">
-      <!-- Hero -->
-      <header class="mh">
-        <div class="mh__cover" aria-hidden="true">
-          <span class="mh__orb mh__orb--a"></span>
-          <span class="mh__orb mh__orb--b"></span>
-          <span class="mh__grid"></span>
-        </div>
+  <div class="mr-page">
+    <!-- Hero -->
+    <header class="mh">
+      <div class="mh__cover" aria-hidden="true">
+        <span class="mh__orb mh__orb--a"></span>
+        <span class="mh__orb mh__orb--b"></span>
+        <span class="mh__grid"></span>
+      </div>
 
-        <div class="mh__body">
-          <!-- A small stack of notes, standing on a tilted plane -->
-          <div class="mh__rig" aria-hidden="true">
-            <div class="mh__rig-inner">
-              <span class="mh__card mh__card--back"></span>
-              <span class="mh__card mh__card--mid"></span>
-              <span class="mh__card mh__card--front"></span>
-            </div>
-          </div>
-
-          <div class="mh__text">
-            <span class="mh__eyebrow">
-              <i class="bi bi-send" aria-hidden="true"></i>
-              {{ t(`${KEY}.hero.eyebrow`) }}
-            </span>
-            <h1 class="mh__title">{{ t(`${KEY}.title`) }}</h1>
-            <p class="mh__subtitle">{{ t(`${KEY}.subtitle`) }}</p>
-          </div>
-
-          <div class="mh__actions">
-            <!-- A button, not a link: it moves the router rather than carrying an
-                 href, and as an anchor it picked up link styling it should not have. -->
-            <AppActionButton icon="bi bi-calendar3-week" variant="ghost" @click="goToSchedule">
-              {{ t(`${KEY}.actions.fromSchedule`) }}
-            </AppActionButton>
-            <AppActionButton
-              icon="bi bi-arrow-clockwise"
-              :loading="loading"
-              variant="ghost"
-              @click="retry"
-            >
-              {{ t(`${KEY}.actions.refresh`) }}
-            </AppActionButton>
+      <div class="mh__body">
+        <!-- A small stack of notes, standing on a tilted plane -->
+        <div class="mh__rig" aria-hidden="true">
+          <div class="mh__rig-inner">
+            <span class="mh__card mh__card--back"></span>
+            <span class="mh__card mh__card--mid"></span>
+            <span class="mh__card mh__card--front"></span>
           </div>
         </div>
 
-        <dl class="mh__stats">
-          <button
-            v-for="(stat, index) in statCells"
-            :key="stat.key"
-            type="button"
-            class="stat"
-            :class="{ 'is-on': filters.status === stat.status }"
-            :style="{ '--s': index }"
-            @click="setFilter('status', filters.status === stat.status ? 'all' : stat.status)"
-          >
-            <dt class="stat__label">
-              <i :class="stat.icon" aria-hidden="true"></i>
-              {{ stat.label }}
-            </dt>
-            <dd class="stat__value" :class="stat.tone ? `stat__value--${stat.tone}` : ''">
-              <AppCountUp :delay="index * 80" :value="stat.value" />
-            </dd>
-          </button>
-        </dl>
-      </header>
+        <div class="mh__text">
+          <span class="mh__eyebrow">
+            <i class="bi bi-send" aria-hidden="true"></i>
+            {{ t(`${KEY}.hero.eyebrow`) }}
+          </span>
+          <h1 class="mh__title">{{ t(`${KEY}.title`) }}</h1>
+          <p class="mh__subtitle">{{ t(`${KEY}.subtitle`) }}</p>
+        </div>
 
-      <transition name="swap" mode="out-in">
-        <section v-if="view === 'forbidden'" key="forbidden" class="mempty mempty--card">
-          <span class="mempty__icon"><i class="bi bi-lock" aria-hidden="true"></i></span>
-          <h2 class="mempty__title">{{ t(`${KEY}.empty.forbiddenTitle`) }}</h2>
-          <p class="mempty__text">{{ t(`${KEY}.empty.forbiddenText`) }}</p>
-        </section>
+        <div class="mh__actions">
+          <!-- A button, not a link: it moves the router rather than carrying an
+               href, and as an anchor it picked up link styling it should not have. -->
+          <AppButton icon="bi bi-calendar3-week" variant="ghost" @click="goToSchedule">
+            {{ t(`${KEY}.actions.fromSchedule`) }}
+          </AppButton>
+          <AppButton icon="bi bi-arrow-clockwise" :loading="loading" variant="ghost" @click="retry">
+            {{ t(`${KEY}.actions.refresh`) }}
+          </AppButton>
+        </div>
+      </div>
 
-        <div v-else key="list" class="panel">
-          <div class="filters">
-            <div class="filters__search">
-              <i class="bi bi-search" aria-hidden="true"></i>
-              <input
-                :id="`${uid}-search`"
-                class="filters__input"
-                type="search"
-                :placeholder="t(`${KEY}.filters.searchPlaceholder`)"
-                :value="filters.search"
-                @input="setFilter('search', $event.target.value)"
-              />
-            </div>
+      <dl class="mh__stats">
+        <button
+          v-for="(stat, index) in statCells"
+          :key="stat.key"
+          type="button"
+          class="stat"
+          :class="{ 'is-on': filters.status === stat.status }"
+          :style="{ '--s': index }"
+          @click="setFilter('status', filters.status === stat.status ? 'all' : stat.status)"
+        >
+          <dt class="stat__label">
+            <i :class="stat.icon" aria-hidden="true"></i>
+            {{ stat.label }}
+          </dt>
+          <dd class="stat__value" :class="stat.tone ? `stat__value--${stat.tone}` : ''">
+            <AppCountUp :delay="index * 80" :value="stat.value" />
+          </dd>
+        </button>
+      </dl>
+    </header>
 
-            <label class="pick">
-              <span class="pick__label">{{ t(`${KEY}.filters.status`) }}</span>
-              <span class="pick__control">
-                <select :value="filters.status" @change="setFilter('status', $event.target.value)">
-                  <option value="all">{{ t(`${KEY}.filters.allStatuses`) }}</option>
-                  <option v-for="value in STATUSES" :key="value" :value="value">
-                    {{ t(`${KEY}.statuses.${value}`) }}
-                  </option>
-                </select>
-                <i class="bi bi-chevron-down" aria-hidden="true"></i>
-              </span>
-            </label>
+    <transition name="swap" mode="out-in">
+      <section v-if="view === 'forbidden'" key="forbidden" class="mempty mempty--card">
+        <span class="mempty__icon"><i class="bi bi-lock" aria-hidden="true"></i></span>
+        <h2 class="mempty__title">{{ t(`${KEY}.empty.forbiddenTitle`) }}</h2>
+        <p class="mempty__text">{{ t(`${KEY}.empty.forbiddenText`) }}</p>
+      </section>
 
-            <label class="pick">
-              <span class="pick__label">{{ t(`${KEY}.filters.type`) }}</span>
-              <span class="pick__control">
-                <select :value="filters.type" @change="setFilter('type', $event.target.value)">
-                  <option value="all">{{ t(`${KEY}.filters.allTypes`) }}</option>
-                  <option v-for="value in TYPES" :key="value" :value="value">
-                    {{ t(`${KEY}.types.${value}`) }}
-                  </option>
-                </select>
-                <i class="bi bi-chevron-down" aria-hidden="true"></i>
-              </span>
-            </label>
-
-            <button v-if="isFiltered" type="button" class="clear" @click="clearFilters">
-              <i class="bi bi-x-lg" aria-hidden="true"></i>
-              {{ t(`${KEY}.actions.clearFilters`) }}
-            </button>
-          </div>
-
-          <div v-if="view === 'loading'" class="skel-stack" aria-busy="true">
-            <div v-for="n in 4" :key="n" class="skel" :style="{ '--i': n }"></div>
-          </div>
-
-          <div v-else-if="view === 'error'" class="mempty">
-            <span class="mempty__icon"><i class="bi bi-wifi-off" aria-hidden="true"></i></span>
-            <h2 class="mempty__title">{{ t(`${KEY}.empty.errorTitle`) }}</h2>
-            <p class="mempty__text">{{ t(`${KEY}.empty.errorText`) }}</p>
-            <AppActionButton icon="bi bi-arrow-clockwise" :loading="loading" @click="retry">
-              {{ t(`${KEY}.actions.retry`) }}
-            </AppActionButton>
-          </div>
-
-          <div v-else-if="view === 'empty'" class="mempty">
-            <span class="mempty__icon"><i class="bi bi-inbox" aria-hidden="true"></i></span>
-            <h2 class="mempty__title">
-              {{ isFiltered ? t(`${KEY}.empty.filteredTitle`) : t(`${KEY}.empty.title`) }}
-            </h2>
-            <p class="mempty__text">
-              {{ isFiltered ? t(`${KEY}.empty.filteredText`) : t(`${KEY}.empty.text`) }}
-            </p>
-            <AppActionButton v-if="isFiltered" icon="bi bi-x-lg" @click="clearFilters">
-              {{ t(`${KEY}.actions.clearFilters`) }}
-            </AppActionButton>
-            <AppActionButton v-else icon="bi bi-calendar3-week" @click="goToSchedule">
-              {{ t(`${KEY}.actions.fromSchedule`) }}
-            </AppActionButton>
-          </div>
-
-          <ul v-else class="rows">
-            <MyRequestRow
-              v-for="row in rows"
-              :key="row.id"
-              :can-delete="can.remove.value"
-              :can-edit="can.edit.value"
-              :course="courseLabel(row)"
-              :date="dateLabel(row.requested_date)"
-              :lecture="lectureParts(row)"
-              :reviewed="reviewedLabel(row)"
-              :row="row"
-              @delete="openDelete"
-              @edit="openEdit"
+      <div v-else key="list" class="panel">
+        <div class="filters">
+          <div class="filters__search">
+            <i class="bi bi-search" aria-hidden="true"></i>
+            <input
+              :id="`${uid}-search`"
+              class="filters__input"
+              type="search"
+              :placeholder="t(`${KEY}.filters.searchPlaceholder`)"
+              :value="filters.search"
+              @input="setFilter('search', $event.target.value)"
             />
-          </ul>
+          </div>
+
+          <label class="pick">
+            <span class="pick__label">{{ t(`${KEY}.filters.status`) }}</span>
+            <span class="pick__control">
+              <select :value="filters.status" @change="setFilter('status', $event.target.value)">
+                <option value="all">{{ t(`${KEY}.filters.allStatuses`) }}</option>
+                <option v-for="value in STATUSES" :key="value" :value="value">
+                  {{ t(`${KEY}.statuses.${value}`) }}
+                </option>
+              </select>
+              <i class="bi bi-chevron-down" aria-hidden="true"></i>
+            </span>
+          </label>
+
+          <label class="pick">
+            <span class="pick__label">{{ t(`${KEY}.filters.type`) }}</span>
+            <span class="pick__control">
+              <select :value="filters.type" @change="setFilter('type', $event.target.value)">
+                <option value="all">{{ t(`${KEY}.filters.allTypes`) }}</option>
+                <option v-for="value in TYPES" :key="value" :value="value">
+                  {{ t(`${KEY}.types.${value}`) }}
+                </option>
+              </select>
+              <i class="bi bi-chevron-down" aria-hidden="true"></i>
+            </span>
+          </label>
+
+          <button v-if="isFiltered" type="button" class="clear" @click="clearFilters">
+            <i class="bi bi-x-lg" aria-hidden="true"></i>
+            {{ t(`${KEY}.actions.clearFilters`) }}
+          </button>
         </div>
-      </transition>
-    </div>
 
-    <EditRequestDialog
-      :course="active ? courseLabel(active) : ''"
-      :draft="draft"
-      :lecture="active ? lectureParts(active) : {}"
-      :lecture-day-label="active ? dayLabel(active.lecture_day) : ''"
-      :row="active"
-      :saving="saving"
-      :server-error="serverError"
-      @close="closeEdit"
-      @submit="submitEdit"
-      @update:date="setDraft('requested_date', $event)"
-      @update:note="setDraft('note', $event)"
-    />
+        <div v-if="view === 'loading'" class="skel-stack" aria-busy="true">
+          <div v-for="n in 4" :key="n" class="skel" :style="{ '--i': n }"></div>
+        </div>
 
-    <AppConfirmDialog
-      :cancel-text="t('common.actions.cancel')"
-      :confirm-text="t(`${KEY}.confirm.withdraw`)"
-      :message="t(`${KEY}.confirm.message`)"
-      :open="Boolean(doomed)"
-      :title="t(`${KEY}.confirm.title`)"
-      @cancel="closeDelete"
-      @confirm="confirmDelete"
-    />
-  </AppShell>
+        <div v-else-if="view === 'error'" class="mempty">
+          <span class="mempty__icon"><i class="bi bi-wifi-off" aria-hidden="true"></i></span>
+          <h2 class="mempty__title">{{ t(`${KEY}.empty.errorTitle`) }}</h2>
+          <p class="mempty__text">{{ t(`${KEY}.empty.errorText`) }}</p>
+          <AppButton icon="bi bi-arrow-clockwise" :loading="loading" @click="retry">
+            {{ t(`${KEY}.actions.retry`) }}
+          </AppButton>
+        </div>
+
+        <div v-else-if="view === 'empty'" class="mempty">
+          <span class="mempty__icon"><i class="bi bi-inbox" aria-hidden="true"></i></span>
+          <h2 class="mempty__title">
+            {{ isFiltered ? t(`${KEY}.empty.filteredTitle`) : t(`${KEY}.empty.title`) }}
+          </h2>
+          <p class="mempty__text">
+            {{ isFiltered ? t(`${KEY}.empty.filteredText`) : t(`${KEY}.empty.text`) }}
+          </p>
+          <AppButton v-if="isFiltered" icon="bi bi-x-lg" @click="clearFilters">
+            {{ t(`${KEY}.actions.clearFilters`) }}
+          </AppButton>
+          <AppButton v-else icon="bi bi-calendar3-week" @click="goToSchedule">
+            {{ t(`${KEY}.actions.fromSchedule`) }}
+          </AppButton>
+        </div>
+
+        <ul v-else class="rows">
+          <MyRequestRow
+            v-for="row in rows"
+            :key="row.id"
+            :can-delete="can.remove.value"
+            :can-edit="can.edit.value"
+            :course="courseLabel(row)"
+            :date="dateLabel(row.requested_date)"
+            :lecture="lectureParts(row)"
+            :reviewed="reviewedLabel(row)"
+            :row="row"
+            @delete="openDelete"
+            @edit="openEdit"
+          />
+        </ul>
+      </div>
+    </transition>
+  </div>
+
+  <EditRequestDialog
+    :course="active ? courseLabel(active) : ''"
+    :draft="draft"
+    :lecture="active ? lectureParts(active) : {}"
+    :lecture-day-label="active ? dayLabel(active.lecture_day) : ''"
+    :row="active"
+    :saving="saving"
+    :server-error="serverError"
+    @close="closeEdit"
+    @submit="submitEdit"
+    @update:date="setDraft('requested_date', $event)"
+    @update:note="setDraft('note', $event)"
+  />
+
+  <AppConfirmDialog
+    :cancel-text="t('common.actions.cancel')"
+    :confirm-text="t(`${KEY}.confirm.withdraw`)"
+    :message="t(`${KEY}.confirm.message`)"
+    :open="Boolean(doomed)"
+    :title="t(`${KEY}.confirm.title`)"
+    @cancel="closeDelete"
+    @confirm="confirmDelete"
+  />
 </template>
 
 <script setup>
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
-import AppActionButton from '@/components/common/AppActionButton.vue'
+import AppButton from '@/components/common/AppButton.vue'
 import AppConfirmDialog from '@/components/common/AppConfirmDialog.vue'
 import AppCountUp from '@/components/common/AppCountUp.vue'
-import AppShell from '@/components/layout/AppShell.vue'
 import { STATUSES, TYPES } from '@/features/lecture-requests/lib/lectureRequests'
 import { useInstructorLectureRequestsPage } from '@/features/lecture-requests/model/composables/useInstructorLectureRequestsPage'
 import EditRequestDialog from '@/features/lecture-requests/ui/components/EditRequestDialog.vue'
@@ -318,7 +310,7 @@ const statCells = computed(() => [
   width: 300px;
   height: 300px;
   background: radial-gradient(circle at 35% 35%, rgba(168, 85, 247, 0.2), transparent 70%);
-  animation: drift 15s var(--ot-ease) infinite;
+  animation: ot-drift 15s var(--ot-ease) infinite;
 }
 
 .mh__orb--b {
@@ -327,13 +319,7 @@ const statCells = computed(() => [
   width: 250px;
   height: 250px;
   background: radial-gradient(circle at 60% 40%, rgba(244, 114, 182, 0.14), transparent 70%);
-  animation: drift 19s var(--ot-ease) infinite reverse;
-}
-
-@keyframes drift {
-  50% {
-    transform: translate3d(-20px, 14px, 0) scale(1.07);
-  }
+  animation: ot-drift 19s var(--ot-ease) infinite reverse;
 }
 
 .mh__grid {
@@ -420,9 +406,9 @@ const statCells = computed(() => [
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  font-size: 0.68rem;
-  font-weight: 800;
-  letter-spacing: 0.08em;
+  font-size: var(--ot-t-xs);
+  font-weight: 600;
+  letter-spacing: var(--ot-track-wide);
   text-transform: uppercase;
   color: #7e22ce;
 }
@@ -430,9 +416,9 @@ const statCells = computed(() => [
 .mh__title {
   margin: 4px 0 0;
   font-size: var(--ot-t-xl);
-  font-weight: 900;
+  font-weight: 700;
   color: #4a044e;
-  letter-spacing: -0.01em;
+  letter-spacing: var(--ot-track-tight);
 }
 
 .mh__subtitle {
@@ -440,7 +426,7 @@ const statCells = computed(() => [
   max-width: 64ch;
   font-size: var(--ot-t-sm);
   color: #7e22ce;
-  line-height: 1.6;
+  line-height: var(--ot-lh-base);
 }
 
 .mh__actions {
@@ -470,7 +456,7 @@ const statCells = computed(() => [
   font: inherit;
   text-align: start;
   cursor: pointer;
-  animation: stat-in 520ms var(--ot-ease-out) backwards;
+  animation: ot-settle 520ms var(--ot-ease-out) backwards;
   animation-delay: calc(var(--s) * 70ms + 120ms);
   transition: background var(--ot-d-fast) var(--ot-ease);
 }
@@ -489,20 +475,13 @@ const statCells = computed(() => [
   box-shadow: var(--ot-ring);
 }
 
-@keyframes stat-in {
-  from {
-    opacity: 0;
-    transform: translateY(7px);
-  }
-}
-
 .stat__label {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 0.66rem;
-  font-weight: 800;
-  letter-spacing: 0.04em;
+  font-size: var(--ot-t-2xs);
+  font-weight: 600;
+  letter-spacing: var(--ot-track-wide);
   text-transform: uppercase;
   color: #7e22ce;
 }
@@ -514,7 +493,7 @@ const statCells = computed(() => [
 .stat__value {
   margin: 3px 0 0;
   font-size: var(--ot-t-lg);
-  font-weight: 900;
+  font-weight: 700;
   color: #4a044e;
   font-variant-numeric: tabular-nums;
 }
@@ -617,9 +596,9 @@ const statCells = computed(() => [
 }
 
 .pick__label {
-  font-size: 0.62rem;
-  font-weight: 800;
-  letter-spacing: 0.03em;
+  font-size: var(--ot-t-2xs);
+  font-weight: 600;
+  letter-spacing: var(--ot-track-wide);
   text-transform: uppercase;
   color: var(--ot-text-faint);
 }
@@ -639,7 +618,7 @@ const statCells = computed(() => [
   background: var(--ot-surface);
   font: inherit;
   font-size: var(--ot-t-xs);
-  font-weight: 700;
+  font-weight: 600;
   color: var(--ot-text);
   appearance: none;
   cursor: pointer;
@@ -671,7 +650,7 @@ const statCells = computed(() => [
   color: #be123c;
   font: inherit;
   font-size: var(--ot-t-xs);
-  font-weight: 800;
+  font-weight: 600;
   cursor: pointer;
 }
 
@@ -708,17 +687,8 @@ const statCells = computed(() => [
     var(--ot-surface) 63%
   );
   background-size: 400% 100%;
-  animation: shimmer 1.5s var(--ot-ease) infinite;
+  animation: ot-sweep 1.5s var(--ot-ease) infinite;
   animation-delay: calc(var(--i) * 90ms);
-}
-
-@keyframes shimmer {
-  from {
-    background-position: 100% 0;
-  }
-  to {
-    background-position: 0 0;
-  }
 }
 
 .mempty {
@@ -749,7 +719,7 @@ const statCells = computed(() => [
 .mempty__title {
   margin: 4px 0 0;
   font-size: var(--ot-t-md);
-  font-weight: 800;
+  font-weight: 600;
   color: var(--ot-text);
 }
 
@@ -758,7 +728,7 @@ const statCells = computed(() => [
   max-width: 46ch;
   font-size: var(--ot-t-sm);
   color: var(--ot-text-muted);
-  line-height: 1.6;
+  line-height: var(--ot-lh-base);
 }
 
 .swap-enter-active,

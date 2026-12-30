@@ -1,179 +1,179 @@
 <template>
-  <AppShell :page-title="t('routes.coordinatorLectureRequests')">
-    <div class="lr">
-      <!-- Hero -->
-      <header class="lh">
-        <div class="lh__cover" aria-hidden="true">
-          <span class="lh__orb lh__orb--a"></span>
-          <span class="lh__orb lh__orb--b"></span>
-          <span class="lh__grid"></span>
-        </div>
+  <div class="lr">
+    <!-- Hero -->
+    <header class="lh">
+      <div class="lh__cover" aria-hidden="true">
+        <span class="lh__orb lh__orb--a"></span>
+        <span class="lh__orb lh__orb--b"></span>
+        <span class="lh__grid"></span>
+      </div>
 
-        <div class="lh__body">
-          <!-- Two envelopes on a tilted plane, in three dimensions -->
-          <div class="lh__rig" aria-hidden="true">
-            <div class="lh__rig-inner">
-              <span class="lh__card lh__card--back"></span>
-              <span class="lh__card lh__card--front"></span>
-            </div>
-          </div>
-
-          <div class="lh__text">
-            <h1 class="lh__title">{{ t(`${KEY}.title`) }}</h1>
-            <p class="lh__subtitle">{{ t(`${KEY}.subtitle`) }}</p>
-          </div>
-
-          <div class="lh__actions">
-            <AppActionButton
-              icon="bi bi-arrow-clockwise"
-              :loading="loading"
-              variant="ghost"
-              @click="retry"
-            >
-              {{ t(`${KEY}.actions.refresh`) }}
-            </AppActionButton>
+      <div class="lh__body">
+        <!-- Two envelopes on a tilted plane, in three dimensions -->
+        <div class="lh__rig" aria-hidden="true">
+          <div class="lh__rig-inner">
+            <span class="lh__card lh__card--back"></span>
+            <span class="lh__card lh__card--front"></span>
           </div>
         </div>
 
-        <dl class="lh__stats">
-          <button
-            v-for="(stat, index) in statCells"
-            :key="stat.key"
-            type="button"
-            class="stat"
-            :class="{ 'is-on': filters.status === stat.status }"
-            :style="{ '--s': index }"
-            @click="setFilter('status', filters.status === stat.status ? 'all' : stat.status)"
-          >
-            <dt class="stat__label">
-              <i :class="stat.icon" aria-hidden="true"></i>
-              {{ stat.label }}
-            </dt>
-            <dd class="stat__value" :class="stat.tone ? `stat__value--${stat.tone}` : ''">
-              <AppCountUp :delay="index * 80" :value="stat.value" />
-            </dd>
-          </button>
-        </dl>
-      </header>
+        <div class="lh__text">
+          <h1 class="lh__title">{{ t(`${KEY}.title`) }}</h1>
+          <p class="lh__subtitle">{{ t(`${KEY}.subtitle`) }}</p>
+        </div>
 
-      <transition name="swap" mode="out-in">
-        <section v-if="!can.view.value" key="forbidden" class="lempty">
-          <span class="lempty__icon"><i class="bi bi-lock" aria-hidden="true"></i></span>
-          <h2 class="lempty__title">{{ t(`${KEY}.empty.forbiddenTitle`) }}</h2>
-          <p class="lempty__text">{{ t(`${KEY}.empty.forbiddenText`) }}</p>
-        </section>
+        <div class="lh__actions">
+          <AppButton icon="bi bi-arrow-clockwise" :loading="loading" variant="ghost" @click="retry">
+            {{ t(`${KEY}.actions.refresh`) }}
+          </AppButton>
+        </div>
+      </div>
 
-        <div v-else key="list" class="panel">
-          <!-- Filters -->
-          <div class="filters">
-            <div class="filters__search">
-              <i class="bi bi-search" aria-hidden="true"></i>
-              <input
-                :id="`${uid}-search`"
-                class="filters__input"
-                type="search"
-                :placeholder="t(`${KEY}.filters.searchPlaceholder`)"
-                :value="filters.search"
-                @input="setFilter('search', $event.target.value)"
-              />
-            </div>
+      <dl class="lh__stats">
+        <button
+          v-for="(stat, index) in statCells"
+          :key="stat.key"
+          type="button"
+          class="stat"
+          :class="{ 'is-on': filters.status === stat.status }"
+          :style="{ '--s': index }"
+          @click="setFilter('status', filters.status === stat.status ? 'all' : stat.status)"
+        >
+          <dt class="stat__label">
+            <i :class="stat.icon" aria-hidden="true"></i>
+            {{ stat.label }}
+          </dt>
+          <dd class="stat__value" :class="stat.tone ? `stat__value--${stat.tone}` : ''">
+            <AppCountUp :delay="index * 80" :value="stat.value" />
+          </dd>
+        </button>
+      </dl>
+    </header>
 
-            <label class="pick">
-              <span class="pick__label">{{ t(`${KEY}.filters.status`) }}</span>
-              <span class="pick__control">
-                <select :value="filters.status" @change="setFilter('status', $event.target.value)">
-                  <option value="all">{{ t(`${KEY}.filters.allStatuses`) }}</option>
-                  <option v-for="value in STATUSES" :key="value" :value="value">
-                    {{ t(`${KEY}.statuses.${value}`) }}
-                  </option>
-                </select>
-                <i class="bi bi-chevron-down" aria-hidden="true"></i>
-              </span>
-            </label>
+    <transition name="swap" mode="out-in">
+      <section v-if="!can.view.value" key="forbidden" class="lempty">
+        <span class="lempty__icon"><i class="bi bi-lock" aria-hidden="true"></i></span>
+        <h2 class="lempty__title">{{ t(`${KEY}.empty.forbiddenTitle`) }}</h2>
+        <p class="lempty__text">{{ t(`${KEY}.empty.forbiddenText`) }}</p>
+      </section>
 
-            <label class="pick">
-              <span class="pick__label">{{ t(`${KEY}.filters.type`) }}</span>
-              <span class="pick__control">
-                <select :value="filters.type" @change="setFilter('type', $event.target.value)">
-                  <option value="all">{{ t(`${KEY}.filters.allTypes`) }}</option>
-                  <option v-for="value in TYPES" :key="value" :value="value">
-                    {{ t(`${KEY}.types.${value}`) }}
-                  </option>
-                </select>
-                <i class="bi bi-chevron-down" aria-hidden="true"></i>
-              </span>
-            </label>
-
-            <button v-if="isFiltered" type="button" class="clear" @click="clearFilters">
-              <i class="bi bi-x-lg" aria-hidden="true"></i>
-              {{ t(`${KEY}.actions.clearFilters`) }}
-            </button>
-          </div>
-
-          <!-- The requests -->
-          <div v-if="loading && !loaded" class="skel-stack" aria-busy="true">
-            <div v-for="n in 5" :key="n" class="skel" :style="{ '--i': n }"></div>
-          </div>
-
-          <div v-else-if="loadError" class="lempty">
-            <span class="lempty__icon"><i class="bi bi-wifi-off" aria-hidden="true"></i></span>
-            <h2 class="lempty__title">{{ t(`${KEY}.empty.errorTitle`) }}</h2>
-            <p class="lempty__text">{{ t(`${KEY}.empty.errorText`) }}</p>
-            <AppActionButton icon="bi bi-arrow-clockwise" :loading="loading" @click="retry">
-              {{ t(`${KEY}.actions.retry`) }}
-            </AppActionButton>
-          </div>
-
-          <div v-else-if="isEmpty" class="lempty">
-            <span class="lempty__icon"><i class="bi bi-inbox" aria-hidden="true"></i></span>
-            <h2 class="lempty__title">
-              {{ isFiltered ? t(`${KEY}.empty.filteredTitle`) : t(`${KEY}.empty.title`) }}
-            </h2>
-            <p class="lempty__text">
-              {{ isFiltered ? t(`${KEY}.empty.filteredText`) : t(`${KEY}.empty.text`) }}
-            </p>
-            <AppActionButton v-if="isFiltered" icon="bi bi-x-lg" @click="clearFilters">
-              {{ t(`${KEY}.actions.clearFilters`) }}
-            </AppActionButton>
-          </div>
-
-          <ul v-else class="rows">
-            <RequestRow
-              v-for="row in rows"
-              :key="row.id"
-              :can-review="can.review.value"
-              :course="courseLabel(row)"
-              :date="dateLabel(row.requested_date)"
-              :reviewed="reviewedLabel(row)"
-              :row="row"
-              @review="openReview"
+      <div v-else key="list" class="panel">
+        <!-- Filters -->
+        <div class="filters">
+          <div class="filters__search">
+            <i class="bi bi-search" aria-hidden="true"></i>
+            <input
+              :id="`${uid}-search`"
+              class="filters__input"
+              type="search"
+              :placeholder="t(`${KEY}.filters.searchPlaceholder`)"
+              :value="filters.search"
+              @input="setFilter('search', $event.target.value)"
             />
-          </ul>
-        </div>
-      </transition>
-    </div>
+          </div>
 
-    <ReviewRequestDialog
-      :course="active ? courseLabel(active) : ''"
-      :date="active ? dateLabel(active.requested_date) : ''"
-      :draft="draft"
-      :row="active"
-      :saving="saving"
-      :server-error="serverError"
-      @close="closeReview"
-      @submit="submitReview"
-      @update:note="setDraft('review_note', $event)"
-      @update:status="setDraft('status', $event)"
-    />
-  </AppShell>
+          <label class="pick">
+            <span class="pick__label">{{ t(`${KEY}.filters.status`) }}</span>
+            <span class="pick__control">
+              <select :value="filters.status" @change="setFilter('status', $event.target.value)">
+                <option value="all">{{ t(`${KEY}.filters.allStatuses`) }}</option>
+                <option v-for="value in STATUSES" :key="value" :value="value">
+                  {{ t(`${KEY}.statuses.${value}`) }}
+                </option>
+              </select>
+              <i class="bi bi-chevron-down" aria-hidden="true"></i>
+            </span>
+          </label>
+
+          <label class="pick">
+            <span class="pick__label">{{ t(`${KEY}.filters.type`) }}</span>
+            <span class="pick__control">
+              <select :value="filters.type" @change="setFilter('type', $event.target.value)">
+                <option value="all">{{ t(`${KEY}.filters.allTypes`) }}</option>
+                <option v-for="value in TYPES" :key="value" :value="value">
+                  {{ t(`${KEY}.types.${value}`) }}
+                </option>
+              </select>
+              <i class="bi bi-chevron-down" aria-hidden="true"></i>
+            </span>
+          </label>
+
+          <button v-if="isFiltered" type="button" class="clear" @click="clearFilters">
+            <i class="bi bi-x-lg" aria-hidden="true"></i>
+            {{ t(`${KEY}.actions.clearFilters`) }}
+          </button>
+        </div>
+
+        <!-- The requests -->
+        <div v-if="loading && !loaded" class="skel-stack" aria-busy="true">
+          <div v-for="n in 5" :key="n" class="skel" :style="{ '--i': n }"></div>
+        </div>
+
+        <div v-else-if="loadError" class="lempty">
+          <span class="lempty__icon"><i class="bi bi-wifi-off" aria-hidden="true"></i></span>
+          <h2 class="lempty__title">{{ t(`${KEY}.empty.errorTitle`) }}</h2>
+          <p class="lempty__text">{{ t(`${KEY}.empty.errorText`) }}</p>
+          <AppButton icon="bi bi-arrow-clockwise" :loading="loading" @click="retry">
+            {{ t(`${KEY}.actions.retry`) }}
+          </AppButton>
+        </div>
+
+        <div v-else-if="isEmpty" class="lempty">
+          <span class="lempty__icon"><i class="bi bi-inbox" aria-hidden="true"></i></span>
+          <h2 class="lempty__title">
+            {{ isFiltered ? t(`${KEY}.empty.filteredTitle`) : t(`${KEY}.empty.title`) }}
+          </h2>
+          <p class="lempty__text">
+            {{ isFiltered ? t(`${KEY}.empty.filteredText`) : t(`${KEY}.empty.text`) }}
+          </p>
+          <AppButton v-if="isFiltered" icon="bi bi-x-lg" @click="clearFilters">
+            {{ t(`${KEY}.actions.clearFilters`) }}
+          </AppButton>
+        </div>
+
+        <ul v-else class="rows">
+          <RequestRow
+            v-for="row in rows"
+            :key="row.id"
+            :assigning="assigning"
+            :can-review="can.review.value"
+            :course="courseLabel(row)"
+            :date="dateLabel(row.requested_date)"
+            :reviewed="reviewedLabel(row)"
+            :row="row"
+            :subs="substitutes[row.id] || null"
+            @assign="assign"
+            @retry="(item) => loadSubstitutes(item.id, { force: true })"
+            @review="openReview"
+          />
+        </ul>
+      </div>
+    </transition>
+  </div>
+
+  <ReviewRequestDialog
+    :assigning="assigning"
+    :course="active ? courseLabel(active) : ''"
+    :date="active ? dateLabel(active.requested_date) : ''"
+    :draft="draft"
+    :row="active"
+    :saving="saving"
+    :server-error="serverError"
+    :subs="active ? substitutes[active.id] || null : null"
+    @assign="(id, name) => assign(active, id, name)"
+    @close="closeReview"
+    @retry="active && loadSubstitutes(active.id, { force: true })"
+    @submit="submitReview"
+    @update:note="setDraft('review_note', $event)"
+    @update:status="setDraft('status', $event)"
+  />
 </template>
 
 <script setup>
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import AppActionButton from '@/components/common/AppActionButton.vue'
+import AppButton from '@/components/common/AppButton.vue'
 import AppCountUp from '@/components/common/AppCountUp.vue'
-import AppShell from '@/components/layout/AppShell.vue'
 import { STATUSES, TYPES } from '@/features/lecture-requests/lib/lectureRequests'
 import { useCoordinatorLectureRequestsPage } from '@/features/lecture-requests/model/composables/useCoordinatorLectureRequestsPage'
 import RequestRow from '@/features/lecture-requests/ui/components/RequestRow.vue'
@@ -203,6 +203,10 @@ const {
   courseLabel,
   dateLabel,
   reviewedLabel,
+  substitutes,
+  assigning,
+  loadSubstitutes,
+  assign,
   openReview,
   closeReview,
   setDraft,
@@ -219,6 +223,14 @@ const statCells = computed(() => [
     label: t(`${KEY}.stats.waiting`),
     value: counts.value.pending,
     tone: counts.value.pending > 0 ? 'warn' : '',
+  },
+  {
+    // Apologies a substitute teaches instead of calling the lecture off (step 9).
+    key: 'covered',
+    status: 'covered',
+    icon: 'bi bi-person-check',
+    label: t(`${KEY}.stats.covered`),
+    value: counts.value.covered,
   },
   {
     key: 'approved',
@@ -281,7 +293,7 @@ const statCells = computed(() => [
   width: 300px;
   height: 300px;
   background: radial-gradient(circle at 35% 35%, rgba(217, 119, 6, 0.2), transparent 70%);
-  animation: drift 14s var(--ot-ease-in-out) infinite;
+  animation: ot-drift 14s var(--ot-ease-in-out) infinite;
 }
 
 .lh__orb--b {
@@ -290,13 +302,7 @@ const statCells = computed(() => [
   width: 250px;
   height: 250px;
   background: radial-gradient(circle at 60% 40%, rgba(14, 165, 233, 0.12), transparent 70%);
-  animation: drift 18s var(--ot-ease-in-out) infinite reverse;
-}
-
-@keyframes drift {
-  50% {
-    transform: translate3d(-20px, 14px, 0) scale(1.07);
-  }
+  animation: ot-drift 18s var(--ot-ease-in-out) infinite reverse;
 }
 
 .lh__grid {
@@ -377,9 +383,9 @@ const statCells = computed(() => [
 .lh__title {
   margin: 0;
   font-size: var(--ot-t-xl);
-  font-weight: 900;
+  font-weight: 700;
   color: #7c2d12;
-  letter-spacing: -0.01em;
+  letter-spacing: var(--ot-track-tight);
 }
 
 .lh__subtitle {
@@ -387,7 +393,7 @@ const statCells = computed(() => [
   max-width: 64ch;
   font-size: var(--ot-t-sm);
   color: #b45309;
-  line-height: 1.6;
+  line-height: var(--ot-lh-base);
 }
 
 .lh__actions {
@@ -399,7 +405,7 @@ const statCells = computed(() => [
 .lh__stats {
   position: relative;
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 1px;
   margin: 0;
   border-top: 1px solid color-mix(in srgb, #b45309 14%, transparent);
@@ -414,7 +420,7 @@ const statCells = computed(() => [
   font: inherit;
   text-align: start;
   cursor: pointer;
-  animation: stat-in 520ms var(--ot-ease-out) backwards;
+  animation: ot-settle 520ms var(--ot-ease-out) backwards;
   animation-delay: calc(var(--s) * 70ms + 120ms);
   transition: background var(--ot-d-fast) var(--ot-ease);
 }
@@ -433,20 +439,13 @@ const statCells = computed(() => [
   box-shadow: var(--ot-ring);
 }
 
-@keyframes stat-in {
-  from {
-    opacity: 0;
-    transform: translateY(7px);
-  }
-}
-
 .stat__label {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 0.66rem;
-  font-weight: 800;
-  letter-spacing: 0.04em;
+  font-size: var(--ot-t-2xs);
+  font-weight: 600;
+  letter-spacing: var(--ot-track-wide);
   text-transform: uppercase;
   color: #b45309;
 }
@@ -458,7 +457,7 @@ const statCells = computed(() => [
 .stat__value {
   margin: 3px 0 0;
   font-size: var(--ot-t-lg);
-  font-weight: 900;
+  font-weight: 700;
   color: #7c2d12;
   font-variant-numeric: tabular-nums;
 }
@@ -474,6 +473,11 @@ const statCells = computed(() => [
 
   .lh__stats {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  /* Five counts in two columns: the last one takes the whole row. */
+  .lh__stats .stat:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
   }
 }
 
@@ -561,9 +565,9 @@ const statCells = computed(() => [
 }
 
 .pick__label {
-  font-size: 0.62rem;
-  font-weight: 800;
-  letter-spacing: 0.03em;
+  font-size: var(--ot-t-2xs);
+  font-weight: 600;
+  letter-spacing: var(--ot-track-wide);
   text-transform: uppercase;
   color: var(--ot-text-faint);
 }
@@ -583,7 +587,7 @@ const statCells = computed(() => [
   background: var(--ot-surface);
   font: inherit;
   font-size: var(--ot-t-xs);
-  font-weight: 700;
+  font-weight: 600;
   color: var(--ot-text);
   appearance: none;
   cursor: pointer;
@@ -615,7 +619,7 @@ const statCells = computed(() => [
   color: #be123c;
   font: inherit;
   font-size: var(--ot-t-xs);
-  font-weight: 800;
+  font-weight: 600;
   cursor: pointer;
 }
 
@@ -652,17 +656,8 @@ const statCells = computed(() => [
     var(--ot-surface) 63%
   );
   background-size: 400% 100%;
-  animation: shimmer 1.5s var(--ot-ease-in-out) infinite;
+  animation: ot-sweep 1.5s var(--ot-ease-in-out) infinite;
   animation-delay: calc(var(--i) * 90ms);
-}
-
-@keyframes shimmer {
-  from {
-    background-position: 100% 0;
-  }
-  to {
-    background-position: 0 0;
-  }
 }
 
 .lempty {
@@ -693,7 +688,7 @@ const statCells = computed(() => [
 .lempty__title {
   margin: 4px 0 0;
   font-size: var(--ot-t-md);
-  font-weight: 800;
+  font-weight: 600;
   color: var(--ot-text);
 }
 
@@ -702,7 +697,7 @@ const statCells = computed(() => [
   max-width: 46ch;
   font-size: var(--ot-t-sm);
   color: var(--ot-text-muted);
-  line-height: 1.6;
+  line-height: var(--ot-lh-base);
 }
 
 .swap-enter-active,

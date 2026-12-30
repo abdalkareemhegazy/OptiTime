@@ -1,0 +1,260 @@
+{
+  "pages": {
+    "emergency": {
+      "title": "Emergency",
+      "subtitle": "Closure plans for a whole building or chosen rooms, for whole days or some hours: every lecture affected gets another place to review, then the plan is applied at once and teachers and students are told.",
+      "stats": {
+        "sittings": "Lectures affected",
+        "students": "Students affected",
+        "room": "Another room, same time",
+        "move": "To another time",
+        "nowhere": "Nowhere to go",
+        "rooms": "Rooms closed",
+        "handled": "Lectures handled",
+        "call_off": "Called off",
+        "failed": "Not done",
+        "drafts": "Drafts waiting",
+        "appliedPlans": "Plans applied",
+        "moved": "Lectures moved",
+        "calledOff": "Lectures called off"
+      },
+      "plans": {
+        "title": "Saved plans",
+        "new": "New plan",
+        "tabs": {
+          "all": "All",
+          "draft": "Drafts",
+          "applied": "Applied"
+        },
+        "search": "Search by plan name or room",
+        "empty": "No saved plans yet; the first one starts above.",
+        "none": "No plans match the search.",
+        "statuses": {
+          "new": "New",
+          "draft": "Draft",
+          "applied": "Applied"
+        },
+        "rooms": "{list} (+{more})",
+        "moved": "Moved: {n}",
+        "off": "Called off: {n}",
+        "continue": "Continue the draft"
+      },
+      "scope": {
+        "label": "What closes, and when",
+        "newTitle": "A new emergency plan",
+        "untitled": "Untitled plan",
+        "what": "What closes",
+        "types": {
+          "building": "A whole building",
+          "rooms": "Chosen rooms"
+        },
+        "building": "Building",
+        "roomsCount": "Rooms: {n}",
+        "roomsChosen": "Rooms chosen: {n}; change them in the list below.",
+        "roomsHint": "Choose the rooms in the list below, from any buildings.",
+        "days": "Days",
+        "quick": {
+          "label": "Day shortcuts",
+          "today": "Today",
+          "tomorrow": "Tomorrow",
+          "week": "Next seven days"
+        },
+        "from": "From",
+        "to": "To",
+        "hours": "Hours",
+        "allDay": "All day",
+        "someHours": "Some hours",
+        "fromTime": "From",
+        "toTime": "Until",
+        "allDayHint": "The rooms are closed all day on each of these days.",
+        "name": "Plan name (optional)",
+        "namePlaceholder": "Plan name (optional), e.g. electrical work in the business building",
+        "cancel": "Cancel",
+        "discard": "Delete draft",
+        "save": "Save draft",
+        "prepare": "Prepare the plan",
+        "again": "Prepare again",
+        "stale": "This draft's days are over; nothing is left to move.",
+        "edit": "Change the scope",
+        "applied": "Applied {when}",
+        "appliedBy": "Applied {when} by {name}"
+      },
+      "steps": {
+        "label": "Plan steps",
+        "scope": "What closes, and when",
+        "review": "Review the lectures",
+        "apply": "Apply and notify",
+        "states": {
+          "current": "Now",
+          "done": "Done",
+          "todo": "Next"
+        },
+        "leads": {
+          "scope": "What closes, on which days and hours; nothing in the timetable changes before you apply.",
+          "review": "Every lecture affected has a proposed place; look at those that need attention, then apply from the bar below.",
+          "done": "Applied, and teachers and students were told; below is what became of each lecture."
+        }
+      },
+      "review": {
+        "preparing": "Preparing the plan: weighing other places for every lecture…",
+        "title": "Lectures affected",
+        "lead": "Each lecture gets the best place free: another room at its own time first, then another time. A row opens every option; tick several rows to give them one decision."
+      },
+      "views": {
+        "label": "View",
+        "table": "Table",
+        "timeline": "Day timeline"
+      },
+      "days": {
+        "label": "The days closed",
+        "all": "All days",
+        "span": "Days: {n}",
+        "dayLabel": "{date} — lectures: {n}",
+        "holiday": "Holiday",
+        "attention": "Need attention: {n}"
+      },
+      "filters": {
+        "search": "Search by course, teacher or room",
+        "outcome": "By what becomes of the lecture",
+        "outcomes": {
+          "all": "All",
+          "attention": "Needs attention",
+          "room": "Another room, same time",
+          "move": "Another time",
+          "off": "Called off",
+          "skip": "Unchanged"
+        },
+        "day": "Day",
+        "room": "Closed room",
+        "allRooms": "All closed rooms",
+        "department": "Department",
+        "allDepartments": "All departments",
+        "clear": "Clear filters"
+      },
+      "bulk": {
+        "label": "One decision for the lectures ticked",
+        "selected": "Selected: {n}",
+        "proposed": "Proposed place",
+        "call_off": "Call off",
+        "skip": "Leave unchanged",
+        "clear": "Clear selection",
+        "hint": "Tick several lectures to give them one decision."
+      },
+      "table": {
+        "label": "Lectures affected",
+        "selectAll": "Select every lecture shown",
+        "select": "Select {course}",
+        "cols": {
+          "time": "Time",
+          "lecture": "Lecture",
+          "students": "Students",
+          "from": "Closed room",
+          "to": "Goes to",
+          "fit": "Fit"
+        },
+        "groupCount": "Lectures: {n}",
+        "students": "Attending: {n}",
+        "change": "Change where {course} goes (now: {now})",
+        "fitTitle": "Fit: {n} of 100",
+        "shown": "Shown: {n}",
+        "none": "No lectures match the filters."
+      },
+      "dest": {
+        "sameTime": "At the same time",
+        "inRoom": "In {room}",
+        "off": "Called off",
+        "offSub": "Students are told",
+        "skip": "Unchanged",
+        "skipSub": "Stays in its room",
+        "nowhere": "No other place on these days"
+      },
+      "record": {
+        "title": "What was applied",
+        "lead": "What became of each lecture when the plan was applied, day by day.",
+        "filter": "By what became of the lecture",
+        "kinds": {
+          "all": "All",
+          "room": "Another room, same time",
+          "move": "Another time",
+          "call_off": "Called off",
+          "failed": "Not done"
+        },
+        "cols": {
+          "became": "Went to",
+          "result": "Result"
+        },
+        "calledOff": "Called off",
+        "done": "Done",
+        "notDone": "Not done"
+      },
+      "bookings": "Bookings in the closed rooms on these days: {n}; they are handled from the bookings page.",
+      "empty": {
+        "title": "No lectures to move",
+        "text": "No coming lectures in these rooms on these days and hours."
+      },
+      "tally": {
+        "move": "Move: {n}",
+        "call_off": "Call off: {n}",
+        "skip": "Unchanged: {n}"
+      },
+      "reason": "Why it is closed",
+      "reasonPlaceholder": "Why it is closed — teachers and students see it with each change",
+      "go": "Apply the plan",
+      "confirmTitle": "Apply the emergency plan",
+      "confirmText": "Move: {move}, call off: {off}. Teachers and students are told of each change, and the plan cannot be changed once applied.",
+      "confirm": "Apply",
+      "back": "Back",
+      "discardTitle": "Delete the draft",
+      "discardText": "This draft and its decisions are deleted; nothing in the timetable changes.",
+      "toasts": {
+        "saved": "Draft saved.",
+        "discarded": "Draft deleted.",
+        "done": "Plan applied; teachers and students were told.",
+        "partly": "Plan applied; not done: {failed}",
+        "decided": "Decision given to the lectures selected: {n}."
+      },
+      "picker": {
+        "label": "Rooms by building",
+        "search": "Search by room code or name",
+        "building": "Narrow to a building",
+        "allBuildings": "All buildings",
+        "chosen": "Chosen: {n}",
+        "remove": "Remove {room}",
+        "clear": "Clear",
+        "none": "No rooms match the search.",
+        "all_in": "Choose the building's rooms",
+        "none_in": "Clear the building's rooms",
+        "seats": "Seats: {n}"
+      },
+      "panel": {
+        "eyebrow": "Where the lecture goes",
+        "close": "Close",
+        "size": "Attending: {n}",
+        "from": "Leaves {room}",
+        "places": "Places offered",
+        "seats": "Seats: {n}"
+      },
+      "outcomes": {
+        "room": "Another room, same time",
+        "move": "Another time",
+        "off": "Call the lecture off",
+        "skip": "Unchanged"
+      },
+      "place": {
+        "room": "{room} at the same time",
+        "move": "{date} {time} · {room}"
+      },
+      "row": {
+        "studentsBusy": "Students busy then: {n}",
+        "nowhere": "No free place for this lecture on these days."
+      },
+      "timeline": {
+        "label": "The day's lectures on an hour axis",
+        "empty": "No lectures match the filters on this day.",
+        "room": "Room",
+        "legend": "Legend",
+        "closed": "Closed hours"
+      }
+    }
+  }
+}

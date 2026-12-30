@@ -1,0 +1,471 @@
+/* A date's lectures as a table (the term day by day): under the time they start, a sticky head,
+   one line per lecture on wide screens and a compact card on phones. Same look as the emergency
+   page's tables. */
+
+.dtw {
+  border: 1px solid var(--ot-border-soft);
+  border-radius: var(--ot-r-lg);
+  background: var(--ot-surface);
+  /* Clips the corners without becoming a scroller, so the head can stick to the page. */
+  overflow: clip;
+}
+
+.dtbl {
+  /* The page scrolls inside the shell, whose padding a sticky head would stop short of. */
+  --dtbl-stick: calc(clamp(14px, 1.8vw, 26px) * -1);
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: var(--ot-t-sm);
+  color: var(--ot-text);
+}
+
+.dtbl thead th {
+  position: sticky;
+  inset-block-start: var(--dtbl-stick);
+  z-index: 3;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--ot-border-soft);
+  background: color-mix(in srgb, var(--ot-surface-2) 92%, transparent);
+  backdrop-filter: blur(8px);
+  font-size: var(--ot-t-xs);
+  font-weight: 600;
+  color: var(--ot-text-muted);
+  text-align: start;
+  white-space: nowrap;
+}
+
+.dtbl__group th {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--ot-border-soft);
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, #6366f1 6%, var(--ot-surface)),
+    var(--ot-surface)
+  );
+  text-align: start;
+}
+
+html[dir='rtl'] .dtbl__group th {
+  background: linear-gradient(
+    270deg,
+    color-mix(in srgb, #6366f1 6%, var(--ot-surface)),
+    var(--ot-surface)
+  );
+}
+
+.grp {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  font-size: var(--ot-t-sm);
+}
+
+.grp i {
+  color: #6366f1;
+}
+
+.grp b {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.grp__n {
+  padding: 1px 9px;
+  border-radius: var(--ot-r-pill);
+  background: var(--ot-surface-2);
+  font-size: var(--ot-t-xs);
+  font-weight: 600;
+  color: var(--ot-text-muted);
+}
+
+/* ---- Rows ---- */
+
+.dtbl__row {
+  --tone: #6366f1;
+  cursor: pointer;
+  animation: ot-fade 0.24s var(--ot-ease) both;
+  animation-delay: calc(min(var(--i, 0), 14) * 16ms);
+}
+
+.dtbl__row.is-cancelled {
+  --tone: #e11d48;
+}
+
+.dtbl__row.is-away,
+.dtbl__row.is-movedIn,
+.dtbl__row.is-room {
+  --tone: #0891b2;
+}
+
+.dtbl__row.is-makeup {
+  --tone: #7c3aed;
+}
+
+.dtbl__row.is-needs {
+  --tone: #d97706;
+}
+
+.dtbl__row.is-covered {
+  --tone: #0d9488;
+}
+
+.dtbl__row.is-proposed {
+  --tone: #2563eb;
+}
+
+.dtbl__row.is-now {
+  --tone: #059669;
+}
+
+.dtbl__row.is-past {
+  --tone: #94a3b8;
+}
+
+.dtbl__row td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--ot-border-soft);
+  vertical-align: middle;
+  transition: background var(--ot-d-fast) var(--ot-ease);
+}
+
+.dtbl__row > td:first-child {
+  border-inline-start: 3px solid var(--tone);
+}
+
+.dtbl tbody:last-child .dtbl__row:last-child td {
+  border-bottom: none;
+}
+
+.dtbl__row:hover td {
+  background: color-mix(in srgb, var(--tone) 5%, var(--ot-surface));
+}
+
+.dtbl__row.is-now td {
+  background: color-mix(in srgb, #059669 4%, var(--ot-surface));
+}
+
+.c-time {
+  width: 108px;
+}
+
+.c-who {
+  width: 180px;
+}
+
+.c-room {
+  width: 160px;
+}
+
+.c-no {
+  width: 104px;
+}
+
+.c-state {
+  width: 210px;
+}
+
+.c-go {
+  width: 44px;
+}
+
+.time {
+  font-size: var(--ot-t-sm);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.lec {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.lec__code {
+  flex: none;
+  padding: 1px 8px;
+  border-radius: 6px;
+  background: color-mix(in srgb, #4f46e5 9%, transparent);
+  font-size: var(--ot-t-xs);
+  font-weight: 700;
+  color: #4338ca;
+}
+
+.lec__name {
+  overflow: hidden;
+  font-size: var(--ot-t-sm);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dtbl__row.is-struck .lec__name {
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+  color: var(--ot-text-muted);
+}
+
+.lec__meta {
+  display: flex;
+  gap: 2px 12px;
+  min-width: 0;
+  margin-top: 3px;
+  font-size: var(--ot-t-xs);
+  color: var(--ot-text-muted);
+}
+
+.lec__meta span {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.lec__meta .lec__topic {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.who,
+.room {
+  display: grid;
+  min-width: 0;
+}
+
+.who__name {
+  overflow: hidden;
+  font-size: var(--ot-t-sm);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.room__code {
+  font-size: var(--ot-t-sm);
+  font-weight: 700;
+}
+
+.room__name,
+.who__was,
+.room__was {
+  overflow: hidden;
+  font-size: var(--ot-t-xs);
+  color: var(--ot-text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.who__was,
+.room__was {
+  color: #0e7490;
+  font-weight: 600;
+}
+
+.no {
+  display: grid;
+  gap: 4px;
+  font-size: var(--ot-t-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.no b {
+  font-weight: 700;
+}
+
+.no__track {
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--ot-surface-2);
+}
+
+.no__bar {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: #818cf8;
+}
+
+.no.is-none {
+  font-size: var(--ot-t-xs);
+  color: var(--ot-text-faint);
+}
+
+.state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: var(--ot-r-pill);
+  background: color-mix(in srgb, var(--tone) 12%, transparent);
+  font-size: var(--ot-t-xs);
+  font-weight: 600;
+  color: color-mix(in srgb, var(--tone) 82%, #0f172a);
+  white-space: nowrap;
+}
+
+.state.is-now i {
+  animation: ot-blink 1.6s var(--ot-ease) infinite;
+}
+
+.state__why {
+  display: block;
+  max-width: 200px;
+  margin-top: 4px;
+  overflow: hidden;
+  font-size: var(--ot-t-xs);
+  color: var(--ot-text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.go {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--ot-border);
+  border-radius: 9px;
+  background: var(--ot-surface);
+  color: var(--ot-text-muted);
+  cursor: pointer;
+}
+
+.dtbl__row:hover .go {
+  border-color: var(--tone);
+  color: var(--tone);
+}
+
+.go:focus-visible {
+  outline: none;
+  box-shadow: var(--ot-ring);
+}
+
+/* Below a wide screen the session column goes; its number is in the side panel. */
+@media (max-width: 1180px) {
+  .dtbl th.c-no,
+  .dtbl td.c-no {
+    display: none;
+  }
+}
+
+/* ---- Phones: each lecture a compact card ---- */
+
+@media (max-width: 760px) {
+  .dtbl,
+  .dtbl tbody {
+    display: block;
+  }
+
+  .dtbl thead {
+    display: none;
+  }
+
+  .dtbl__group,
+  .dtbl__group th {
+    display: block;
+  }
+
+  .dtbl__row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas:
+      'time state'
+      'lec lec'
+      'who room';
+    align-items: center;
+    gap: 6px 10px;
+    padding: 12px;
+    border-bottom: 1px solid var(--ot-border-soft);
+    border-inline-start: 3px solid var(--tone);
+  }
+
+  .dtbl__row td {
+    display: block;
+    width: auto;
+    padding: 0;
+    border: none;
+    background: none !important;
+  }
+
+  .dtbl__row > td:first-child {
+    border-inline-start: none;
+  }
+
+  .dtbl__row.is-now {
+    background: color-mix(in srgb, #059669 4%, var(--ot-surface));
+  }
+
+  .c-time {
+    grid-area: time;
+  }
+
+  .c-state {
+    grid-area: state;
+    justify-self: end;
+    min-width: 0;
+    text-align: end;
+  }
+
+  .c-lec {
+    grid-area: lec;
+    min-width: 0;
+  }
+
+  .c-who {
+    grid-area: who;
+    min-width: 0;
+  }
+
+  .c-room {
+    grid-area: room;
+    min-width: 0;
+  }
+
+  /* The session's number and the arrow stay in the side panel; the whole card opens it. */
+  .dtbl__row td.c-no,
+  .dtbl__row td.c-go {
+    display: none;
+  }
+
+  .state__why {
+    max-width: 160px;
+  }
+
+  .lec__name {
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+  }
+
+  .room {
+    grid-template-columns: max-content minmax(0, 1fr);
+    column-gap: 6px;
+    align-items: baseline;
+  }
+
+  .room__was {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dtbl__row {
+    animation: none;
+  }
+
+  .dtbl__row td {
+    transition: none;
+  }
+
+  .state.is-now i {
+    animation: none;
+  }
+}

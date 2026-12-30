@@ -1,0 +1,142 @@
+{
+  "pages": {
+    "substitutes": {
+      "title": "Substitutes",
+      "subtitle": "The lectures of teachers who are away, on their dates: who teaches each, with the candidates ranked by fit.",
+      "stats": {
+        "needed": "Need a substitute",
+        "proposed": "Substitute proposed",
+        "confirmed": "Confirmed",
+        "this_week": "This week",
+        "leaves": "On leave today"
+      },
+      "statesLabel": "Where the substitute stands",
+      "states": {
+        "open": "Waiting",
+        "needed": "Need a substitute",
+        "proposed": "Proposed",
+        "confirmed": "Confirmed",
+        "cancelled": "Ended",
+        "all": "All"
+      },
+      "search": "Search by course or teacher",
+      "leaveFilter": "Lectures of {name}'s leave ({dates})",
+      "leaveFilterPlain": "The lectures of one leave",
+      "clearLeave": "Show all",
+      "leaveLine": "{type}: {from} – {to}",
+      "leaveTypes": {
+        "annual": "Annual leave",
+        "sick": "Sick leave",
+        "official": "Official duty",
+        "conference": "Conference",
+        "personal": "Personal leave",
+        "other": "Other leave"
+      },
+      "dayCount": "Lectures: {n}",
+      "state": {
+        "needed": "Needs a substitute",
+        "proposed": "Proposed: {name}",
+        "confirmed": "Taught by {name}",
+        "cancelled": "Ended"
+      },
+      "cancelReasons": {
+        "coordinator": "Taken back",
+        "leave_cancelled": "The leave was withdrawn",
+        "not_needed": "No longer needed",
+        "called_off": "The lecture was called off",
+        "sitting_changed": "The lecture was moved",
+        "replaced": "Another was proposed"
+      },
+      "empty": {
+        "open": {
+          "title": "Nothing waiting",
+          "text": "Every lecture of a teacher who is away has someone to teach it."
+        },
+        "other": {
+          "title": "Nothing here",
+          "text": "No lectures in this state."
+        }
+      },
+      "notReady": {
+        "title": "The database has not been updated yet",
+        "text": "Substitutes appear once the updates are run."
+      },
+      "errors": {
+        "title": "The substitutes could not be loaded"
+      },
+      "retry": "Try again",
+      "panel": {
+        "title": "A lecture",
+        "eyebrow": "Who teaches it",
+        "close": "Close",
+        "now": {
+          "none": "No substitute is being arranged for this lecture.",
+          "needed": "This lecture is waiting for a substitute.",
+          "proposed": "{name} proposed, waiting to be confirmed.",
+          "confirmed": "{name} teaches it on this date.",
+          "cancelled": "This substitution has ended."
+        },
+        "confirm": "Confirm",
+        "withdraw": "Take back",
+        "withdrawNote": "Why (optional)",
+        "withdrawSend": "Take back now",
+        "markNeeded": "Mark as needing a substitute",
+        "callOff": "Call the lecture off instead",
+        "locked": {
+          "past": "This lecture is over.",
+          "being_laid": "The term's dates are being laid again.",
+          "term_closed": "The term is closed.",
+          "gone": "This lecture no longer exists."
+        },
+        "candidates": "Who could teach it",
+        "count": "Candidates: {n}",
+        "leftOut": {
+          "busy": "Teaching then: {n}",
+          "on_leave": "Away that day: {n}",
+          "unavailable": "Not free then: {n}"
+        },
+        "noCandidates": "Nobody is free for this lecture; it can be called off and made up.",
+        "best": "Best fit",
+        "chosen": "Proposed",
+        "score": "Fit: {score} of 100",
+        "propose": "Propose",
+        "confirmNow": "Confirm now"
+      },
+      "reasons": {
+        "qualified": "Teaches the course · preference {preference} of 5",
+        "qualified_other_part": "Teaches another part of the course",
+        "prefers_time": "A time they prefer",
+        "free_time": "Free then",
+        "no_week_given": "No week given",
+        "same_department": "Same department",
+        "same_faculty": "Same faculty",
+        "teaches_that_day": "Teaching that day: {count}",
+        "next_to": "A lecture next to it",
+        "same_building": "Same building",
+        "within_load": "Load: {hours} of {max} h",
+        "stood_in": "Stood in this term: {count}",
+        "suggested": "Suggested in the leave"
+      },
+      "warnings": {
+        "not_qualified": "Not on their teaching profile",
+        "over_load": "Over the load: {hours} of {max} h",
+        "proposed_elsewhere": "Proposed for another lecture: {course} {start}–{end}"
+      },
+      "problems": {
+        "same_teacher": "It is the lecture's own teacher",
+        "inactive": "The account is inactive",
+        "busy": "Teaching another lecture then: {course} {start}–{end}",
+        "on_leave": "Away that day: on leave or excused",
+        "unavailable_time": "Not free then, by their week"
+      },
+      "toasts": {
+        "proposed": "Substitute proposed and told",
+        "confirmed": "Substitute confirmed; the students are told",
+        "withdrawn": "Substitute taken back",
+        "opened": "The lecture is waiting for a substitute"
+      },
+      "apology": "Apology",
+      "apologyLine": "The teacher's apology for this lecture"
+    }
+  }
+}
